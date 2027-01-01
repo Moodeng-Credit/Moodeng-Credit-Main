@@ -38,6 +38,8 @@ import ProofBoxes from '@/app/admin/proof/ProofBoxes';
 import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import { pickedPurpose } from '@/app/admin/scorecard/emmaChecklist';
+import { familyText } from '@/app/admin/scorecard/householdBudget';
 import StuckLine from '@/app/admin/stuck/StuckLine';
 import TeamNotes from '@/app/admin/TeamNotes';
 import { noteRecentPerson } from '@/app/admin/trail/recentPeople';
@@ -124,7 +126,9 @@ import {
 } from '@/app/admin/user/userDossierModel';
 import WaitingForYou from '@/app/admin/user/WaitingForYou';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
+import { familyPeopleFrom } from '@/lib/familyPeople';
 
+import { familyChangeLine } from '../../../../supabase/functions/_shared/familyChange';
 import { saidPayText } from '../../../../supabase/functions/_shared/saidPay';
 
 // Admin → Users → click a name: one person's whole account on one page, like a bank's customer view.
@@ -609,6 +613,8 @@ function Loans({ d }: { d: Dossier }) {
    // "Move my due date": the moves the borrower made themselves, under that loan's due day.
    const dueMoves = useLoanDueMoves(d.user.id);
    const extensionContracts = useExtensionContracts(d.user.id);
+   const picked = pickedPurpose(d.user);
+   const newest = loans.reduce<DossierLoan | null>((a, l) => (!a || l.created_at > a.created_at ? l : a), null)?.id;
    const chart = useMemo(
       () =>
          [...loans]
@@ -732,7 +738,15 @@ function Loans({ d }: { d: Dossier }) {
                                        ? `${usd(l.repaid)} so far`
                                        : '—'}
                            </td>
-                           <td className="max-w-[260px] text-[13px] text-[#a89bb8]">{l.reason ?? ''}</td>
+                           <td className="max-w-[260px] text-[13px] text-[#a89bb8]">
+                              {l.reason ?? ''}
+                              {/* The pick belongs to the newest request: it was asked once. */}
+                              {picked && l.id === newest ? (
+                                 <span className="mt-0.5 block text-[#cfc6dd]" data-testid="loan-picked-purpose">
+                                    {picked.src} they picked: {picked.text}
+                                 </span>
+                              ) : null}
+                           </td>
                         </tr>
                      );
                   })}
@@ -872,6 +886,7 @@ function Income({ d }: { d: Dossier }) {
    const job = jobText(d);
    const payday = paydayText(d);
    const payslips = payslipText(d);
+   const family = familyPeopleFrom(u.family);
    const empty = !job && !payday && !payslips && !u.monthly_income && !u.income_type && !u.about_age;
    return (
       <Card flat title="Work and income">
@@ -886,7 +901,7 @@ function Income({ d }: { d: Dossier }) {
          <Row label="About them">{u.income_description}</Row>
          <Row label="Age / kids">
             {u.about_age || u.about_kids
-               ? `${u.about_age ?? '?'} · ${Number(u.about_kids) >= 5 ? '5+' : (u.about_kids ?? '?')} kid${Number(u.about_kids) === 1 ? '' : 's'}${u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
+               ? `${u.about_age ?? '?'} · ${Number(u.about_kids) >= 5 && !family ? '5+' : (u.about_kids ?? '?')} kid${Number(u.about_kids) === 1 ? '' : 's'}${u.about_kids && u.about_kids_in_school != null ? ` (${u.about_kids_in_school} in school)` : ''}${family ? ` · ${familyText(family)}` : u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
          </Row>
          <Row label="Lives with someone on Moodeng">
@@ -1402,7 +1417,7 @@ function DossierBody({ userId, onPaperOpen }: { userId: string; onPaperOpen: (op
                         <FaceStrip face={faceStrip} />
                      </Card>
                   ) : null}
-                  <InterviewVideosBlock userId={userId} />
+                  <InterviewVideosBlock family={familyChangeLine(d.user.family_changes)} userId={userId} />
                   <VideoAnswersBlock userId={userId} />
                </div>
                <div className={`${CARD} scroll-mt-16`} id="files">

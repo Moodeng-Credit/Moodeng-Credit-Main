@@ -12,10 +12,12 @@ import {
    type PrevRun,
    WINDOWS
 } from '../_shared/clarityDigest.ts';
+import { loadWalletLast } from '../_shared/walletLast.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { chatTokens, logAiUsage } from '../_shared/aiUsage.ts';
 import { aiName, chatFetch } from '../_shared/mainAi.ts';
 
 // Serves the /admin "UX Health" tiles. Pulls a handful of AGGREGATE friction numbers
@@ -224,6 +226,7 @@ async function aiSearch(body: any): Promise<Response> {
    let parsed: any = {};
    try {
       const reply = await res.json();
+      logAiUsage('ux_metrics_search', SEARCH_MODEL, chatTokens(reply));
       parsed = JSON.parse(reply?.choices?.[0]?.message?.content ?? '{}');
    } catch {
       return json({ error: 'DeepSeek sent an unreadable answer.' }, 502);
@@ -283,14 +286,15 @@ async function clarityDigest(supabase: any, body: any): Promise<Response> {
       }
    }
 
-   const digest = composeDigest({ now, days: window.days, people: window.people, clarity, prev });
+   const walletLast = await loadWalletLast(supabase);
+   const digest = composeDigest({ now, days: window.days, people: window.people, clarity, prev, walletLast });
    const lines = [...digest.lines];
 
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
    if (window.people.length < MIN_PEOPLE_FOR_AI) {
       lines.push('', `🤖 No AI summary: ${window.people.length} new borrower${window.people.length === 1 ? '' : 's'} is too few to read patterns.`);
    } else if (apiKey) {
-      const findings = await askDeepSeek(apiKey, digest.aiInput).catch((err) => {
+      const findings = await askDeepSeek(apiKey, digest.aiInput, walletLast).catch((err) => {
          problems.push(`AI summary: ${err instanceof Error ? err.message : err}`);
          return [] as string[];
       });

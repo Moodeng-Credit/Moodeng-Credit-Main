@@ -68,7 +68,6 @@ export const renderLoanForm = (Modal: ComponentType<Record<string, unknown>>, ex
       isSubmitting: false,
       availableCreditLimit: 20,
       requireBorrowerContextStep: false,
-      startOnReferralStep: false,
       ...extra
    };
    const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });

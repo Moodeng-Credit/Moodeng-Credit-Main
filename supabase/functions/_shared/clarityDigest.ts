@@ -14,6 +14,7 @@
 
 // deno-lint-ignore-file no-explicit-any
 
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch } from './mainAi.ts';
 /** Clarity's export only goes back 3 days. */
 export const CLARITY_DAYS = 3;
@@ -232,6 +233,7 @@ export const FUNNEL_STEPS = [
    'ID check submitted',
    'First loan funded'
 ];
+const WALLET_STEP = 'Wallet connected';
 /** Steps after which nobody is "stuck": they're through, or the team turned them down. */
 const DONE_STEPS = new Set(['Approved to borrow', 'ID check submitted', 'First loan funded', 'Rejected by team']);
 /** How a request ended, as a step in their path. Cancelled requests are stored as expired; decided_by says who. */
@@ -296,7 +298,7 @@ const stepTook = (p: Person, step: string): number | null => {
 };
 
 /** "• Messenger connected: 3 of 5 (60%) · took ~53s ↑ from 40%" for each step someone reached. */
-export const funnelLines = (people: Person[], prev: PrevRun = null): string[] => {
+export const funnelLines = (people: Person[], prev: PrevRun = null, walletLast = false): string[] => {
    const pct = stepPct(people);
    const lines = [`New borrowers: ${fmt(people.length)}`];
    for (const step of FUNNEL_STEPS) {
@@ -308,7 +310,9 @@ export const funnelLines = (people: Person[], prev: PrevRun = null): string[] =>
       lines.push(`• ${step}: ${reached.length} of ${people.length} (${pct[step]}%)${timing}${change(pct[step], prev?.step_pct[step])}`);
    }
    // Steps nobody reached go on one line, so the funnel stays short.
-   const none = FUNNEL_STEPS.filter((step) => !OPTIONAL_STEPS.has(step) && !people.some((p) => reachedAt(p, step)));
+   const none = FUNNEL_STEPS.filter(
+      (step) => !OPTIONAL_STEPS.has(step) && !(walletLast && step === WALLET_STEP) && !people.some((p) => reachedAt(p, step))
+   );
    if (people.length && none.length) lines.push(`• Nobody yet: ${none.join(', ')}`);
    return lines;
 };
@@ -316,12 +320,15 @@ export const funnelLines = (people: Person[], prev: PrevRun = null): string[] =>
 const letter = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `P${i + 1}`);
 const device = (p: Person) => [p.method, [p.browser, p.os].filter(Boolean).join('/')].filter(Boolean).join(' · ') || 'unknown';
 
-/** What a stuck person hasn't done yet, in the order onboarding asks for it. */
-const missingSteps = (p: Person): string[] => {
+/**
+ * What a stuck person hasn't done yet, in the order onboarding asks for it. `walletLast` (walletLast.ts): the wallet is made when
+ * they send their loan request, so it is never what they are missing.
+ */
+const missingSteps = (p: Person, walletLast: boolean): string[] => {
    const did = (step: string) => Boolean(reachedAt(p, step));
    return [
       did('Messenger connected') || did('WhatsApp connected') ? null : did('Tapped Connect Messenger') ? 'finish Messenger (sent no code)' : 'connect Messenger',
-      did('Wallet connected') ? null : 'connect wallet',
+      walletLast || did(WALLET_STEP) ? null : 'connect wallet',
       did('Asked to connect / booked call') ? (REBOOK.has(p.steps[p.steps.length - 1]?.step) ? 'book the call again' : null) : 'ask to borrow'
    ].filter(Boolean) as string[];
 };
@@ -330,7 +337,7 @@ const missingSteps = (p: Person): string[] => {
  * People who stopped partway (last step not a "done" step, an hour or more ago), most recent first:
  * they're the ones a message can still bring back. Shows the username so the team can reach them.
  */
-export const stuckLines = (people: Person[], now: number, max = 6): string[] => {
+export const stuckLines = (people: Person[], now: number, max = 6, walletLast = false): string[] => {
    const stuck = people
       .map(withOutcome)
       .map((p, i) => ({ p, i, last: p.steps[p.steps.length - 1] }))
@@ -350,7 +357,7 @@ export const stuckLines = (people: Person[], now: number, max = 6): string[] => 
       `Stopped partway: ${stuck.length} of ${people.length} (newest first, worth a message)`,
       ...stuck.slice(0, max).map(({ p, i, last }) => {
          const who = p.username ? `${letter(i)} @${p.username}` : letter(i);
-         return `• ${who} (${device(p)}) · ${formatGap(now - Date.parse(last.at))} ago · hasn't: ${missingSteps(p).join(', ')}`;
+         return `• ${who} (${device(p)}) · ${formatGap(now - Date.parse(last.at))} ago · hasn't: ${missingSteps(p, walletLast).join(', ')}`;
       }),
       stuck.length > max ? `• …and ${stuck.length - max} more` : null
    ].filter(Boolean) as string[];
@@ -448,7 +455,10 @@ own in-app browser, where many things break). Say so when they share one.
 Numbers are small: never claim a trend from 1 or 2 people. No markdown, no headings.
 Return JSON: {"findings": ["...", "...", "..."]}`;
 
-export const askDeepSeek = async (apiKey: string, data: string): Promise<string[]> => {
+/** Wallet last: the AI is not told that connecting a wallet is a step before they ask to borrow. Pure. */
+export const digestPrompt = (walletLast: boolean): string => (walletLast ? DIGEST_PROMPT.replace('connect a wallet, ', '') : DIGEST_PROMPT);
+
+export const askDeepSeek = async (apiKey: string, data: string, walletLast = false): Promise<string[]> => {
    const res = await chatFetch({
       method: 'POST',
       signal: AbortSignal.timeout(60_000),
@@ -460,13 +470,14 @@ export const askDeepSeek = async (apiKey: string, data: string): Promise<string[
          max_tokens: 900,
          response_format: { type: 'json_object' },
          messages: [
-            { role: 'system', content: DIGEST_PROMPT },
+            { role: 'system', content: digestPrompt(walletLast) },
             { role: 'user', content: data }
          ]
       })
    });
    if (!res.ok) throw new Error(`${aiName(res)} ${res.status}`);
    const body = await res.json();
+   logAiUsage('clarity_digest', 'deepseek-v4-pro', chatTokens(body));
    const findings = JSON.parse(body.choices?.[0]?.message?.content ?? '{}').findings;
    return Array.isArray(findings) ? findings.filter((f: unknown) => typeof f === 'string' && f.trim()).slice(0, 3) : [];
 };
@@ -482,21 +493,23 @@ export type DigestInput = {
    /** Clarity export by page and by device + browser; null when there's no token or the call failed. */
    clarity: { byPage: ClarityMetric[]; byDevice: ClarityMetric[] } | null;
    prev: PrevRun;
+   /** The wallet is made with the loan request (walletLast.ts). Left out = off. */
+   walletLast?: boolean;
 };
 
 /**
  * Everything above the AI section, plus the numbers saved for next time's "what changed".
  * `aiInput` is the same text plus each person's path, for DeepSeek.
  */
-export const composeDigest = ({ now, days, people: raw, clarity, prev }: DigestInput) => {
+export const composeDigest = ({ now, days, people: raw, clarity, prev, walletLast = false }: DigestInput) => {
    const people = raw.map(withOutcome);
    const widened = days > WINDOWS[0] ? ` (widened from ${WINDOWS[0]}: too few sign-ups)` : '';
    const lines = [`🔎 Onboarding friction · ${bangkokDay(now - days * 86_400_000)} – ${bangkokDay(now)} · last ${days} days${widened}`];
    if (prev) lines.push(`Arrows = change since the last digest (${bangkokDay(Date.parse(prev.created_at))}).`);
-   lines.push('', ...funnelLines(people, prev));
+   lines.push('', ...funnelLines(people, prev, walletLast));
    const outcomes = outcomeLine(people);
    if (outcomes) lines.push(outcomes);
-   const stuck = stuckLines(people, now);
+   const stuck = stuckLines(people, now, undefined, walletLast);
    if (stuck.length) lines.push('', ...stuck);
    const waiting = waitingLines(people, now);
    if (waiting.length) lines.push('', ...waiting);

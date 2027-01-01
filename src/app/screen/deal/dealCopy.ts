@@ -1,4 +1,4 @@
-// Words for the two screens right before the income questions: the first loan card and the agreement they sign.
+// Words for the screen right before the income questions: what the first loan costs and the agreement they sign, on one.
 // The agreement body itself is in agreementText.ts (and in the database). A few words per step.
 // Never: how a limit grows, "approved", "guaranteed", "offer".
 
@@ -20,9 +20,7 @@ export const DEAL_COPY = {
          usually: 'First loans are usually',
          fee: `Fee (${FIRST_LOAN.feePercent}%)`,
          payBack: 'You pay back',
-         day: `You pick the day: ${FIRST_LOAN.minDays} to ${FIRST_LOAN.maxDays} days`,
-         next: 'Next',
-         back: 'Back'
+         day: `You pick the day: ${FIRST_LOAN.minDays} to ${FIRST_LOAN.maxDays} days`
       },
       sign: {
          title: 'Read, then sign',
@@ -35,6 +33,8 @@ export const DEAL_COPY = {
          busy: 'Saving…',
          badName: 'Type your first and last name, same as on your ID.',
          failed: 'Not saved. Check your internet and try again.',
+         openAll: 'Open all',
+         closeAll: 'Close all',
          back: 'Back'
       }
    },
@@ -43,9 +43,7 @@ export const DEAL_COPY = {
          usually: 'Kadalasan, ang unang loan ay',
          fee: `Fee (${FIRST_LOAN.feePercent}%)`,
          payBack: 'Babayaran mo',
-         day: `Ikaw ang pipili ng araw: ${FIRST_LOAN.minDays} hanggang ${FIRST_LOAN.maxDays} araw`,
-         next: 'Susunod',
-         back: 'Bumalik'
+         day: `Ikaw ang pipili ng araw: ${FIRST_LOAN.minDays} hanggang ${FIRST_LOAN.maxDays} araw`
       },
       sign: {
          title: 'Basahin, tapos pumirma',
@@ -58,6 +56,8 @@ export const DEAL_COPY = {
          busy: 'Sine-save…',
          badName: 'I-type ang pangalan at apelyido mo, kapareho ng nasa ID mo.',
          failed: 'Hindi na-save. I-check ang internet mo at subukan ulit.',
+         openAll: 'Buksan lahat', // FIL: native check
+         closeAll: 'Isara lahat', // FIL: native check
          back: 'Bumalik'
       }
    }

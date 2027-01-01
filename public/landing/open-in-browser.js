@@ -2,7 +2,8 @@
 // Messenger's and Instagram's own browsers, for people not signed in. Same screen, rules and
 // "Continue here" memory (localStorage md_iab_continue) as the app's OpenInBrowserPrompt
 // (src/components/OpenInBrowserPrompt.tsx, src/lib/openInBrowserPrompt.ts). Switch:
-// telegram_bot_settings.iab_open_prompt_enabled. Loaded by the home page and its phone version.
+// telegram_bot_settings.iab_open_prompt_enabled ('true' = every phone, 'ios' = iPhone and iPad only, 'android' =
+// Android only; the database answers per phone). Loaded by the home page and its phone version.
 (function () {
    try {
       var ua = navigator.userAgent || '';

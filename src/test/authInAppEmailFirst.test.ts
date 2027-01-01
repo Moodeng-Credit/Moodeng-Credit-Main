@@ -82,8 +82,6 @@ describe('email first inside Facebook/Messenger', () => {
    beforeEach(() => {
       // These tests are about the sign-up form, so skip the "Who invited you?" screen before it.
       window.localStorage.setItem('md_code_step', String(Date.now()));
-      window.localStorage.setItem('md_about_you_done', String(Date.now()));
-      window.localStorage.setItem('md_household_pledge_done', String(Date.now()));
       vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-client-id');
       vi.stubEnv('PROD', true);
       analytics.capture.mockClear();
@@ -100,7 +98,7 @@ describe('email first inside Facebook/Messenger', () => {
       Object.defineProperty(window.navigator, 'userAgent', { value: originalUA, configurable: true });
    });
 
-   it('/sign-up in Facebook: one bold Continue with Facebook, the email code form behind "Use phone or email"', async () => {
+   it('/sign-up in Facebook: one bold Continue with Facebook, the email code form behind "Use email"', async () => {
       await render(SignUpPage, FB_ANDROID_UA);
       const firstControl = container.querySelector('button, a, input');
       expect(firstControl?.textContent).toContain('Continue with Facebook');
@@ -108,7 +106,7 @@ describe('email first inside Facebook/Messenger', () => {
       expect(container.textContent).toContain('One tap with Facebook.');
       expect(container.textContent).toContain('We never post or message your friends.');
       expect(container.querySelector('form')).toBeNull();
-      await act(async () => buttonWithText('Use phone or email')?.click());
+      await act(async () => buttonWithText('Use email')?.click());
       expect(container.querySelector('form input[type="email"]')).not.toBeNull();
       expect(buttonWithText('Continue')).not.toBeNull();
       expect(container.textContent).not.toContain('Sign Up with Google');
@@ -146,7 +144,7 @@ describe('email first inside Facebook/Messenger', () => {
 
    it('/sign-up in Messenger: submitting the email form is tracked', async () => {
       await render(SignUpPage, MESSENGER_IOS_UA);
-      await act(async () => buttonWithText('Use phone or email')?.click());
+      await act(async () => buttonWithText('Use email')?.click());
       await type(container.querySelector('input[type="email"]') as HTMLInputElement, 'new.user@example.com');
       await submit();
       expect(analytics.capture).toHaveBeenCalledWith('signup_inapp_email_submitted', { app: 'Messenger', os: 'ios' });
@@ -267,7 +265,7 @@ describe('email first inside Facebook/Messenger', () => {
       }
    });
 
-   it('/sign-up in the Philippines: bold Facebook, "Use phone number" opens the +63 box, Google the only tile', async () => {
+   it('/sign-up in the Philippines: bold Facebook, "Use email" opens the email box (no +63 box for a new account), Google the only tile', async () => {
       where.inPh = true;
       await render(SignUpPage, CHROME_ANDROID_UA);
       const facebook = buttonWithText('Continue with Facebook') as HTMLButtonElement;
@@ -276,8 +274,10 @@ describe('email first inside Facebook/Messenger', () => {
       expect(container.querySelector('#otp-input')).toBeNull();
       expect(googleTile('Sign Up with Google')).not.toBeNull();
       expect(container.querySelector('[data-line]')).toBeNull();
-      await act(async () => buttonWithText('Use phone number')?.click());
-      expect((container.querySelector('#otp-input') as HTMLInputElement).type).toBe('tel');
+      expect(buttonWithText('Use phone number')).toBeFalsy();
+      await act(async () => buttonWithText('Use email')?.click());
+      expect((container.querySelector('#otp-input') as HTMLInputElement).type).toBe('email');
+      expect(container.textContent).not.toContain('+63');
       expect(buttonWithText('Continue')).not.toBeNull();
    });
 });

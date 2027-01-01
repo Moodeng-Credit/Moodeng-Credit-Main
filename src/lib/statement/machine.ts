@@ -55,7 +55,7 @@ export const parseStatementState = (raw: unknown): StatementState | null => {
       last_at: typeof r.last_at === 'string' ? r.last_at : null,
       reason,
       source_hint: typeof r.source_hint === 'string' ? r.source_hint : null,
-      min_days: n(r.min_days, 28),
+      min_days: n(r.min_days, 26),
       refresh_days: n(r.refresh_days, 30),
       open_id: typeof r.open_id === 'string' ? r.open_id : null,
       test: r.test === true,

@@ -5,6 +5,13 @@ import {
    readBakery,
    readClaimPandesal,
    readDailySpin,
+   readDress,
+   readDressBox,
+   readDressBuy,
+   readDressLook,
+   readDressName,
+   readDressShare,
+   readDressWear,
    readFeed,
    readHub,
    readJarSet,
@@ -13,22 +20,30 @@ import {
    readLessonWeek,
    readLimitClaim,
    readMissionUse,
+   readPlayPrizes,
    readRoomBuy,
    readSummary,
    readToday,
    readTrade,
    readWardrobe,
    readWardrobeBuy,
-   readWardrobeWear
+   readWardrobeWear,
+   readZooGift,
+   splitPiece
 } from '@/views/pandesal/api';
+import { COLOURS } from '@/views/pandesal/dress/colours';
+import { nameOk } from '@/views/pandesal/dress/model';
 import {
+   type DressPiece,
+   type DressWorn,
    type ItemId,
    type PandesalApi,
    ROOM_IDS,
    type RoomId,
    type TradeResult,
    WARDROBE_IDS,
-   type WardrobeId
+   type WardrobeId,
+   WEAR_SLOTS
 } from '@/views/pandesal/types';
 
 type Item = { id: ItemId; price: number };
@@ -84,6 +99,28 @@ export type MockWorld = {
    wardrobe: { on: boolean; owned: WardrobeId[]; worn: WardrobeId | null; prices: Record<WardrobeId, number> };
    /** Moodeng's room (needs the wardrobe switch): null = a server without it. */
    room: { owned: RoomId[]; prices: Record<RoomId, number> } | null;
+   /** The dressing room (its own switch, with spending). `days` = this week's active days, `weeks` = full weeks before it. */
+   dress: {
+      on: boolean;
+      owned: string[];
+      worn: DressWorn;
+      name: string | null;
+      /** The longest run of on-time payments. */
+      best: number;
+      days: number;
+      weeks: number;
+      opened: string[];
+      /** What the next box gives (else the first piece she does not have). */
+      next: string | null;
+      /** The next save fails. */
+      failWear: boolean;
+      /** dress_share_pay, and whether this week's is paid; `room` = the day still has room for it. */
+      share: { pay: number; done: boolean; room: boolean };
+   };
+   /** The zoo gift, as my_zoo_gift answers it (null = its switch is off). */
+   zoo: Record<string, unknown> | null;
+   /** Morning Rush: the levels with a star (a gift of theirs is hers), her stars in all, and her race wins. */
+   played: { cleared: number[]; stars: number; wins: number };
 };
 
 /** The catalogue's prices (20261201203000_moodeng_wardrobe.sql seed). */
@@ -109,8 +146,103 @@ export const ROOM_PRICES: Record<RoomId, number> = {
    capiz: 25,
    rattan: 30,
    painting: 35,
-   fishbowl: 45
+   fishbowl: 45,
+   // 20270102130000_points_and_prizes.sql
+   wateringcan: 6,
+   cushion: 14,
+   clock: 16,
+   lights: 18,
+   guitar: 22,
+   kitten: 28,
+   alkansya: 32,
+   sewing: 40,
+   fruits: 15,
+   breadbasket: 0,
+   pugon: 0,
+   goldpin: 0
 };
+export const ROOM_GIFTS: Partial<Record<RoomId, number>> = { breadbasket: 10, pugon: 20, goldpin: 30 };
+const ROOM_UNTIL: Partial<Record<RoomId, string>> = { fruits: '2027-01-31' };
+/** The order my_wardrobe sends them in: by price, the gifts last. */
+const ROOM_ORDER = [...ROOM_IDS].sort(
+   (a, b) => (ROOM_GIFTS[a] ?? 0) - (ROOM_GIFTS[b] ?? 0) || ROOM_PRICES[a] - ROOM_PRICES[b] || ROOM_IDS.indexOf(a) - ROOM_IDS.indexOf(b)
+);
+
+/** dress_pieces as 20270102160000_dressing_room.sql seeds it (the test compares the two). */
+const dressPiece = (id: string, country: DressPiece['country'], how: DressPiece['how'], n: number | null = null) => ({
+   id,
+   slot: id.slice(0, id.indexOf('-')),
+   country,
+   how,
+   price: how === 'buy' ? n : null,
+   gold: how === 'gold' ? n : null
+});
+export const DRESS_CATALOGUE = [
+   dressPiece('head-ph_flowers', 'ph', 'free'),
+   dressPiece('head-ph_tubao', 'ph', 'buy', 10),
+   dressPiece('head-ph_salakot', 'ph', 'buy', 12),
+   dressPiece('head-th_garland', 'th', 'box'),
+   dressPiece('head-th_chada', 'th', 'gold', 10),
+   dressPiece('head-kh_mokot', 'kh', 'box'),
+   dressPiece('head-id_udeng', 'id', 'buy', 12),
+   dressPiece('head-id_blangkon', 'id', 'buy', 14),
+   dressPiece('head-id_flowers', 'id', 'box'),
+   dressPiece('top-ph_camisa', 'ph', 'free'),
+   dressPiece('top-ph_kimona', 'ph', 'buy', 12),
+   dressPiece('top-ph_barong', 'ph', 'buy', 28),
+   dressPiece('top-ph_baro', 'ph', 'buy', 30),
+   dressPiece('top-th_blouse', 'th', 'buy', 18),
+   dressPiece('top-th_sabai', 'th', 'buy', 22),
+   dressPiece('top-kh_sbai', 'kh', 'buy', 18),
+   dressPiece('top-kh_blouse', 'kh', 'box'),
+   dressPiece('top-id_batik_shirt', 'id', 'buy', 16),
+   dressPiece('top-id_kebaya', 'id', 'buy', 20),
+   dressPiece('top-id_kebaya_white', 'id', 'buy', 22),
+   dressPiece('top-id_bali_kebaya', 'id', 'buy', 24),
+   dressPiece('bottom-ph_saya', 'ph', 'free'),
+   dressPiece('bottom-ph_trousers', 'ph', 'buy', 8),
+   dressPiece('bottom-ph_patadyong', 'ph', 'buy', 10),
+   dressPiece('bottom-ph_malong', 'ph', 'buy', 14),
+   dressPiece('bottom-th_fisher', 'th', 'buy', 10),
+   dressPiece('bottom-th_chongkraben', 'th', 'buy', 16),
+   dressPiece('bottom-th_phasin', 'th', 'buy', 18),
+   dressPiece('bottom-kh_hol', 'kh', 'buy', 20),
+   dressPiece('bottom-kh_sampot', 'kh', 'buy', 22),
+   dressPiece('bottom-id_sarong', 'id', 'buy', 14),
+   dressPiece('bottom-id_kamen', 'id', 'buy', 20),
+   dressPiece('bottom-id_songket', 'id', 'buy', 26),
+   dressPiece('feet-ph_tsinelas', 'ph', 'free'),
+   dressPiece('feet-abaca_sandals', 'ph', 'buy', 8),
+   dressPiece('feet-ph_bakya', 'ph', 'buy', 10),
+   dressPiece('neck-ph_tamborin', 'ph', 'gold', 1),
+   dressPiece('neck-th_malai', 'th', 'buy', 12),
+   dressPiece('neck-kh_krama', 'kh', 'buy', 8),
+   dressPiece('hands-pearls', 'ph', 'box'),
+   dressPiece('hands-th_belt', 'th', 'gold', 5),
+   dressPiece('hands-th_nails', 'th', 'box'),
+   dressPiece('hands-kh_armlets', 'kh', 'box'),
+   dressPiece('hands-gold_bangles', 'id', 'gold', 3),
+   dressPiece('hands-gold_rings', 'id', 'box'),
+   dressPiece('held-ph_abaniko', 'ph', 'buy', 8),
+   dressPiece('held-ph_bayong', 'ph', 'buy', 10),
+   dressPiece('held-ph_parol', 'ph', 'box'),
+   dressPiece('held-th_umbrella', 'th', 'buy', 18),
+   dressPiece('held-id_angklung', 'id', 'buy', 14)
+];
+/** The photo booth's poses as 20270103030000_photo_booth.sql seeds them. */
+export const POSE_CATALOGUE = [
+   dressPiece('pose-smile', 'any', 'free'),
+   dressPiece('pose-finger_heart', 'any', 'free'),
+   dressPiece('pose-peace', 'any', 'buy', 6),
+   dressPiece('pose-shy', 'any', 'buy', 6),
+   dressPiece('pose-cheek_heart', 'any', 'buy', 8),
+   dressPiece('pose-kiss', 'any', 'buy', 8),
+   dressPiece('pose-cat_paws', 'any', 'buy', 8),
+   dressPiece('pose-pogi', 'ph', 'buy', 8),
+   dressPiece('pose-wai', 'th', 'buy', 8),
+   dressPiece('pose-cheer', 'any', 'gold', 2)
+];
+const WEARABLE = [...DRESS_CATALOGUE, ...POSE_CATALOGUE];
 
 export type MockDaily = {
    overdue: boolean;
@@ -138,6 +270,8 @@ export type MockDaily = {
    limitWin: boolean;
    limitClaim: boolean;
    lastLimit: boolean;
+   /** today_state().week (null = an older server). `feed` comes from the hub's numbers. */
+   week: { days: string[]; steps: { at: number; amount: number }[]; played: number; playedToday: boolean } | null;
 };
 
 export const baseDaily = (): MockDaily => ({
@@ -160,7 +294,18 @@ export const baseDaily = (): MockDaily => ({
    limit: null,
    limitWin: false,
    limitClaim: true,
-   lastLimit: false
+   lastLimit: false,
+   // the card's day is Sunday 13 December 2026
+   week: {
+      days: ['2026-12-08', '2026-12-09', '2026-12-11', '2026-12-12'],
+      steps: [
+         { at: 3, amount: 3 },
+         { at: 7, amount: 6 },
+         { at: 14, amount: 10 }
+      ],
+      played: 2,
+      playedToday: false
+   }
 });
 
 const ITEMS: Item[] = [
@@ -207,7 +352,22 @@ export const baseWorld = (): MockWorld => ({
    clarity: true,
    daily: baseDaily(),
    wardrobe: { on: false, owned: [], worn: null, prices: { ...WARDROBE_PRICES } },
-   room: null
+   room: null,
+   dress: {
+      on: false,
+      owned: [],
+      worn: {},
+      name: null,
+      best: 0,
+      days: 0,
+      weeks: 0,
+      opened: [],
+      next: null,
+      failWear: false,
+      share: { pay: 5, done: false, room: true }
+   },
+   zoo: null,
+   played: { cleared: [], stars: 0, wins: 0 }
 });
 
 /** Named starting points (the prototypes' reviewer presets, minus "save for next month"). */
@@ -298,6 +458,7 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
             streakToday: true,
             next: { at: 7, amount: 6 },
             mission: { days: 5, need: 5, done: true, ready: true, used: false },
+            week: w.daily.week ? { ...w.daily.week, played: 5 } : null,
             earned: 11
          }
       }),
@@ -323,6 +484,45 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
       Object.assign(w, {
          wardrobe: { ...w.wardrobe, on: true },
          room: { owned: ['mat', 'plant', 'curtains'], prices: { ...ROOM_PRICES } }
+      }),
+   /** Everything there is: every outfit, every thing, every gift, every prize. */
+   complete: (w) =>
+      Object.assign(w, {
+         wardrobe: { ...w.wardrobe, on: true, owned: [...WARDROBE_IDS] },
+         room: { owned: ROOM_IDS.filter((id) => !ROOM_GIFTS[id]), prices: { ...ROOM_PRICES } },
+         played: { cleared: [10, 20, 30], stars: 90, wins: 25 }
+      }),
+   // The dressing room (switch 'dress'; off in every other preset): a new user / well dressed, 7 stars toward a box.
+   dressing: (w) => Object.assign(w, { dress: { ...w.dress, on: true } }),
+   dressing_rich: (w) =>
+      Object.assign(w, {
+         dress: {
+            ...w.dress,
+            on: true,
+            best: 5,
+            days: 3,
+            name: 'Mutya',
+            owned: [
+               'top-ph_baro',
+               'top-th_sabai',
+               'top-id_kebaya',
+               'bottom-th_phasin',
+               'bottom-ph_trousers',
+               'head-ph_salakot',
+               'held-th_umbrella',
+               'held-ph_abaniko',
+               'feet-ph_bakya'
+            ],
+            worn: {
+               top: 'top-ph_baro',
+               bottom: 'bottom-ph_saya',
+               head: 'head-ph_flowers',
+               neck: 'neck-ph_tamborin',
+               held: 'held-ph_abaniko',
+               feet: 'feet-ph_bakya'
+            }
+         },
+         played: { ...w.played, stars: 7 }
       }),
    dressed: (w) => Object.assign(w, { wardrobe: { ...w.wardrobe, on: true, owned: ['salakot', 'chef'], worn: 'chef' } })
 };
@@ -604,7 +804,20 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
                owned: w.wardrobe.owned.includes(id),
                worn: id === w.wardrobe.worn
             })),
-            ...(w.room ? { room: ROOM_IDS.map((id) => ({ id, price: w.room?.prices[id], owned: w.room?.owned.includes(id) })) } : {})
+            ...(w.room
+               ? {
+                    room: ROOM_ORDER.map((id) => {
+                       const gift = ROOM_GIFTS[id];
+                       return {
+                          id,
+                          price: gift ? null : w.room?.prices[id],
+                          owned: gift ? w.played.cleared.includes(gift) : w.room?.owned.includes(id),
+                          ...(gift ? { gift } : {}),
+                          ...(ROOM_UNTIL[id] ? { until: ROOM_UNTIL[id] } : {})
+                       };
+                    })
+                 }
+               : {})
          });
       },
       wardrobeBuy: async (item, key) => {
@@ -627,7 +840,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          if (first && w.room)
             return readRoomBuy({ ok: true, item: first, price: w.room.prices[first], to_spend: w.spend, repeat: true }, item);
          if (!w.wardrobe.on || !spendOn()) return readRoomBuy(off, item);
-         if (!w.room) return readRoomBuy({ ok: false, reason: 'unknown_item' }, item);
+         if (!w.room || ROOM_GIFTS[item]) return readRoomBuy({ ok: false, reason: 'unknown_item' }, item);
          if (w.room.owned.includes(item)) return readRoomBuy({ ok: false, reason: 'owned' }, item);
          const price = w.room.prices[item];
          if (w.spend < price) return readRoomBuy({ ok: false, reason: 'short', need: price - w.spend }, item);
@@ -648,6 +861,123 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       }
    };
    const wardrobeKeys = new Map<string, WardrobeId>();
+   // ── the dressing room, by the rules of 20270102160000_dressing_room.sql ──
+   const dressOn = () => w.dress.on && spendOn();
+   const dressHas = (id: string) => {
+      const p = WEARABLE.find((x) => x.id === id);
+      return Boolean(p) && (p?.how === 'free' || (p?.how === 'gold' ? w.dress.best >= (p.gold ?? 0) : w.dress.owned.includes(id)));
+   };
+   const dressWaiting = () =>
+      [
+         ...Array.from({ length: Math.floor(w.played.stars / 10) }, (_, i) => `stars-${i + 1}`),
+         ...Array.from({ length: w.dress.weeks + (w.dress.days >= 5 ? 1 : 0) }, (_, i) => `week-${i + 1}`)
+      ].filter((b) => !w.dress.opened.includes(b));
+   const dressKeys = new Map<string, { piece: string; price: number }>();
+   /** What she wears as the server sends it: pieces and colours apart. */
+   const dressSent = () => {
+      const all = Object.entries(w.dress.worn).map(([slot, id]) => [slot, splitPiece(id)] as const);
+      return {
+         worn: Object.fromEntries(all.map(([slot, p]) => [slot, p.piece])),
+         colors: Object.fromEntries(all.flatMap(([slot, p]) => (p.color ? [[slot, p.color]] : [])))
+      };
+   };
+   const dressShareView = () => {
+      const { pay, done, room } = w.dress.share;
+      return done ? { amount: pay, done } : pay && room ? { amount: pay, done } : null;
+   };
+   const dressOutfit = (outfit: DressWorn) => {
+      if (!dressOn()) return readDressWear(off);
+      if (w.dress.failWear) {
+         w.dress.failWear = false;
+         return readDressWear({ ok: false, reason: 'error' });
+      }
+      for (const slot of WEAR_SLOTS) {
+         const { piece: id, color } = splitPiece(outfit[slot] ?? '');
+         if (!id) continue;
+         if (!WEARABLE.some((p) => p.id === id && p.slot === slot)) return readDressWear({ ok: false, reason: 'unknown_piece' });
+         if (!dressHas(id)) return readDressWear({ ok: false, reason: 'not_owned' });
+         if (color && !COLOURS[id]?.includes(color)) return readDressWear({ ok: false, reason: 'unknown_color' });
+      }
+      w.dress.worn = { ...outfit };
+      return readDressWear({ ok: true, ...dressSent() });
+   };
+   const dress = {
+      dress: async () => {
+         await wait('my_dress');
+         if (!dressOn()) return readDress(off);
+         return readDress({
+            ok: true,
+            to_spend: w.spend,
+            name: w.dress.name,
+            ...dressSent(),
+            share: dressShareView(),
+            pieces: WEARABLE.map((p) => ({ ...p, owned: dressHas(p.id), colors: COLOURS[p.id] ?? [] })),
+            boxes: {
+               waiting: dressWaiting().length,
+               stars: w.on.games ? { n: w.played.stars % 10, of: 10 } : null,
+               week: { n: Math.min(5, w.dress.days), of: 5 }
+            }
+         });
+      },
+      dressLook: async () => {
+         await wait('my_dress_look');
+         return readDressLook(dressOn() ? { ok: true, ...dressSent() } : off);
+      },
+      dressWear: async (slot: keyof DressWorn, piece: string | null) => {
+         await wait('dress_wear');
+         const next = { ...w.dress.worn };
+         if (piece) next[slot] = piece;
+         else delete next[slot];
+         return dressOutfit(next);
+      },
+      dressWearAll: async (outfit: DressWorn) => {
+         await wait('dress_wear_all');
+         return dressOutfit(outfit);
+      },
+      dressBuy: async (piece: string, key: string) => {
+         await wait('dress_buy');
+         const first = dressKeys.get(key);
+         if (first) return readDressBuy({ ok: true, ...first, to_spend: w.spend, repeat: true }, piece);
+         if (!dressOn()) return readDressBuy(off, piece);
+         const price = WEARABLE.find((p) => p.id === piece)?.price;
+         if (!price) return readDressBuy({ ok: false, reason: 'unknown_piece' }, piece);
+         if (dressHas(piece)) return readDressBuy({ ok: false, reason: 'owned' }, piece);
+         if (w.spend < price) return readDressBuy({ ok: false, reason: 'short', need: price - w.spend }, piece);
+         w.spend -= price;
+         w.dress.owned.push(piece);
+         dressKeys.set(key, { piece, price });
+         return readDressBuy({ ok: true, piece, price, to_spend: w.spend, repeat: false }, piece);
+      },
+      dressName: async (name: string) => {
+         await wait('dress_name');
+         if (!dressOn()) return readDressName(off);
+         if (name && !nameOk(name)) return readDressName({ ok: false, reason: 'bad_name' });
+         w.dress.name = name || null;
+         return readDressName({ ok: true, name: w.dress.name });
+      },
+      dressBox: async () => {
+         await wait('dress_box_open');
+         if (!dressOn()) return readDressBox(off);
+         const box = dressWaiting()[0];
+         if (!box) return readDressBox({ ok: false, reason: 'none' });
+         const left = WEARABLE.filter((p) => (p.how === 'buy' || p.how === 'box') && !dressHas(p.id));
+         const piece = left.find((p) => p.id === w.dress.next)?.id ?? left[0]?.id ?? null;
+         w.dress.opened.push(box);
+         w.dress.next = null;
+         if (piece) w.dress.owned.push(piece);
+         else w.spend += 5;
+         return readDressBox({ ok: true, piece, points: piece ? 0 : 5, to_spend: w.spend, waiting: dressWaiting().length });
+      },
+      dressShare: async () => {
+         await wait('dress_share');
+         if (!dressOn()) return readDressShare(off);
+         const now = dressShareView();
+         if (!now || now.done) return readDressShare({ ok: true, paid: 0 });
+         w.dress.share.done = true;
+         w.spend += now.amount;
+         return readDressShare({ ok: true, paid: now.amount, to_spend: w.spend });
+      }
+   };
    const roomKeys = new Map<string, RoomId>();
    // bakery_trade with a key: the same key again answers the first result (repeat: true) and takes nothing twice.
    const byKey = new Map<string, TradeResult>();
@@ -693,7 +1023,19 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          waited_out: d.waitedOut ? { amount: d.waitedOut } : null,
          earned_today: d.earned,
          ceiling: 25,
-         to_spend: w.spend
+         to_spend: w.spend,
+         ...(d.week
+            ? {
+                 week: {
+                    days: d.streakToday || w.feed.week[6] || d.played ? [...new Set([...d.week.days, '2026-12-13'])] : d.week.days,
+                    steps: d.week.steps,
+                    play: w.on.games ? { days: d.week.played, today: d.week.playedToday || d.played, luck: w.on.hub ? 3 : null } : null,
+                    feed: w.on.hub
+                       ? { every: w.feed.every, amount: w.feed.reward, to: w.feed.every - (w.feed.streak % w.feed.every) }
+                       : null
+                 }
+              }
+            : {})
       };
    };
    const daily = {
@@ -755,6 +1097,15 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       }
    };
    return {
+      playPrizes: safe(
+         async () => {
+            await wait('my_play_prizes');
+            // (the server's own shape; the cups of 'races' are read by the races page, src/views/tansan/api.ts)
+            const races = w.played.wins ? { bamboo: { wins: w.played.wins, best: 96 } } : {};
+            return readPlayPrizes(w.on.games ? { ok: true, stars: w.played.stars, wins: w.played.wins, races } : off);
+         },
+         () => null
+      ),
       today: safe(daily.today, () => null),
       dailySpin: safe(daily.dailySpin, () => readDailySpin(err)),
       missionUse: safe(daily.missionUse, () => readMissionUse(err)),
@@ -774,6 +1125,29 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       wardrobeBuy: (item, key) => api.wardrobeBuy(item, key).catch(() => readWardrobeBuy(err, item)),
       roomBuy: (item, key) => api.roomBuy(item, key).catch(() => readRoomBuy(err, item)),
       wardrobeWear: safe(api.wardrobeWear, () => readWardrobeWear(err)),
+      dress: safe(dress.dress, () => null),
+      dressLook: safe(dress.dressLook, () => null),
+      dressWear: (slot, piece) => dress.dressWear(slot, piece).catch(() => readDressWear(err)),
+      dressWearAll: safe(dress.dressWearAll, () => readDressWear(err)),
+      dressBuy: (piece, key) => dress.dressBuy(piece, key).catch(() => readDressBuy(err, piece)),
+      dressName: safe(dress.dressName, () => readDressName(err)),
+      dressBox: safe(dress.dressBox, () => readDressBox(err)),
+      dressShare: safe(dress.dressShare, () => readDressShare(err)),
+      zooGift: safe(
+         async () => {
+            await wait('my_zoo_gift');
+            return readZooGift(w.zoo && spendOn() ? { ok: true, on: true, ...w.zoo } : off);
+         },
+         () => null
+      ),
+      zooGiftSeen: safe(
+         async () => {
+            await wait('zoo_gift_seen');
+            if (w.zoo?.newest) w.zoo = { ...w.zoo, newest: { ...w.zoo.newest, seen: true } };
+            return Boolean(w.zoo);
+         },
+         () => false
+      ),
       event: api.event
    };
 };

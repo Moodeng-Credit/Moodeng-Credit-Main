@@ -54,8 +54,6 @@ describe('sign-up inside TikTok', () => {
    beforeEach(() => {
       // These tests are about the sign-up form, so skip the "Who invited you?" screen before it.
       window.localStorage.setItem('md_code_step', String(Date.now()));
-      window.localStorage.setItem('md_about_you_done', String(Date.now()));
-      window.localStorage.setItem('md_household_pledge_done', String(Date.now()));
       vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'test-client-id');
       container = document.createElement('div');
       document.body.appendChild(container);
@@ -81,8 +79,8 @@ describe('sign-up inside TikTok', () => {
 
    it('Facebook keeps the email/phone code form and no big TikTok button', async () => {
       await render(FB_ANDROID_UA);
-      // Facebook leads there: the code form waits behind "Use phone or email".
-      const useCode = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Use phone or email');
+      // Facebook leads there: the code form waits behind "Use email" (a new account gets no phone box).
+      const useCode = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Use email');
       await act(async () => useCode?.click());
       expect(container.querySelector('form')).not.toBeNull();
       expect(container.querySelector('[data-tiktok="full"]')).toBeNull();

@@ -1,9 +1,15 @@
 // The card before a level that brings something new (how to play before level 1), and the card after a level.
 import { useEffect, useRef, useState } from 'react';
 
+import { Link } from 'react-router-dom';
+
+import { WAIT_HUB_PATH } from '@/views/pandesal/entry';
+import { NearestLine } from '@/views/pandesal/Purse';
+import { pdlLang } from '@/views/pandesal/strings';
 import { useTansanCopy } from '@/views/tansan/context';
 import { Felt, FeltStill, Hand } from '@/views/tansan/Felt';
 import type { RushResult, RushState } from '@/views/tansan/rush/api';
+import { HowPic } from '@/views/tansan/rush/HowPic';
 import { type News, resultOf } from '@/views/tansan/rush/model';
 import { BITS } from '@/views/tansan/rush/more';
 import { BreadPic, GuestPic, GuestPlay, StarPic } from '@/views/tansan/rush/Pic';
@@ -37,17 +43,8 @@ const Guest = ({
    </span>
 );
 
-const NewsPic = ({ n }: { n: News }) => {
-   if (n.pic === 'how')
-      return (
-         <>
-            <Guest who="pio" want={['pandesal']} />
-            <span className="pan demo">
-               <BreadPic b="pandesal" style={{ left: '31%', top: '-2%' }} />
-               <Hand />
-            </span>
-         </>
-      );
+const NewsPic = ({ n, rm }: { n: News; rm: boolean }) => {
+   if (n.pic === 'how') return <HowPic rm={rm} />;
    if (n.pic === 'two')
       return (
          <>
@@ -75,6 +72,7 @@ export function NewsCard({
    news,
    title,
    t,
+   rm,
    busy,
    onGo,
    onClose
@@ -82,6 +80,7 @@ export function NewsCard({
    news: News[];
    title: string;
    t: RushT;
+   rm: boolean;
    busy: boolean;
    onGo: () => void;
    onClose: () => void;
@@ -109,10 +108,15 @@ export function NewsCard({
             {news.map((n) => (
                <div key={n.key + (n.bread ?? '')} className="newsrow">
                   <div className="npic" aria-hidden="true">
-                     <NewsPic n={n} />
+                     <NewsPic n={n} rm={rm} />
                   </div>
                   <p className="line">{t(n.key, n.vars)}</p>
-                  {n.pic === 'how' ? <p className="line sm">{t('how2')}</p> : null}
+                  {n.pic === 'how' ? (
+                     <>
+                        <p className="line sm">{t('how2')}</p>
+                        <p className="line sm">{t('how3')}</p>
+                     </>
+                  ) : null}
                </div>
             ))}
             <div className="ft">
@@ -135,6 +139,8 @@ export type Ended = {
    r: RushResult | 'saving' | 'lost' | 'refused';
    /** Who came to this level (crowdOf). */
    crowd?: Fate[];
+   /** The thing for her room this level just gave (first star on it only). */
+   gift?: { name: string; art: string } | null;
 };
 
 /** Counts up from nothing to n while the stars land. With motion off it is simply there. */
@@ -160,7 +166,8 @@ export function ResultCard({
    busy,
    onNext,
    onAgain,
-   onAll
+   onAll,
+   onSpend
 }: {
    e: Ended;
    state: RushState;
@@ -170,7 +177,9 @@ export function ResultCard({
    onNext: () => void;
    onAgain: () => void;
    onAll: () => void;
+   onSpend?: (toSpend: number) => void;
 }) {
+   const { lang } = useTansanCopy();
    const ref = useRef<HTMLDivElement>(null);
    useVisualViewportFit(ref);
    const r = typeof e.r === 'object' ? e.r : null;
@@ -230,7 +239,7 @@ export function ResultCard({
                         <span key={i}>
                            <StarPic on={false} />
                            {i <= landed ? <StarPic on className="land" /> : null}
-                           {i <= landed && sparks ? [0, 1, 2].map((k) => <i key={k} className="bit spk" />) : null}
+                           {i <= landed && sparks ? [0, 1, 2].map((k) => <i key={k} className="bit spark" />) : null}
                         </span>
                      ))}
                   </div>
@@ -251,11 +260,23 @@ export function ResultCard({
                      </Count>
                   </p>
                ) : null}
+               {r && r.paid > 0 ? <NearestLine have={state.toSpend} lang={pdlLang(lang)} onSpend={onSpend} /> : null}
                {view?.lines.map((l) => (
                   <p key={l.id} className="line sm" data-line={l.id}>
                      {t(l.key, l.vars)}
                   </p>
                ))}
+               {e.gift && r ? (
+                  <div className="rgift" data-gift="">
+                     <img src={e.gift.art} alt="" draggable={false} />
+                     <div>
+                        <b>{t('giftGot', { thing: e.gift.name })}</b>
+                        <Link className="lnk" to={WAIT_HUB_PATH} data-act="seeroom">
+                           {t('giftSee')}
+                        </Link>
+                     </div>
+                  </div>
+               ) : null}
                {main ? (
                   <div className="ft">
                      <button type="button" className="go gold" data-act={main} disabled={busy} onClick={act[main]}>

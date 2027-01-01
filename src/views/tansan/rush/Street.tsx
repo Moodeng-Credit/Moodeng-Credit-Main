@@ -1,7 +1,10 @@
 // The street: one painted picture with a winding road, the thirty levels on it, and Moodeng at the next one.
 import { useEffect, useRef, useState } from 'react';
 
+import { PurseButton } from '@/views/pandesal/Purse';
+import type { PdlLang } from '@/views/pandesal/strings';
 import { ASSET } from '@/views/tansan/config';
+import { useTansanCopy } from '@/views/tansan/context';
 import { Felt } from '@/views/tansan/Felt';
 import type { RushState } from '@/views/tansan/rush/api';
 import { allCleared, type Spot, spots } from '@/views/tansan/rush/model';
@@ -40,16 +43,21 @@ const Stop = ({ s, t, onPick }: { s: Spot; t: RushT; onPick: () => void }) => (
 export function Street({
    state,
    t,
+   lang,
    rm,
    busy,
    collected,
    came,
    error,
+   today,
+   onHow,
    onPlay,
-   onDaily
+   onDaily,
+   onSpend
 }: {
    state: RushState;
    t: RushT;
+   lang: PdlLang;
    rm: boolean;
    busy: boolean;
    /** What the stars just paid on opening. */
@@ -57,20 +65,34 @@ export function Street({
    /** The level she was standing at before this visit: she walks on from there. */
    came: number | null;
    error: string | null;
+   /** She came for today's rush: the street opens at it instead of where she stands. */
+   today: boolean;
+   onHow: () => void;
    onPlay: (level: number) => void;
    onDaily: () => void;
+   onSpend: (toSpend: number) => void;
 }) {
    const here = state.openLevel;
+   const { t: tt } = useTansanCopy();
    const [shut, setShut] = useState<number | null>(null);
    const mapRef = useRef<HTMLDivElement>(null);
+   const dailyRef = useRef<HTMLButtonElement>(null);
    // she is what they look for: on a short phone the street opens where she stands
    useEffect(() => {
       const m = mapRef.current;
       if (!m?.getBoundingClientRect || typeof window.scrollTo !== 'function') return;
+      const d = dailyRef.current;
+      if (today && d && !d.disabled) {
+         window.scrollTo(0, Math.max(0, d.getBoundingClientRect().top + window.scrollY - 70));
+         d.focus({ preventScroll: true });
+         return;
+      }
       const r = m.getBoundingClientRect();
       const y = r.top + window.scrollY + (r.height * spotAt(here)[1]) / 100;
       const room = window.innerHeight - 110;
       window.scrollTo(0, y > room ? y - room + 24 : 0);
+      // (only as the street opens: `today` does not change while it stands)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [here]);
    const done = allCleared(state);
    const { daily } = state;
@@ -79,10 +101,10 @@ export function Street({
          <div className="body shead">
             <div className="srow">
                <h1 className="h1">{t('name')}</h1>
-               <span className="purse" aria-label={t('toSpend', { n: state.toSpend })} data-purse="">
+               <PurseButton have={state.toSpend} lang={lang} className="purse" onSpend={onSpend}>
                   <Felt className="roll" name="roll.webp" />
                   {state.toSpend}
-               </span>
+               </PurseButton>
             </div>
             {collected > 0 ? (
                <p className="line got" role="status" data-collected="">
@@ -97,7 +119,8 @@ export function Street({
             {daily.open ? (
                <button
                   type="button"
-                  className="dailyb"
+                  ref={dailyRef}
+                  className={`dailyb${today ? ' came' : ''}`}
                   data-daily={daily.done ? 'done' : 'open'}
                   disabled={daily.done || busy}
                   onClick={onDaily}
@@ -160,15 +183,20 @@ export function Street({
                   {error}
                </p>
             ) : null}
-            {done && daily.open && !daily.done ? (
-               <button type="button" className="go gold" data-act="daily" disabled={busy} onClick={onDaily}>
-                  {t('daily')}
+            <div className="srow2">
+               <button type="button" className="quiet" data-act="howto" onClick={onHow}>
+                  {tt('howH')}
                </button>
-            ) : (
-               <button type="button" className="go gold" data-act="level" disabled={busy} onClick={() => onPlay(here)}>
-                  {t('level', { n: here })}
-               </button>
-            )}
+               {done && daily.open && !daily.done ? (
+                  <button type="button" className="go gold" data-act="daily" disabled={busy} onClick={onDaily}>
+                     {t('daily')}
+                  </button>
+               ) : (
+                  <button type="button" className="go gold" data-act="level" disabled={busy} onClick={() => onPlay(here)}>
+                     {t('level', { n: here })}
+                  </button>
+               )}
+            </div>
          </div>
       </div>
    );

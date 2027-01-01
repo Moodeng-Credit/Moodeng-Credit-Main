@@ -74,6 +74,15 @@
 .ivx .opt .ic{width:34px;height:34px;flex-shrink:0;border-radius:10px;background:var(--lilac);display:grid;place-items:center;color:var(--purple)}
 .ivx .opt .ic svg{width:20px;height:20px}
 .ivx .opt .tx{flex:1;min-width:0}
+.ivx .cnt{display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:19px;font-weight:750}
+.ivx .body>.cnt+.cnt{margin-top:16px}
+.ivx .cnt small{display:block;font-size:13px;line-height:17px;font-weight:600;color:var(--muted)}
+.ivx .cnts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.ivx .cnts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ivx .cnts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ivx .acct{display:flex;flex-direction:column;gap:14px;padding-bottom:6px}
+.ivx .cnts button{min-height:48px;padding:0;border:2px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .12s,border-color .12s}
+.ivx .cnts button[aria-pressed=true]{border-color:var(--purple);background:var(--lilac);color:#2a1c9c}
 .ivx .link{display:block;width:100%;min-height:44px;padding:4px 8px;border:0;background:none;color:#4a35c9;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .ivx .note{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--lilac);font-size:14px;line-height:19px;font-weight:650;color:var(--ink)}
 .ivx .note i{flex-shrink:0;width:28px;height:28px;border-radius:999px;background:#fff;display:grid;place-items:center;color:var(--purple);font-style:normal;font-size:15px}

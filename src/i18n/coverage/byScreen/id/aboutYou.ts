@@ -50,6 +50,8 @@ export const idAboutYou: Record<string, string> = {
    'What you actually receive.': 'Yang benar-benar kamu terima.',
    'Just one payday, not the whole month.': 'Satu kali gajian saja, bukan sebulan penuh.',
    'Yes, that’s right': 'Ya, benar',
+   'Which is right?': 'Mana yang benar?',
+   'Neither, change it': 'Bukan keduanya, ubah',
    'No, change it': 'Tidak, ubah',
    'Who pays you?': 'Siapa yang membayarmu?',
    'My customers': 'Pelangganku',

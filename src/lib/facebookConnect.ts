@@ -54,6 +54,27 @@ export function takeFacebookConnectResult(): { pending: boolean; error: string |
    }
 }
 
+/**
+ * The only way into this account is a code by text (George, 2027-01-01: a lost or changed number locks the person out,
+ * and text codes are to end). These people get the card at the top of the home page, in plain words. Pure.
+ */
+export function isPhoneOnlyAccount(identities: ReadonlyArray<SignInIdentity> | null | undefined): boolean {
+   const ways = (identities ?? []).filter((identity) => !isPhonePlaceholderIdentity(identity));
+   return ways.length > 0 && ways.every((identity) => identity.provider === 'phone');
+}
+
+type SignInIdentity = { provider: string; identity_data?: Record<string, unknown> | null };
+
+/**
+ * Not a way in: the address phone_<id>@moodeng.app that a sign-in by Messenger link puts on a phone account
+ * (lib/messengerSignin.ts; Supabase can only make a session through an email). Nobody reads that address, so the
+ * account is still phone-only, and after such a sign-in the card matters most.
+ */
+function isPhonePlaceholderIdentity(identity: SignInIdentity): boolean {
+   const email = identity.identity_data?.email;
+   return identity.provider === 'email' && typeof email === 'string' && /^phone_[0-9a-f]{32}@moodeng\.app$/i.test(email.trim());
+}
+
 /** Supabase's refusal when this Facebook already belongs to another Moodeng account. */
 export function isFacebookTakenError(message: string | null | undefined): boolean {
    return /already (been )?linked|identity_already_exists|already exists/i.test(message ?? '');
@@ -61,12 +82,28 @@ export function isFacebookTakenError(message: string | null | undefined): boolea
 
 export const FACEBOOK_CONNECT_COPY: Record<
    FacebookConnectLanguage,
-   { title: string; body: string; button: string; working: string; doneTitle: string; doneBody: string; taken: string; failed: string }
+   {
+      title: string;
+      body: string;
+      button: string;
+      /** For an account whose only way in is a text code (isPhoneOnlyAccount): said plainly, at the top of the home page. */
+      urgentTitle: string;
+      urgentBody: string;
+      urgentButton: string;
+      working: string;
+      doneTitle: string;
+      doneBody: string;
+      taken: string;
+      failed: string;
+   }
 > = {
    en: {
       title: 'Next time, just tap Facebook',
       body: 'Connect your Facebook to log in with one tap.',
       button: 'Connect',
+      urgentTitle: 'Add Facebook to keep your account',
+      urgentBody: 'Text codes are ending for your security. A lost number would lock you out.',
+      urgentButton: 'Add Facebook',
       working: 'Opening…',
       doneTitle: 'Facebook connected',
       doneBody: 'Next time, tap Continue with Facebook.',
@@ -77,6 +114,9 @@ export const FACEBOOK_CONNECT_COPY: Record<
       title: 'Sa susunod, i-tap lang ang Facebook',
       body: 'I-connect ang Facebook mo para isang tap lang ang log in.',
       button: 'I-connect',
+      urgentTitle: 'I-add ang Facebook para hindi mawala ang account mo',
+      urgentBody: 'Ititigil na ang text code para sa seguridad mo. Kapag nawala ang number mo, hindi ka na makakapasok.',
+      urgentButton: 'I-add ang Facebook',
       working: 'Binubuksan…',
       doneTitle: 'Naka-connect na ang Facebook',
       doneBody: 'Sa susunod, i-tap ang Magpatuloy gamit ang Facebook.',

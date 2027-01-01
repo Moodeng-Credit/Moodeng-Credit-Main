@@ -615,5 +615,8 @@ export const viBoardRequest: Record<string, string> = {
    'We’ll save': 'Chúng tôi sẽ lưu',
    'Check the number, like 0917 123 4567.': 'Hãy kiểm tra lại số, ví dụ 0917 123 4567.',
    'I use neither': 'Tôi không dùng cả hai',
-   'WhatsApp or Viber': 'WhatsApp hoặc Viber'
+   'WhatsApp or Viber': 'WhatsApp hoặc Viber',
+   // Asked once: her earlier answer, to confirm (src/lib/earlierAnswers.ts).
+   'You told us this before. Still right?': 'Bạn đã cho chúng tôi biết điều này. Vẫn đúng chứ?',
+   'Yes, still right': 'Đúng, vẫn vậy'
 };

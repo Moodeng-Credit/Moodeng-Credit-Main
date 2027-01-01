@@ -152,5 +152,76 @@ export const filRepay: Record<string, string> = {
    'Payment sent': 'Naipadala na ang bayad',
    'Sent. Our team will check it.': 'Na-send na. Titingnan ito ng team namin.',
    "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
-      'Natanggap namin ang bayad mo, huwag nang magbayad ulit. Galing ito sa ibang wallet, hindi sa wallet na pinadalhan namin ng loan mo, kaya titingnan ito ng team namin at mamarkahan nilang bayad na ang loan mo, kadalasan sa loob ng ilang oras.'
+      'Natanggap namin ang bayad mo, huwag nang magbayad ulit. Galing ito sa ibang wallet, hindi sa wallet na pinadalhan namin ng loan mo, kaya titingnan ito ng team namin at mamarkahan nilang bayad na ang loan mo, kadalasan sa loob ng ilang oras.',
+   // Repay from abroad (PayAbroadCard.tsx), added 2027-01-01. Needs a native check.
+   'We are setting up your payment': 'Inihahanda namin ang bayad mo',
+   'Keep this page open. In a few minutes it shows who to send your money to.':
+      'Huwag isara ang page na ito. Sa ilang minuto, makikita mo rito kung kanino ipapadala ang pera mo.',
+   'You will send': 'Ipapadala mo',
+   'Do not send anything yet.': 'Huwag ka munang magpadala.',
+   'The time ran out': 'Naubos na ang oras',
+   'Do not send money now. Message us and we set it up again.': 'Huwag nang magpadala ngayon. I-message mo kami at aayusin namin ulit.',
+   'I already sent it. Add my receipt': 'Naipadala ko na. Ilagay ang resibo ko',
+   'We got your receipt': 'Natanggap namin ang resibo mo',
+   'Your money is on its way to your loan. This can take up to an hour.':
+      'Papunta na ang pera mo sa loan mo. Puwedeng umabot ito ng isang oras.',
+   'Do not pay again.': 'Huwag nang magbayad ulit.',
+   'Your loan is paid': 'Bayad na ang loan mo',
+   'Thank you. Your payment arrived.': 'Salamat. Dumating na ang bayad mo.',
+   'Send your payment': 'Ipadala ang bayad mo',
+   'Send exactly': 'Eksaktong ipadala',
+   with: 'gamit ang',
+   'Send it to': 'Ipadala kay',
+   'left to send it': 'na lang para maipadala',
+   'Leave the note of the payment empty.': 'Huwag lagyan ng note ang padala.',
+   'What is in that amount': 'Ano ang kasama sa halagang iyan',
+   'You borrowed': 'Hiniram mo',
+   'Lender’s fee': 'Fee ng nagpahiram',
+   'Money changer’s rate': 'Palitan ng money changer',
+   '(theirs)': '(sa kanila)',
+   'Sending fee': 'Fee sa pagpapadala',
+   '(Binance’s)': '(sa Binance)',
+   'Stays in your wallet': 'Maiiwan sa wallet mo',
+   'You send': 'Ipapadala mo',
+   'As always, Moodeng’s fees are 0.': 'Gaya ng dati, 0 ang fee ng Moodeng.',
+   'That file is too big. Send a screenshot of the receipt.': 'Masyadong malaki ang file. Screenshot ng resibo ang ipadala.',
+   'Send a photo or screenshot of the receipt.': 'Litrato o screenshot ng resibo ang ipadala.',
+   'The time ran out. Do not send money now. Message us and we set it up again.':
+      'Naubos na ang oras. Huwag nang magpadala ngayon. I-message mo kami at aayusin namin ulit.',
+   'That did not go through. Check your connection and try again.': 'Hindi natuloy. I-check ang connection mo at subukan ulit.',
+   'Sending your receipt…': 'Ipinapadala ang resibo mo…',
+   'I sent it. Add my receipt': 'Naipadala ko na. Ilagay ang resibo ko',
+   'Copy the amount': 'Kopyahin ang halaga',
+   'Copy the number': 'Kopyahin ang numero',
+   // The borrower's own choice to pay in local money (PayAbroadCard.tsx, Offer), added 2027-01-01. Needs a native check.
+   'Pay with the money you have here': 'Magbayad gamit ang perang hawak mo diyan',
+   'No GCash or PDAX where you are? Send your local money from your phone instead. We set it up with you.':
+      'Walang GCash o PDAX diyan sa iyo? Ipadala na lang ang lokal mong pera mula sa phone mo. Kami ang mag-aayos kasama ka.',
+   'Which app would you send it with?': 'Anong app ang gagamitin mo sa pagpapadala?',
+   'The amount is for today. You see the exact one before you send.':
+      'Pang-ngayong araw ang halaga. Makikita mo ang eksaktong halaga bago ka magpadala.',
+   'Asking…': 'Hinihiling…',
+   'Ask to pay this way': 'Hilingin na ganito magbayad',
+   'You asked to pay with': 'Hiniling mong magbayad gamit ang',
+   'Our team sets it up by hand. At night it can take until the morning.':
+      'Mano-mano itong inaayos ng team namin. Kapag gabi, puwedeng abutin hanggang umaga.',
+   // The ready check, the scam guard and the problem state (PayAbroadCard.tsx), added 2027-01-01. Needs a native check.
+   'Ready to send your payment?': 'Handa ka na bang ipadala ang bayad mo?',
+   'After your tap you have about': 'Pagka-tap mo, may mga',
+   'minutes to send it.': 'minuto ka para ipadala ito.',
+   'Tap only when you are at your phone and can send right away.': 'I-tap lang kapag hawak mo ang phone mo at makakapagpadala ka agad.',
+   'One moment…': 'Sandali lang…',
+   'I’m ready now': 'Handa na ako',
+   'The name and number to send to show only here, in the app. We never send them in a chat.':
+      'Dito lang sa app lalabas ang pangalan at numerong padadalhan. Hindi namin ito ipinapadala sa chat kahit kailan.',
+   'We are checking your payment': 'Tinitingnan namin ang bayad mo',
+   'The amount that arrived is not the amount of your payment. Please message us with your receipt.':
+      'Hindi tugma ang halagang dumating sa halaga ng bayad mo. Paki-message kami kasama ang resibo mo.',
+   'We could not read your receipt. Please add a clearer picture of it.':
+      'Hindi namin mabasa ang resibo mo. Pakilagay ng mas malinaw na litrato nito.',
+   'The money changer has not confirmed your payment yet. We are on it, and you do not need to do anything.':
+      'Hindi pa nakukumpirma ng money changer ang bayad mo. Inaasikaso na namin ito, at wala kang kailangang gawin.',
+   'Add a clearer receipt': 'Maglagay ng mas malinaw na resibo',
+   'When it arrives, come back here and tap Repay to close your loan.':
+      'Pagdating nito, bumalik dito at i-tap ang Repay para maisara ang loan mo.'
 };

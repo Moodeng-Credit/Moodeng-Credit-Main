@@ -32,6 +32,7 @@ import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 // HOOK: income interview
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { useEvidenceSwitches } from '@/hooks/useEvidenceSwitches';
+import { useMyFamily } from '@/lib/earlierAnswers';
 import { getEvidenceSwitches } from '@/lib/evidenceSwitches';
 import {
    type IntakeFinish,
@@ -134,7 +135,7 @@ const NEED_PROOF_STATE: StatementState = {
    last_at: null,
    reason: 'never',
    source_hint: null,
-   min_days: 28,
+   min_days: 26,
    refresh_days: 30,
    open_id: null,
    test: false,
@@ -324,6 +325,7 @@ export default function IntakeFlow({
       return { ...opened, done: atEnd && opened.done };
    });
    // Typed or tapped on a card and not sent: by card, kept for this tab (a reload, or Back, loses nothing).
+   const family = useMyFamily();
    const draftsKey = token ? `intake:${token}` : null;
    const drafts = useMemo(() => {
       const held = new Map(readKept<Array<[CardId, unknown]>>(draftsKey) ?? []);
@@ -982,7 +984,7 @@ export default function IntakeFlow({
       answered: Object.keys(plain.answers).length,
       proof: hasProof,
       days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.shown_days ?? reads.gcash?.period_days) || 0) : 0,
-      minDays: statement.state?.min_days ?? 28,
+      minDays: statement.state?.min_days ?? 26,
       skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !hasProof ? 1 : 0),
       wrong: 0,
       pending: isMiss(meterEvent),
@@ -1267,7 +1269,9 @@ export default function IntakeFlow({
             answers={answers}
             card={current}
             drafts={drafts}
+            family={family.family}
             lang={lang}
+            onFamily={family.set}
             pictures={Boolean(pictures)}
             reads={rr(reads)}
             onCommit={(value, auto) => commit(current, value, auto)}

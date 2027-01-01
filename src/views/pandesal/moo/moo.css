@@ -1,0 +1,115 @@
+/* Moodeng in her room, drawn from her frame sheet (Moo.tsx; comes with it, after the page has drawn). Four boxes, so that
+   each movement has its own: where she stands (.moo), the hop (.moo-j), the breath (.moo-b), the frame (.moo-p). */
+.pdl-hub .room .moo {
+   position: absolute;
+   z-index: 4;
+   display: block;
+   margin: 0;
+   padding: 0;
+   border: 0;
+   background: none;
+   cursor: pointer;
+   touch-action: manipulation;
+   opacity: 0;
+   transition: opacity 0.16s linear;
+}
+.pdl-hub .room .moo[data-in] {
+   opacity: 1;
+}
+.pdl-hub .room .moo[data-front] {
+   z-index: 5;
+}
+.pdl-hub .room .moo:focus-visible {
+   outline: none;
+}
+.pdl-hub .room .moo:focus-visible .moo-p {
+   outline: 3px solid #7a9cff;
+   outline-offset: -2px;
+   border-radius: 24px;
+}
+.moo span,
+.moo i {
+   display: block;
+   position: absolute;
+   inset: 0;
+   pointer-events: none;
+}
+.moo .moo-s {
+   inset: auto;
+   border-radius: 50%;
+   background: rgba(74, 38, 10, 0.3);
+   filter: blur(2px);
+}
+.moo .moo-j,
+.moo .moo-b {
+   transform-origin: var(--ax) 98.6%;
+}
+.moo .moo-b {
+   animation: moo-breath 3.4s ease-in-out infinite;
+}
+.moo[data-asleep] .moo-b {
+   animation: moo-sleep 4.6s ease-in-out infinite;
+}
+.moo .moo-p {
+   overflow: hidden;
+   transform-origin: var(--ax) 50%;
+}
+/* the whole sheet, 4 x 4 windows large */
+.pdl-hub .room .moo .moo-p img {
+   position: absolute;
+   left: 0;
+   top: 0;
+   width: 400%;
+   height: 400%;
+   max-width: none;
+}
+.moo[data-paused] * {
+   animation-play-state: paused !important;
+}
+.moo[data-still] .moo-b {
+   animation: none;
+}
+@keyframes moo-breath {
+   50% {
+      transform: scale(0.996, 1.012);
+   }
+}
+@keyframes moo-sleep {
+   50% {
+      transform: scale(1.012, 1.032);
+   }
+}
+.moo .moo-d {
+   inset: auto;
+   width: 5px;
+   height: 8px;
+   border-radius: 60% 60% 55% 55%/85% 85% 45% 45%;
+   background: #6fb6e0;
+   box-shadow: inset 1px -1px 0 #4f9ccb;
+   opacity: 0;
+}
+.moo[data-drops] .moo-d {
+   animation: moo-drop 0.72s cubic-bezier(0.5, 0.1, 0.9, 0.7) 2;
+}
+.moo[data-drops] .moo-d:nth-of-type(2) {
+   animation-delay: 0.16s;
+}
+.moo[data-drops] .moo-d:nth-of-type(3) {
+   animation-delay: 0.32s;
+}
+@keyframes moo-drop {
+   0% {
+      opacity: 0;
+      transform: translate(0, 0) scale(0.5);
+   }
+   18% {
+      opacity: 1;
+   }
+   85% {
+      opacity: 1;
+   }
+   to {
+      opacity: 0;
+      transform: translate(var(--dx), 44px);
+   }
+}

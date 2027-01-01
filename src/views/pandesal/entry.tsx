@@ -13,8 +13,9 @@ import { PANDESAL_REWARD, PHP_REWARD, type StreakRewardUnit } from '@/views/dash
 import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { PDL_ART } from '@/views/pandesal/art';
 import { chipView } from '@/views/pandesal/bakeryModel';
+import { dt } from '@/views/pandesal/dress/strings';
 import { bt, ht, money, pdlLang } from '@/views/pandesal/strings';
-import type { PandesalClaim } from '@/views/pandesal/types';
+import type { DressWorn, PandesalClaim } from '@/views/pandesal/types';
 import { wornOutfit } from '@/views/pandesal/wardrobe';
 
 export const BAKERY_PATH = '/bakery';
@@ -22,6 +23,8 @@ export const BAKERY_PATH = '/bakery';
 export const WAIT_HUB_PATH = '/while-you-wait';
 /** The bakery opened at Moodeng's wardrobe. */
 export const WARDROBE_HASH = 'wardrobe';
+/** The bakery opened at the ways to earn. */
+export const EARN_HASH = 'earn';
 
 /** Dashboard: the Pandesal basket chip "42 · Trade" with a "+$1 ready" / "Claim" badge ("Boost ready" while raises are hidden). */
 export function PandesalBasketChip({ className = '' }: { className?: string }) {
@@ -96,6 +99,38 @@ export const useWornOutfitWhen = (bakeryOn: boolean): { src: string; alt: string
    return on ? wornOutfit(data, pdlLang(locale)) : null;
 };
 const wardrobeIdleClient = new QueryClient();
+
+/** The dressing room. */
+export const DRESS_PATH = '/dress';
+
+/**
+ * What she wears in the dressing room (my_dress_look, its own small read, asked only while spending is on); null = the
+ * room is off for them, the read is on its way, or it failed. `{}` = the room is open and she is bare.
+ */
+export const useDressLook = (enabled: boolean): DressWorn | null => {
+   const api = usePandesalApi();
+   const client = useContext(QueryClientContext);
+   const on = enabled && Boolean(client) && Boolean(api.dressLook);
+   const { data } = useQuery(
+      {
+         queryKey: PANDESAL_KEYS.dressLook,
+         queryFn: async () => (await api.dressLook?.()) ?? null,
+         enabled: on,
+         retry: false,
+         staleTime: 30_000,
+         refetchOnWindowFocus: false
+      },
+      client ?? wardrobeIdleClient
+   );
+   return on ? (data ?? null) : null;
+};
+
+/** Dashboard hero: her dressed piece by piece, once at least one piece is on; null = the hero as before. */
+export const useDressedDoll = (enabled = true): { worn: DressWorn; alt: string } | null => {
+   const { locale } = useLocalization();
+   const worn = useDressLook(Boolean(useEntryState(enabled)?.spendOn) && enabled);
+   return worn && Object.keys(worn).length > 0 ? { worn, alt: dt(pdlLang(locale), 'yours') } : null;
+};
 
 /**
  * The repay streak's reward wording (contract "#2"): in Pandesal mode each paying step shows its Pandesal amount

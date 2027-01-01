@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Loader2, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
@@ -11,6 +11,7 @@ import { OriginalsOnly } from '@/components/OriginalsOnly';
 import { ACCEPT } from '@/app/documents/incomeDocUpload';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
+import { myInterviewAnswers, payWhenFrom, STILL_RIGHT } from '@/lib/earlierAnswers';
 import { ANSWER_ICONS } from '@/lib/intake/icons';
 import { sendPaper } from '@/lib/papersApi';
 import { dayMonthOf } from '@/lib/papersStep';
@@ -19,10 +20,13 @@ import {
    accountName,
    amountFromMonth,
    daysWanted,
+   eachFromMonth,
    isPayerName,
    PAY_WHEN,
    PAY_WHERE,
    PAY_WHO,
+   payApart,
+   type PayPick,
    type PayRoute,
    payRouteAsksFrom,
    payRouteMonth,
@@ -30,6 +34,8 @@ import {
    payRouteState,
    type PayWhen,
    type PayWho,
+   samePair,
+   savePayPick,
    savePayRoute,
    tapPayday,
    validPayRoute
@@ -58,6 +64,17 @@ const COPY = {
       },
       monthYes: 'Yes, that’s right',
       monthNo: 'No, change it',
+      which: 'Which is right?',
+      apart: {
+         once: (each: string, _month: string, said: string) => `You said ${each}, once a month. Earlier you said ${said} a month.`,
+         twice: (each: string, month: string, said: string) =>
+            `You said ${each} each time, twice a month. That is ${month} a month. Earlier you said ${said} a month.`,
+         weekly: (each: string, month: string, said: string) =>
+            `You said ${each} every week. That is about ${month} a month. Earlier you said ${said} a month.`,
+         changes: (each: string, _month: string, said: string) => `You said ${each} in a normal month. Earlier you said ${said} a month.`
+      },
+      aMonth: (money: string) => `${money} a month`,
+      neither: 'Neither, change it',
       who: 'Who sends it?',
       whoCash: 'Who pays you?',
       people: { employer: 'My employer', customers: 'My customers', family: 'My family' },
@@ -96,6 +113,17 @@ const COPY = {
       },
       monthYes: 'Oo, tama',
       monthNo: 'Hindi, babaguhin ko',
+      which: 'Alin ang tama?',
+      apart: {
+         once: (each: string, _month: string, said: string) => `Sabi mo ${each}, isang beses sa buwan. Kanina, sabi mo ${said} sa isang buwan.`,
+         twice: (each: string, month: string, said: string) =>
+            `Sabi mo ${each} kada sahod, dalawang beses sa buwan. ${month} iyon sa isang buwan. Kanina, sabi mo ${said} sa isang buwan.`,
+         weekly: (each: string, month: string, said: string) =>
+            `Sabi mo ${each} kada linggo. Mga ${month} iyon sa isang buwan. Kanina, sabi mo ${said} sa isang buwan.`,
+         changes: (each: string, _month: string, said: string) => `Sabi mo ${each} sa karaniwang buwan. Kanina, sabi mo ${said} sa isang buwan.`
+      },
+      aMonth: (money: string) => `${money} sa isang buwan`,
+      neither: 'Wala sa dalawa, babaguhin ko',
       who: 'Sino ang nagpapadala?',
       whoCash: 'Sino ang nagbabayad sa’yo?',
       people: { employer: 'Amo o kumpanya', customers: 'Mga customer', family: 'Pamilya' },
@@ -118,12 +146,19 @@ const COPY = {
 };
 type Copy = (typeof COPY)['en'];
 /** The other languages read COPY.en, translated on the page; the page can't translate a sentence built around a name, a date or an amount. */
-const SENTENCES: Partial<Record<LocaleCode, Pick<Copy, 'month' | 'show' | 'showSub'>>> = {
+const SENTENCES: Partial<Record<LocaleCode, Pick<Copy, 'month' | 'show' | 'showSub' | 'apart' | 'aMonth'>>> = {
    id: {
       month: {
          twice: (each, month) => `${each} setiap gajian = ${month} sebulan. Benar?`,
          weekly: (each, month) => `${each} setiap minggu = sekitar ${month} sebulan. Benar?`
       },
+      apart: {
+         once: (each, _month, said) => `Kamu bilang ${each}, sebulan sekali. Tadi kamu bilang ${said} sebulan.`,
+         twice: (each, month, said) => `Kamu bilang ${each} setiap gajian, dua kali sebulan. Itu ${month} sebulan. Tadi kamu bilang ${said} sebulan.`,
+         weekly: (each, month, said) => `Kamu bilang ${each} setiap minggu. Itu sekitar ${month} sebulan. Tadi kamu bilang ${said} sebulan.`,
+         changes: (each, _month, said) => `Kamu bilang ${each} di bulan biasa. Tadi kamu bilang ${said} sebulan.`
+      },
+      aMonth: (money) => `${money} sebulan`,
       show: (account) => `Tunjukkan ${account} kamu`,
       showSub: (day) => `Dari ${day} sampai hari ini, gajimu harus terlihat.`
    },
@@ -132,6 +167,13 @@ const SENTENCES: Partial<Record<LocaleCode, Pick<Copy, 'month' | 'show' | 'showS
          twice: (each, month) => `ครั้งละ ${each} = เดือนละ ${month} ใช่ไหม?`,
          weekly: (each, month) => `สัปดาห์ละ ${each} = ประมาณเดือนละ ${month} ใช่ไหม?`
       },
+      apart: {
+         once: (each, _month, said) => `คุณบอกว่า ${each} เดือนละครั้ง ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`,
+         twice: (each, month, said) => `คุณบอกว่าครั้งละ ${each} เดือนละสองครั้ง รวมเป็นเดือนละ ${month} ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`,
+         weekly: (each, month, said) => `คุณบอกว่าสัปดาห์ละ ${each} รวมประมาณเดือนละ ${month} ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`,
+         changes: (each, _month, said) => `คุณบอกว่าเดือนปกติได้ ${each} ก่อนหน้านี้คุณบอกว่าเดือนละ ${said}`
+      },
+      aMonth: (money) => `เดือนละ ${money}`,
       show: (account) => `แสดง ${account} ของคุณ`,
       showSub: (day) => `ตั้งแต่ ${day} ถึงวันนี้ ให้เห็นเงินเดือนของคุณ`
    },
@@ -140,6 +182,13 @@ const SENTENCES: Partial<Record<LocaleCode, Pick<Copy, 'month' | 'show' | 'showS
          twice: (each, month) => `${each} mỗi lần = ${month} một tháng. Đúng không?`,
          weekly: (each, month) => `${each} mỗi tuần = khoảng ${month} một tháng. Đúng không?`
       },
+      apart: {
+         once: (each, _month, said) => `Bạn nói ${each}, mỗi tháng một lần. Lúc nãy bạn nói ${said} một tháng.`,
+         twice: (each, month, said) => `Bạn nói ${each} mỗi lần, hai lần một tháng. Tức là ${month} một tháng. Lúc nãy bạn nói ${said} một tháng.`,
+         weekly: (each, month, said) => `Bạn nói ${each} mỗi tuần. Tức là khoảng ${month} một tháng. Lúc nãy bạn nói ${said} một tháng.`,
+         changes: (each, _month, said) => `Bạn nói ${each} trong một tháng bình thường. Lúc nãy bạn nói ${said} một tháng.`
+      },
+      aMonth: (money) => `${money} một tháng`,
       show: (account) => `Cho chúng tôi xem ${account} của bạn`,
       showSub: (day) => `Từ ${day} đến hôm nay, có lương của bạn trong đó.`
    }
@@ -182,7 +231,7 @@ const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
 
 /**
  * "How do you get paid?" — three short screens over the loan request form, once per person: where the pay arrives;
- * which day and how much (paid twice a month or weekly: asked back as a month, because some type their whole month); who
+ * which day and how much (paid twice a month or weekly: asked back as a month, because some type their whole month; when it is not what she said on "Your pay", which one is right); who
  * sends it. Saved, then the server looks in the histories it holds: when none shows that account on their payday, one
  * more screen asks for it. "I'll send it later" goes on to the form, where the papers step still asks. A failed save
  * shows one retry, then lets them go on (the card comes back next time).
@@ -205,16 +254,24 @@ export default function PayRouteStep({
    const where = place.where;
    const [when, setWhen] = useState<PayWhen | null>(null);
    const [days, setDays] = useState<number[]>([]);
+   /** How often and the days came from the interview, and she has not changed them. */
+   const [earlier, setEarlier] = useState(false);
    /** null = not touched: what they said lands in a month is filled in. */
    const [typed, setTyped] = useState<string | null>(null);
    /** Someone abroad: pesos or the money of the country they are in. null = not touched. */
    const [pesosPicked, setPesosPicked] = useState<boolean | null>(null);
    /** They typed before we knew their country (a slow line): those are pesos, the sign they saw. */
    const typedYet = useRef(false);
+   /** She tapped how often herself: what the interview said comes too late. */
+   const touchedWhen = useRef(false);
    /** "₱20,000 each time = ₱40,000 a month. Right?": on screen now; the answer they said yes to; said no, so type it again. */
    const [askMonth, setAskMonth] = useState(false);
    const [sure, setSure] = useState('');
    const [again, setAgain] = useState(false);
+   /** "Which is right?" is on screen: each time x how often is not what she said she gets in a month. */
+   const [askWhich, setAskWhich] = useState(false);
+   /** Her pick, until the server has it: a quiet line is tried once more with the answer itself. */
+   const pickWaits = useRef<{ pick: PayPick; saved: Promise<boolean> } | null>(null);
    const amountBox = useRef<HTMLDivElement>(null);
    const [who, setWho] = useState<PayWho | null>(null);
    const [from, setFrom] = useState('');
@@ -223,24 +280,43 @@ export default function PayRouteStep({
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
    /** The history to show us: from which day, of the account they saved. */
-   const [ask, setAsk] = useState<{ from: string; account: string } | null>(preview?.from ? { from: preview.from, account: 'GCash' } : null);
+   const [ask, setAsk] = useState<{ from: string; account: string } | null>(
+      preview?.from ? { from: preview.from, account: 'GCash' } : null
+   );
 
    useEffect(() => {
       track('shown');
       // Asked again here: the "Your pay" card may have been answered a moment ago.
-      if (!preview)
-         void payRouteState().then((s) => {
-            setKnown(s);
-            if (typedYet.current) setPesosPicked((now) => now ?? true);
-         });
+      if (preview) return;
+      const state = payRouteState();
+      void state.then((s) => {
+         setKnown(s);
+         if (typedYet.current) setPesosPicked((now) => now ?? true);
+      });
+      // "When is your payday?" in the interview: filled in here, still hers to change (src/lib/earlierAnswers.ts). The days on her
+      // profile, when she gave those, are the better ones.
+      void Promise.all([myInterviewAnswers(), state]).then(([{ payday }, s]) => {
+         const said = payWhenFrom(payday);
+         if (!said || touchedWhen.current) return;
+         setWhen(said.when);
+         setDays(s.days.length === said.days.length ? s.days : said.days);
+         setEarlier(true);
+         track('prefilled', { when: said.when });
+      });
       // Once per showing.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
-   // Back from "No, change it": the box is under the days, off a small screen.
+   // Back from "change it": the box is under the days, off a small screen.
    useEffect(() => {
-      if (again && !askMonth) amountBox.current?.scrollIntoView?.({ block: 'center' });
-   }, [again, askMonth]);
+      if (again && !askMonth && !askWhich) amountBox.current?.scrollIntoView?.({ block: 'center' });
+   }, [again, askMonth, askWhich]);
+
+   // The question starts at its first word: the screen before it was scrolled down to its button.
+   const page = useRef<HTMLDivElement>(null);
+   useLayoutEffect(() => {
+      if ((askWhich || askMonth) && page.current) page.current.scrollTop = 0;
+   }, [askWhich, askMonth]);
 
    const want = daysWanted(when);
    const offered = known?.currency ?? null;
@@ -252,6 +328,19 @@ export default function PayRouteStep({
    const amount = amountText === '' ? 0 : Math.min(Number(amountText), most);
    const sureOf = `${when} ${amount} ${currency ?? 'PHP'}`;
    const account = placeAccount(place);
+   /** What she said she gets in a month, in the currency on the screen. */
+   const said = (currency ? known?.netTyped : known?.net) ?? null;
+   const pair = { when: when ?? ('once' as const), each: amount, said: said ?? 0, currency };
+   const apart = when ? payApart({ when, amount }, said) : null;
+   /** Her pick, put into the other answer: the amount here, or what she gets in a month there (the server does that one). */
+   const takePick = (picked: PayPick['picked'], month: number) => {
+      const next = picked === 'month' ? eachFromMonth(pair.said, pair.when) : amount;
+      setTyped(String(next));
+      setSure(`${when} ${next} ${currency ?? 'PHP'}`);
+      if (picked === 'each') setKnown((now) => (now ? { ...now, ...(currency ? { netTyped: month } : { net: month }) } : now));
+      setAskWhich(false);
+      go(2);
+   };
    const bankBad = placeBad(place);
    const nameBad = who != null && who !== 'customers' && !isPayerName(from);
    const ready = [
@@ -261,6 +350,8 @@ export default function PayRouteStep({
    ][step];
 
    const pickWhen = (w: PayWhen) => {
+      touchedWhen.current = true;
+      if (w !== when) setEarlier(false);
       setWhen(w);
       // "Each time" means another amount now: ₱18,000 a month is not ₱18,000 a week.
       if (w !== when) {
@@ -271,7 +362,11 @@ export default function PayRouteStep({
       // The payday they gave before, when it fits; else they tap it.
       setDays((now) => (now.length === n ? now : known && known.days.length === n ? known.days : []));
    };
-   const tapDay = (d: number) => setDays((now) => tapPayday(now, d, want));
+   const tapDay = (d: number) => {
+      touchedWhen.current = true;
+      setEarlier(false);
+      setDays((now) => tapPayday(now, d, want));
+   };
 
    const go = (to: number) => {
       setTried(false);
@@ -284,6 +379,14 @@ export default function PayRouteStep({
       if ((step === 0 && bankBad) || (step === 2 && nameBad)) {
          setTried(true);
          track('name_refused', { step });
+         return;
+      }
+      // Her own two numbers do not agree: which one is right? It stands in for "Right?" below, and never comes twice for the same pair.
+      if (step === 1 && apart !== null && sure !== sureOf) {
+         const before = known?.pick;
+         if (before && samePair(before, pair)) return takePick(before.picked, apart);
+         setAskWhich(true);
+         track('apart_shown', { when });
          return;
       }
       // Paid more than once a month: the amount is easily typed for the whole month (a borrower did, 2026-12-16).
@@ -305,6 +408,8 @@ export default function PayRouteStep({
       };
       if (!validPayRoute(route)) return setError(copy.error);
       setBusy(true);
+      const waits = pickWaits.current;
+      if (waits && !(await waits.saved)) waits.saved = savePayPick(waits.pick);
       const ok = preview ? true : await savePayRoute(route);
       if (!ok) {
          setBusy(false);
@@ -347,13 +452,14 @@ export default function PayRouteStep({
       );
    };
 
-   const shell = (children: ReactNode, at: number | 'month' | 'show') => (
+   const shell = (children: ReactNode, at: number | 'month' | 'which' | 'show') => (
       // Never recorded: their bank, pay and employer's name (ph-no-capture: PostHog, data-clarity-mask: Clarity).
       <div
          className="ph-no-capture fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page"
          data-clarity-mask="true"
          data-step={at}
          data-testid="pay-route-step"
+         ref={page}
       >
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">{children}</div>
@@ -367,7 +473,11 @@ export default function PayRouteStep({
             <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayIn(ask.from, reads))} title={copy.show(ask.account)} />
             <p className="text-center text-[15px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{copy.showHint}</p>
             <OriginalsOnly lang={lang} />
-            {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
+            {error ? (
+               <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">
+                  {error}
+               </p>
+            ) : null}
             <label
                className={`flex min-h-[54px] items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-5 text-[17px] font-bold text-white shadow-[0_4px_0_#4a35c9] focus-within:ring-2 focus-within:ring-[#b9aef9] active:translate-y-[4px] active:shadow-none ${
                   busy ? 'pointer-events-none opacity-70' : 'cursor-pointer'
@@ -405,6 +515,49 @@ export default function PayRouteStep({
             </button>
          </>,
          'show'
+      );
+   }
+
+   if (askWhich && when && apart !== null && said !== null) {
+      const pick = (picked: PayPick['picked']) => {
+         track('apart_picked', { when, picked });
+         const answer: PayPick = { ...pair, picked };
+         if (!preview) pickWaits.current = { pick: answer, saved: savePayPick(answer) };
+         setKnown((now) => (now ? { ...now, pick: answer } : now));
+         takePick(picked, apart);
+      };
+      // Two answers of the same weight: neither is the one we would like.
+      const answer = `${chip(false)} min-h-[60px] w-full !text-[19px] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#6b55f7]`;
+      return shell(
+         <>
+            <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={`2/3 · ${copy.steps[1]}`} title={copy.which} />
+            <p
+               className="text-pretty text-[17px] font-semibold leading-[25px] text-[#3b2f4a] dark:text-[#f5f0ff]"
+               data-i18n-skip=""
+               data-testid="pay-route-apart"
+            >
+               {copy.apart[when](signedMoney(amount, currency), signedMoney(apart, currency), signedMoney(said, currency))}
+            </p>
+            <div className="flex flex-col gap-3">
+               <button className={answer} data-i18n-skip="" data-testid="pay-route-pick-each" onClick={() => pick('each')} type="button">
+                  {copy.aMonth(signedMoney(apart, currency))}
+               </button>
+               <button className={answer} data-i18n-skip="" data-testid="pay-route-pick-month" onClick={() => pick('month')} type="button">
+                  {copy.aMonth(signedMoney(said, currency))}
+               </button>
+            </div>
+            <GhostButton
+               onClick={() => {
+                  track('apart_picked', { when, picked: 'neither' });
+                  setTyped('');
+                  setAgain(true);
+                  setAskWhich(false);
+               }}
+            >
+               {copy.neither}
+            </GhostButton>
+         </>,
+         'which'
       );
    }
 
@@ -460,6 +613,11 @@ export default function PayRouteStep({
 
          {step === 1 ? (
             <>
+               {earlier ? (
+                  <p className="-mb-2 text-[15px] font-semibold text-[#594d65] dark:text-[#d9cfe8]" data-testid="pay-route-earlier">
+                     {STILL_RIGHT[lang]}
+                  </p>
+               ) : null}
                <ChoiceChips
                   icons={ANSWER_ICONS.payWhen}
                   label={copy.when}
@@ -469,7 +627,12 @@ export default function PayRouteStep({
                   value={when}
                />
                {want > 0 ? (
-                  <div aria-label={want === 2 ? copy.days : copy.day} className="flex flex-col gap-2" data-testid="pay-route-days" role="group">
+                  <div
+                     aria-label={want === 2 ? copy.days : copy.day}
+                     className="flex flex-col gap-2"
+                     data-testid="pay-route-days"
+                     role="group"
+                  >
                      <Label text={want === 2 ? copy.days : copy.day} />
                      <div className="grid grid-cols-7 gap-1.5">
                         {DAYS.map((d) => (
@@ -499,7 +662,7 @@ export default function PayRouteStep({
                   <div className="flex flex-col gap-3" ref={amountBox}>
                      <Peso
                         currency={currency}
-                        hint={again ? copy.amountOne : copy.amountHint}
+                        hint={again && (when === 'twice' || when === 'weekly') ? copy.amountOne : copy.amountHint}
                         label={when === 'changes' ? copy.amountMonth : copy.amount}
                         // The box shows what will be saved.
                         onChange={(v) => {
@@ -560,7 +723,11 @@ export default function PayRouteStep({
             </>
          ) : null}
 
-         {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
+         {error ? (
+            <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">
+               {error}
+            </p>
+         ) : null}
 
          <PrimaryButton busy={busy} disabled={!ready || busy} onClick={() => void finish()}>
             {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}

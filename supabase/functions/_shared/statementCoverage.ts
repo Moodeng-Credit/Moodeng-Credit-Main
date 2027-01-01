@@ -27,7 +27,8 @@ export type Coverage = {
 };
 export const WINDOW_DAYS = 30;
 export const LOOKBACK_DAYS = 35;
-export const MIN_DAYS_DEFAULT = 28;
+/** A month may miss 4 of its 30 days (George, 2027-01-02). The setting statement_min_days_covered says the same. */
+export const MIN_DAYS_DEFAULT = 26;
 export const REFRESH_DAYS_DEFAULT = 30;
 /** The last covered day must be within this many days of today (Manila) for "complete" (the last week is never all missing). */
 export const RECENT_DAYS = 7;

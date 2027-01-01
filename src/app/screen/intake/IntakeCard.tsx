@@ -7,6 +7,7 @@ import { type ComponentType, useEffect, useRef, useState } from 'react';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
+import FamilyPick from '@/app/screen/intake/FamilyPick';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
@@ -45,6 +46,10 @@ import { firstShots, type GuideKey, guideWords, sheetFor, signupProofGuide } fro
 import type { HowToStep } from '@/lib/statement/howto';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
+import PayAnswerAccount from '@/components/aboutYou/PayAnswerAccount';
+import { usePayAnswerCard } from '@/lib/payAnswerAccount';
+import { familyBand, type FamilySize } from '../../../../supabase/functions/_shared/familyChange';
+
 export type UploadState = 'idle' | 'uploading' | 'checking' | 'done' | 'error';
 type Props = {
    card: CardId;
@@ -79,6 +84,10 @@ type Props = {
    pictures?: boolean;
    /** What they typed on a card and did not send, by card: held by the flow, so Back loses nothing. */
    drafts?: Pick<Map<CardId, unknown>, 'get' | 'set'>;
+   /** Who lives on her money, from "About you" (src/lib/earlierAnswers.ts), for "Who do you support?". undefined = still being looked up. */
+   family?: FamilySize | null;
+   /** She said it is right, or changed it. */
+   onFamily?: (f: FamilySize) => void;
 };
 
 export type EvidenceParts = {
@@ -217,7 +226,9 @@ export default function IntakeCard({
    evidence,
    reads,
    pictures,
-   drafts
+   drafts,
+   family,
+   onFamily
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -238,6 +249,8 @@ export default function IntakeCard({
    const ok = def.valid(draft, answers, reads);
    // The cards with files: the pictures of the wait come while they pick (never beside the send itself).
    const asksFiles = def.kind === 'upload' || (Boolean(onUploadExtra) && (draft as { v?: string } | null)?.v === 'other_account');
+   // "It's in another account": which one (switch pay_answer_rule).
+   const namesAccount = usePayAnswerCard(card === 'mismatch' && (draft as { v?: string } | null)?.v === 'other_account');
    usePreloadFilms(READING_FILMS, asksFiles && uploadState !== 'uploading' && uploadState !== 'checking');
    const waitRow = (
       <ReadingWait
@@ -826,6 +839,7 @@ export default function IntakeCard({
                      />
                   ) : (
                      <>
+                        {namesAccount ? <PayAnswerAccount lang={lang} /> : null}
                         <input
                            accept={DOC_ACCEPT}
                            className="hidden"
@@ -954,8 +968,19 @@ export default function IntakeCard({
             </>
          );
       }
+      case 'people':
+         return (
+            <FamilyPick
+               before={family}
+               lang={lang}
+               onDone={(f) => {
+                  onFamily?.(f);
+                  pick(familyBand(f));
+               }}
+            />
+         );
       default: {
-         // One-tap choices (work, family, payday, band, betting, who they support, payback, backup).
+         // One-tap choices (work, family, payday, band, betting, payback, backup).
          const options =
             card === 'payback' ? paybackOptions(answers, reads) : card === 'backup' ? backupOptions(answers) : (def.options?.(answers, reads) ?? []);
          return (

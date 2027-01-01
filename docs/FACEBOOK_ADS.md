@@ -43,6 +43,28 @@ A person is counted on the day the account was made. Later steps count for that 
 
 Meta gives no sign-ups per place. The page then says nothing for that number, never 0.
 
+## Time of day
+
+At which hour do the people come who get our yes? Six parts of the day, each with how many people came, how many got our yes, and how far they got. Under it the same hour by hour.
+
+- The hour is when they **first opened our site**, in Philippine time, from the first-visit cookie (`md_first_touch`). Where there is none: the time the account was made.
+- It follows the two switches on top: which days, and who counts as a new account. A person belongs to the day the account was made, like everywhere on the page.
+- A **mark** is a day on which we changed when the ads run ("Ads start at 6 pm, not at midnight"). When it lies inside the chosen days, with people on both sides, the page compares the people since that day with the people before it. Only the newest mark counts. New people had less time to get our yes, so the first days after a mark look worse than they are.
+- The marks are in the setting `spend_clock_marks` in `telegram_bot_settings`: a JSON list of `{day, words}`, oldest first, for now changed by hand. The page puts ", since" and the day behind the words.
+- The rules are in `src/app/admin/ads/spendClockModel.ts`, with tests.
+
+## The Discord channel
+
+One post a day in our Discord channel for the ads. The first read of Meta on a day posts it, without a sound; every later read that day edits the same post. So it changes every hour, and the channel keeps one post for each day.
+
+- In it: today (spent, new accounts, cost of one), everything since the ads began, each campaign with its ads, today's people by the hour they first opened our site, and the newest mark.
+- The numbers are the page's own, from the database function `spend_post_data`. "Meta" is what Meta counted, "Ours" is who made an account with us.
+- "Ours" for one campaign needs our ad tag on the account (`utm_campaign`). Someone without the tag counts in the totals, but in no campaign.
+- The secret `DISCORD_FACEBOOK_ADS_WEBHOOK_URL` says which channel. Without it nothing is posted, and it never goes to the team channel instead.
+- The post is remembered in `admin_message_refs` as kind `spend_day`, with the day as `ref_id`. Deleted by hand = the next read posts a new one.
+- A post that fails never stops the read of Meta. The answer of `meta-ads` says how it went in `post`: `posted`, `edited`, `off`, `failed` or `late`.
+- The words are in `_shared/spendPost.ts`, the posting in `_shared/spendPostRun.ts`, both with tests.
+
 ## The parts
 
 | Part                                                                                               | Where                                                                                                 |
@@ -56,6 +78,7 @@ Meta gives no sign-ups per place. The page then says nothing for that number, ne
 ## Settings
 
 - `META_ADS_TOKEN`: Edge Function secret, a token that can only read ads (`ads_read`). It is never shown, saved or logged. Meta's own error messages can contain it, so only our own words are shown.
+- `DISCORD_FACEBOOK_ADS_WEBHOOK_URL`: Edge Function secret, the webhook of the Discord channel. Not set = no post.
 - `telegram_bot_settings.meta_ads_account`: which ad account to read (`act_…`). Without it the reader does nothing.
 
 ## Rules to keep

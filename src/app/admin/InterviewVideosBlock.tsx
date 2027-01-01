@@ -75,7 +75,14 @@ function ClipRow({ clip, n }: { clip: InterviewClip; n: number }) {
    );
 }
 
-export default function InterviewVideosBlock({ userId }: { userId: string }) {
+export default function InterviewVideosBlock({
+   userId,
+   family = null
+}: {
+   userId: string;
+   /** Who lives on their money, when the interview changed what sign-up said (familyChangeLine). */
+   family?: string | null;
+}) {
    const [data, setData] = useState<InterviewVideos | null>(null);
    useEffect(() => {
       let alive = true;
@@ -105,6 +112,7 @@ export default function InterviewVideosBlock({ userId }: { userId: string }) {
                Pre-screening videos and follow-ups
             </h2>
             <p className="text-sm text-[#a89bb8]">{interviewVideosLine(data)}</p>
+            {family ? <p className="mt-1 text-sm text-white">Lives on their money. {family}</p> : null}
             {data.unfinished ? (
                <p className="mt-1 text-sm text-[#a89bb8]">They have not finished the pre-screening, so there is no team card yet.</p>
             ) : null}

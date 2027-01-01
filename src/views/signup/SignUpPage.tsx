@@ -5,8 +5,6 @@ import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-import AboutYouStep from '@/components/aboutYou/AboutYouStep';
-import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import {
    AuthFooter,
    AuthInputField,
@@ -25,9 +23,7 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useSignedInRedirect } from '@/hooks/useSignedInRedirect';
 
-import { aboutYouDoneHere } from '@/lib/aboutYou';
 import { codePage } from '@/lib/authPaths';
-import { householdPledgeDoneHere } from '@/lib/householdPledge';
 import { detectInAppBrowser, isFacebookInApp } from '@/lib/inAppBrowser';
 import { cleanInviteInput, parkInviteCode, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
 import { showPasswordlessSignup, showPhoneFirst } from '@/lib/phoneAuth';
@@ -79,7 +75,7 @@ export default function SignUpPage() {
    const [searchParams] = useSearchParams();
    // "Who invited you?" is no longer the first screen (George, 2026-12-28: about 1 in 5 left there, almost nobody typed
    // a code). A link still carries its code (/sign-up?ref=MAHJID is parked here); a typed code is behind the small
-   // "Have an invite code?" link on the sign-up screen, and the loan form asks everyone else.
+   // "Have an invite code?" link on the sign-up screen, and Account settings has it for later.
    const [offerCode, setOfferCode] = useState(() => {
       const ref = cleanInviteInput(searchParams.get('ref') ?? searchParams.get('code') ?? '');
       if (ref.length >= 2) {
@@ -89,19 +85,13 @@ export default function SignUpPage() {
       return !hasIdTrackIntent() && shouldAskInviteCodeSignedOut();
    });
    const [codeOpen, setCodeOpen] = useState(false);
-   // Then one "About you" card: gender, age, kids (src/lib/aboutYou.ts), saved after sign-up.
-   const [askAbout, setAskAbout] = useState(() => !aboutYouDoneHere());
-   // Then "Just you": no mule accounts, people they live with tell us first (src/lib/householdPledge.ts).
-   const [askPledge, setAskPledge] = useState(() => !householdPledgeDoneHere());
-   // Data privacy consent (switch privacy_consent): once, before the first question. Off / unknown = today's page.
+   // Data privacy consent (switch privacy_consent): once, before the account. Off / unknown = today's page.
    const privacy = usePrivacyConsent();
    // Already signed in (often a guest whose Facebook page reloaded): straight to their next step.
    const redirectingSignedIn = useSignedInRedirect();
    if (redirectingSignedIn) return <Loading />;
    if (privacy.needed) return <PrivacyConsentCard version={privacy.version} where="signup" onDone={privacy.done} />;
-   // Signed-in people never reach it: useSignedInRedirect sends them on first.
-   if (askAbout) return <AboutYouStep onDone={() => setAskAbout(false)} signedIn={false} source="signup" />;
-   if (askPledge) return <HouseholdPledgeStep onDone={() => setAskPledge(false)} signedIn={false} source="signup" />;
+   // "About you" and "Just you" come after the account exists: src/hooks/useFirstQuestions.ts.
    if (codeOpen) {
       return (
          <InviteCodeStep
@@ -191,20 +181,20 @@ function PasswordSignUpPage({ onInviteCode }: { onInviteCode?: () => void }) {
             return;
          }
          if (data.user?.id) {
-            navigate(data.user.userRole ? '/dashboard' : '/auth-success?type=created', { replace: true });
+            navigate(data.user.userRole ? '/dashboard' : '/onboarding/role', { replace: true });
             return;
          }
          navigateToEmailConfirmation(email);
          return;
       }
       if (data?.user) {
-         navigate(data.user.userRole ? '/dashboard' : '/auth-success?type=created', { replace: true });
+         navigate(data.user.userRole ? '/dashboard' : '/onboarding/role', { replace: true });
          return;
       }
       setUsername('');
       setEmail('');
       setPassword('');
-      navigate('/auth-success?type=created', { replace: true });
+      navigate('/onboarding/role', { replace: true });
    };
 
    const handleFormRegister = async () => {

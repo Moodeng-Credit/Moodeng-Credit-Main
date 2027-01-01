@@ -2,6 +2,7 @@ import type { EvidenceKey, EvidenceRow } from '@/app/admin/scorecard/evidenceRow
 import { afterBasicsText, fromPay, type HouseholdBudget, signedMoney as money, sendMonthOf } from '@/app/admin/scorecard/householdBudget';
 import { type IncomePicture, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { Scorecard } from '@/app/admin/scorecard/scorecardModel';
+import { familyTotals } from '@/lib/familyPeople';
 
 // The four figures on top of the call sheet's left side. Nothing is worked out here: each one is the number its row below
 // shows (householdBudget.ts for the pay, what is left and who lives on it; the Gambling row's own words for the betting).
@@ -45,6 +46,7 @@ function costsLine(h: HouseholdBudget, takenPhp: number): string | null {
       h.costs.rentPhp ? 'rent' : null,
       h.billsUsed.php || h.internetPhp ? 'bills' : null,
       h.costs.debtsPhp ? 'debts' : null,
+      h.family?.schoolPhp ? 'school' : null,
       h.sendsPhp ? 'family' : null
    ].filter(Boolean);
    return `${money(takenPhp)} ${words.length > 2 ? 'monthly costs' : words.join(' and ')}`;
@@ -72,11 +74,24 @@ function leftTile(h: HouseholdBudget | null, row: EvidenceRow | undefined): Glan
          line: costsLine(h, h.payMonth - h.leftAfterBills) ?? 'no rent or bills to pay',
          warn: warn || h.leftAfterBills < 0
       };
-   return { ...tile, value: 'Not known', line: `${h.notAsked ?? 'kids'} not asked` };
+   return {
+      ...tile,
+      value: 'Not known',
+      line: h.family?.unsure ? `not sure about ${h.family.unsure}` : `${h.notAsked ?? 'kids'} not asked`
+   };
 }
 
 function whoTile(h: HouseholdBudget | null): GlanceTile {
    const tile = { key: 'who', label: 'Lives on it', row: 'left' } as const;
+   if (h?.family) {
+      const { home, awayPeople } = familyTotals(h.family.people);
+      return {
+         ...tile,
+         row: 'family',
+         value: home === 1 ? 'Just them' : `${home} at home`,
+         line: awayPeople ? `+ ${awayPeople} somewhere else` : 'nobody else'
+      };
+   }
    const many = (n: number) => (n >= 5 ? '5+' : String(n));
    const kids = h?.kids ? `${many(h.kids)} kid${h.kids === 1 ? '' : 's'}` : null;
    const others = h?.others ? `${many(h.others)} other${h.others === 1 ? '' : 's'}` : null;

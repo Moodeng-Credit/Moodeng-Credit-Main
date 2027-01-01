@@ -4,6 +4,7 @@
 // call. One purple main button per card (none while she reads or a video is sending). Nothing red.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
+import { COUNTS, FAMILY_COPY, FAMILY_TOLD, familyLocale } from '@/components/aboutYou/familyParts';
 import SlideAcross from '@/components/slide/SlideAcross';
 import { SLIDE_WORDS } from '@/components/slide/slideWords';
 
@@ -14,6 +15,7 @@ import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/a
 import { PickerHelp } from '@/app/screen/PickerHelp';
 import { readKept, useKept, useLostFile, writeKept } from '@/lib/keptField';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
+import type { FamilyAnswers } from '@/lib/aboutYou';
 import type { ILang } from '@/lib/intake/interview';
 import { isSilent, shortQuestion, silentStepOf } from '@/lib/intake/voice';
 import { STAGGER_MS, type TurnLine } from '@/lib/intake/typewriter';
@@ -302,6 +304,103 @@ export function AskCard({
       </form>
    );
 }
+
+/**
+ * Who lives on her money. `known` = what she said on "About you": Moodeng has just said it back, and one tap says it is still right. Else the same two rows
+ * as there (kids, other people), with what she did say already picked.
+ */
+export function FamilyAsk({
+   lang,
+   said,
+   busy,
+   known,
+   start,
+   onChange,
+   onNext,
+   draft
+}: Base & {
+   known: FamilyAnswers | null;
+   start: { kids: number | null; others: number | null };
+   onChange: () => void;
+   onNext: (f: FamilyAnswers) => void;
+   draft?: { current: { pick: string | null; text: string } | null };
+}) {
+   const L = useL(lang);
+   const locale = familyLocale(lang);
+   const copy = FAMILY_COPY[locale];
+   const say = FAMILY_TOLD[locale];
+   const [rows, setRows] = useState(() => keptFamily(draft?.current?.text) ?? start);
+   const [asked, setAsked] = useState(false);
+   useEffect(() => {
+      if (!known && draft) draft.current = { pick: null, text: JSON.stringify(rows) };
+   }, [draft, known, rows]);
+   if (!said) return <Body />;
+   if (known)
+      return (
+         <>
+            <Body>
+               <LinkBtn disabled={busy} onClick={onChange}>
+                  {say.change}
+               </LinkBtn>
+            </Body>
+            <Footer>
+               <Main busy={busy} disabled={busy} onClick={() => onNext(known)}>
+                  {busy ? L('checking') : say.right}
+               </Main>
+            </Footer>
+         </>
+      );
+   const { kids, others } = rows;
+   const row = (id: 'kids' | 'others', label: string, hint: string | null, i: number) => (
+      <div className="cnt rise" data-testid={`family-${id}`} style={rise(i)}>
+         <span>
+            {label}
+            {hint ? <small>{hint}</small> : null}
+         </span>
+         <div aria-label={label} className="cnts" role="group">
+            {COUNTS.map((n) => (
+               <button
+                  aria-pressed={rows[id] !== null && Math.min(rows[id] as number, 5) === n}
+                  disabled={busy}
+                  key={n}
+                  onClick={() => setRows((r) => ({ ...r, [id]: n }))}
+                  type="button"
+               >
+                  {n === 5 ? '5+' : n}
+               </button>
+            ))}
+         </div>
+      </div>
+   );
+   return (
+      <>
+         <Body>
+            {row('kids', copy.kids, null, 0)}
+            {row('others', copy.others, copy.othersHint, 1)}
+         </Body>
+         <Footer>
+            {asked && (kids === null || others === null) ? <NeedLine>{say.missing}</NeedLine> : null}
+            <Main
+               busy={busy}
+               disabled={busy}
+               onClick={() => (kids === null || others === null ? setAsked(true) : onNext({ kids, others }))}
+            >
+               {busy ? L('checking') : L('next')}
+            </Main>
+         </Footer>
+      </>
+   );
+}
+/** The two rows as they were before a reload. Pure. */
+const keptFamily = (text: string | undefined): { kids: number | null; others: number | null } | null => {
+   try {
+      const o = JSON.parse(text || 'null') as { kids?: unknown; others?: unknown } | null;
+      const n = (v: unknown) => (typeof v === 'number' ? v : null);
+      return o && typeof o === 'object' ? { kids: n(o.kids), others: n(o.others) } : null;
+   } catch {
+      return null;
+   }
+};
 
 const SHOW_ICONS: Array<[string, CardKey]> = [
    ['ic-stall', 'sI1'],
@@ -741,13 +840,15 @@ export function DropCard({
    btn,
    onFiles,
    onNone,
-   noneLabel
-}: Base & { notes: string[]; btn: string; onFiles: (f: File[]) => void; onNone?: (() => void) | null; noneLabel?: string }) {
+   noneLabel,
+   above
+}: Base & { notes: string[]; btn: string; onFiles: (f: File[]) => void; onNone?: (() => void) | null; noneLabel?: string; above?: ReactNode }) {
    const L = useL(lang);
    if (!said) return <Body />;
    return (
       <>
          <Body>
+            {above}
             <Need items={notes.map((n) => ({ label: n }))} />
             {onNone ? <LinkBtn onClick={onNone}>{noneLabel ?? L('noPhoto')}</LinkBtn> : null}
          </Body>

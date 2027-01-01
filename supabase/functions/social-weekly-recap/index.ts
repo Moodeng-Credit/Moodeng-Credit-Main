@@ -25,6 +25,7 @@ import { scrapeTikTok } from '../_shared/tiktokApify.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { chatTokens, logAiUsage } from '../_shared/aiUsage.ts';
 import { aiName, chatFetch } from '../_shared/mainAi.ts';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -150,6 +151,7 @@ const growthIdeas = async (recap: string, totals: string): Promise<string[]> => 
       });
       if (!res.ok) throw new Error(`${aiName(res)} ${res.status}`);
       const body = await res.json();
+      logAiUsage('social_recap', 'deepseek-v4-pro', chatTokens(body));
       const ideas = JSON.parse(body.choices?.[0]?.message?.content ?? '{}').ideas;
       return Array.isArray(ideas) ? ideas.filter((i: unknown) => typeof i === 'string' && i.trim()).slice(0, 4) : [];
    } catch (err) {

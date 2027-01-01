@@ -1,0 +1,140 @@
+// Cash out abroad, the app's side: a borrower who is abroad turns the USDC in their Moodeng wallet into the money of the
+// country they are in (supabase/functions/_shared/payAbroadCashOut.ts has the steps). Their card on the Withdraw screen and
+// the team's boxes on Admin → Repay from abroad both read from here.
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+import type { CashCard, CashProblem, CashState } from '../../supabase/functions/_shared/payAbroadCashOut';
+
+export type { CashCard, CashProblem, CashState };
+
+const call = async <T>(body: Record<string, unknown>): Promise<T | null> => {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().functions.invoke('stableyard-deposit-address', { body });
+      return error ? null : (data as T);
+   } catch {
+      return null;
+   }
+};
+
+// --- the borrower ------------------------------------------------------------------------------------------------------
+
+/** Their card right now; null = could not ask (keep what is on the screen). */
+export const loadCashCard = async (): Promise<CashCard | null> =>
+   (await call<{ card?: CashCard }>({ payAbroadMine: 'cash_card' }))?.card ?? null;
+
+export type AskInput = { usd: string; app: string; name: string; number: string };
+
+/** Why an ask was not taken, in the borrower's words. */
+export const ASK_WHY: Record<string, string> = {
+   bad_amount: 'Type an amount between $5 and $100.',
+   over_balance: 'That is more than is in your wallet.',
+   no_app: 'Choose where you want to be paid.',
+   no_name: 'Type the name on your account.',
+   no_number: 'Type the number of your account.',
+   running: 'You already have a cash-out running.',
+   binance_down: 'We could not check the price just now. Try again in a minute.',
+   not_offered: 'Nobody can pay into that app right now. Choose another one or try later.'
+};
+
+/** They ask: nothing moves yet. Returns the card to show next, or the reason in words. */
+export const askCashOut = async (input: AskInput): Promise<{ card: CashCard } | { error: string }> => {
+   const got = await call<{ ok?: boolean; card?: CashCard; why?: string }>({ payAbroadMine: 'cash_ask', ...input });
+   if (got?.ok && got.card) return { card: got.card };
+   return { error: ASK_WHY[got?.why ?? ''] ?? 'That did not work. Try again.' };
+};
+
+/**
+ * Their USDC is sent: tell the server the transaction. Base can take a few seconds to show it, so "not yet" is asked again
+ * for about a minute. 'ok' = locked; 'later' = sent but not seen yet (the server keeps looking); 'bad' = it is not the payment.
+ */
+export const reportSent = async (
+   id: string,
+   txHash: string,
+   wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+): Promise<'ok' | 'later' | 'bad'> => {
+   for (let i = 0; i < 12; i += 1) {
+      const got = await call<{ ok?: boolean; why?: string }>({ payAbroadMine: 'cash_sent', id, txHash });
+      if (got?.ok) return 'ok';
+      if (got?.why === 'bad_payment' || got?.why === 'used' || got?.why === 'no_order') return 'bad';
+      await wait(5000);
+   }
+   return 'later';
+};
+
+export const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'];
+export type ProofResult = 'ok' | 'too_big' | 'wrong_type' | 'failed';
+
+/** "I got it": their screenshot goes to their own folder, then the team is told. */
+export const sendProof = async (id: string, file: File): Promise<ProofResult> => {
+   if (file.size > MAX_PROOF_BYTES) return 'too_big';
+   if (file.type && !PROOF_TYPES.includes(file.type)) return 'wrong_type';
+   try {
+      const supabase = getSupabaseBrowserClient();
+      const { data: auth } = await supabase.auth.getUser();
+      const userId = auth.user?.id;
+      if (!userId) return 'failed';
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'proof';
+      const path = `${userId}/pay-abroad/${crypto.randomUUID()}-${safeName}`;
+      const { error } = await supabase.storage
+         .from('income-docs')
+         .upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false });
+      if (error) return 'failed';
+      return (await call<{ ok?: boolean }>({ payAbroadMine: 'cash_got', id, path }))?.ok === true ? 'ok' : 'failed';
+   } catch {
+      return 'failed';
+   }
+};
+
+// --- the team ----------------------------------------------------------------------------------------------------------
+
+export type TeamCashOut = {
+   id: string;
+   user_id: string;
+   status: CashState;
+   problem: CashProblem | null;
+   fiat: string;
+   usd: number | string;
+   app: string;
+   /** The BORROWER's own account: what the team gives the buyer in Binance. Gone once the cash-out is closed. */
+   pay_to_name: string | null;
+   pay_to_number: string | null;
+   local_amount: number | string | null;
+   extra_usd: number | string | null;
+   buyer: string | null;
+   adv_no: string | null;
+   pay_minutes: number | null;
+   tx_hash: string | null;
+   binance_status: string | null;
+   name: string;
+   /** Their Moodeng wallet: where their USDC goes back to when a cash-out is stopped. */
+   wallet: string | null;
+   proofUrl: string | null;
+   minutesLeft: number | null;
+   created_at: string;
+   updated_at: string;
+};
+
+/** The cash-outs, and whether Binance shows the sale's steps by itself (the reading key is linked and answers). */
+export const loadCashOuts = async (): Promise<{ cashOuts: TeamCashOut[]; auto: boolean }> => {
+   const got = await call<{ cashOuts?: TeamCashOut[]; binance?: { linked?: boolean; ok?: boolean | null } }>({ payAbroad: 'cash_orders' });
+   if (!got) throw new Error('The cash-outs could not be read. Try again.');
+   // A server that does not know cash-outs yet answers without the list: that is "none", not an error on the team's page.
+   return { cashOuts: Array.isArray(got.cashOuts) ? got.cashOuts : [], auto: Boolean(got.binance?.linked && got.binance.ok !== false) };
+};
+
+const MOVE_WHY: Record<string, string> = {
+   not_allowed: 'That step does not come next for this cash-out.',
+   no_problem: 'Say what is wrong first.',
+   changed: 'It changed a moment ago. Look again.',
+   no_buyer: 'Nobody is buying for their app right now. Try again in a few minutes.',
+   binance_down: 'Binance did not answer. Try again.',
+   no_order: 'That cash-out is not there any more.'
+};
+
+export type CashMove = 'selling' | 'paid' | 'got' | 'done' | 'problem' | 'locked' | 'cancelled' | 'given_back' | 'refresh';
+
+export const moveCashOut = async (id: string, to: CashMove, extra: { problem?: CashProblem; backTx?: string } = {}): Promise<void> => {
+   const got = await call<{ ok?: boolean; why?: string }>({ payAbroad: 'cash_move', id, to, ...extra });
+   if (got?.ok !== true) throw new Error(MOVE_WHY[got?.why ?? ''] ?? 'That did not work. Try again.');
+};

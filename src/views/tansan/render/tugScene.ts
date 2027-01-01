@@ -33,10 +33,10 @@ const SCORE_FONT = `900 42px ${FONT}`;
 
 /** Her frames from standing to fully leaned back, light and with one foot up, and from standing to pulled forward. */
 const LIGHT = [0, 1, 2, 3] as const;
-const HARD = [15, 14, 13, 12, 11] as const;
-const FORWARD = [0, 5, 6, 7] as const;
+export const TUG_HARD = [15, 14, 13, 12, 11] as const;
+export const TUG_FORWARD = [0, 5, 6, 7] as const;
 /** His frames while he is dragged, and while he digs in. */
-const DRAGGED = [0, 1, 2, 3, 11, 12, 13, 14, 15] as const;
+export const TUG_DRAGGED = [0, 1, 2, 3, 11, 12, 13, 14, 15] as const;
 const RESISTS = [4, 5, 6, 7, 8, 9, 8, 7, 6, 5] as const;
 
 const SAND = ['#d9a878', '#e9c39a', '#c8925f'] as const;
@@ -231,8 +231,8 @@ export function createTugScene(sim: TugSim, rm: boolean): Renderer {
    };
 
    const herFrame = (q: number) => {
-      if (q < -0.4) return FORWARD[Math.min(3, Math.round(-q))];
-      const list = hard ? HARD : LIGHT;
+      if (q < -0.4) return TUG_FORWARD[Math.min(3, Math.round(-q))];
+      const list = hard ? TUG_HARD : LIGHT;
       return list[clamp(Math.round(q), 0, list.length - 1)];
    };
    const mk = TALL / SHEETS.tug.h;
@@ -282,7 +282,7 @@ export function createTugScene(sim: TugSim, rm: boolean): Renderer {
       const away = clamp((e - 0.45) / 0.85, 0, 1);
       const sx = endShark - 8 * run - 150 * easeIn(away);
       const turned = e > 0.45;
-      const sf = turned ? DRAGGED[Math.floor(t * 9) % 2] : 7;
+      const sf = turned ? TUG_DRAGGED[Math.floor(t * 9) % 2] : 7;
       const sy = gy - 3 + (rm ? 0 : Math.sin(t * 3) * 1.5);
       ring(b, sx, sy - 9, 46, t, false);
       shark.draw(b, sf, sx, sy, SHARK_H, { rot: turned ? 0.03 : -0.14, flip: turned, cut: AFLOAT });
@@ -395,7 +395,7 @@ export function createTugScene(sim: TugSim, rm: boolean): Renderer {
             if (sim.S.shark) win(board, rm ? 1.3 : e, t);
             else lose(board, rm ? 1.3 : e, t);
          } else {
-            const sf = R.running ? (dragged ? DRAGGED[Math.floor(clock) % DRAGGED.length] : RESISTS[Math.floor(clock) % RESISTS.length]) : 0;
+            const sf = R.running ? (dragged ? TUG_DRAGGED[Math.floor(clock) % TUG_DRAGGED.length] : RESISTS[Math.floor(clock) % RESISTS.length]) : 0;
             const sy = gy - 4 + (rm ? 0 : Math.sin(t * 2.6) * 1.6);
             const rot = tilt.v - 0.05;
             ring(board, sx - 2, sy - 9, 46, t, false);

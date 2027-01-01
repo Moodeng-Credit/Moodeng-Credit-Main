@@ -5,6 +5,8 @@ import { Circle, CircleCheck, TriangleAlert } from 'lucide-react';
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceKey, type EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
+import { FamilyBlock } from '@/app/admin/scorecard/FamilyBlock';
+import { familyQuestions } from '@/app/admin/scorecard/familyView';
 import { FoldBox, FoldLink } from '@/app/admin/scorecard/FoldBox';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
@@ -36,6 +38,7 @@ const ART: Record<EvidenceKey, BentoIconName> = {
    payday: 'payday',
    bills: 'home',
    gambling: 'dice',
+   family: 'family',
    left: 'piggy'
 };
 const ALSO_LOOK: Record<AlsoRow['state'], Look & { word: string }> = {
@@ -173,7 +176,9 @@ function Row({
    // Amber and red lines are the reason to open the row: never cut.
    const warns = r.state === 'ask' || r.state === 'found';
    const more = open && detail?.says ? r.more?.replace(detail.says, '').replace(/^\. /, '') : r.more;
-   const about = detail?.label ?? (cutOff ? r.label : null);
+   // A row that is never cut keeps its second fact for the details: closed, it would say the same bill twice.
+   const held = Boolean(r.whole && more && !warns);
+   const about = detail?.label ?? (cutOff || held ? r.label : null);
    // On the narrow card every row is the same, so the links line up down the card: label and status, then text and links.
    const at = placesOf(narrow, open);
    const seeButton = useRef<HTMLButtonElement>(null);
@@ -247,13 +252,15 @@ function Row({
             </p>
             {/* Closed: one line, cut with an ellipsis. Open: all of it. */}
             <div
-               className={`min-w-0 break-words ${at.text} ${open ? '' : 'line-clamp-1'}`}
+               className={`min-w-0 break-words ${at.text} ${open || r.whole ? '' : 'line-clamp-1'}`}
                data-testid="evidence-line"
                ref={line}
                title={open ? undefined : [r.fact, warns ? null : r.more].filter(Boolean).join('. ')}
             >
                <span className={open ? 'block' : ''}>{r.fact}</span>
-               {more && !warns ? <span className={`ev-dim ${open ? 'mt-0.5 block' : ''}`}> {open ? more : `· ${more}`}</span> : null}
+               {more && !warns && (open || !held) ? (
+                  <span className={`ev-dim ${open ? 'mt-0.5 block' : ''}`}> {open ? more : `· ${more}`}</span>
+               ) : null}
             </div>
             {(more && warns) || notes?.length || see?.say?.row === r.key ? (
                <div className={`min-w-0 break-words ${at.rest}`}>
@@ -310,7 +317,7 @@ function LastFive({ last5 }: { last5: Scorecard['last5'] }) {
 
 const GROUPS = [
    { name: 'pay', title: 'Their pay', keys: ['payslip', 'history', 'landing', 'route', 'payday'] },
-   { name: 'out', title: 'Where the money goes', keys: ['bills', 'gambling', 'left'] }
+   { name: 'out', title: 'Where the money goes', keys: ['bills', 'gambling', 'family', 'left'] }
 ];
 /** The rows in titled blocks, in the card's own order. A key no block names stays with the row above it. */
 function groupRows(rows: EvidenceRow[]) {
@@ -357,6 +364,11 @@ export function EvidenceCardBody({
    // Notes about a paper no row is about.
    const loose = notesForRow(notes, null);
    const v = card.verdict && view.showVerdict ? VERDICT[card.verdict] : null;
+   /** From a block of the pay box to the papers of the row it comes from; undefined = that row has none to show. */
+   const paperOf = (key: EvidenceKey): (() => void) | undefined => {
+      const from = view.rows.find((x) => x.key === key);
+      return papers && from && mayHavePaper(from) ? () => papers.openRow !== key && papers.see(from) : undefined;
+   };
    const detailOf = (r: EvidenceRow): Detail | undefined => {
       if (r.key === 'payslip' && (card.income?.payslip || card.income?.payslips.length))
          return {
@@ -382,8 +394,30 @@ export function EvidenceCardBody({
                </div>
             )
          };
+      if (r.key === 'family' && card.household)
+         return {
+            label: 'who they support',
+            body: (
+               <FamilyBlock
+                  goes={card.goes}
+                  household={card.household}
+                  questions={familyQuestions(card.household, user?.loan_checkin)}
+                  said={said}
+               />
+            )
+         };
       if (r.key === 'left' && card.household)
-         return { label: 'the sum', body: <MoneyLeftBlock household={card.household} narrow={narrow} /> };
+         return {
+            label: 'the sum',
+            body: (
+               <MoneyLeftBlock
+                  household={card.household}
+                  man={user?.about_gender === 'male'}
+                  narrow={narrow}
+                  paperOf={paperOf}
+               />
+            )
+         };
       return undefined;
    };
    return (

@@ -66,10 +66,10 @@ afterEach(() => {
 describe('a step mark', () => {
    it('is a button only when there is a step to go back to', async () => {
       const onPick = vi.fn();
-      await show(h(RepayStoryHead, { step: 'source', title: 'Pick', onPick } as never));
+      await show(h(RepayStoryHead, { step: 'send', title: 'Get USDC', onPick } as never));
       const marks = [...host.querySelectorAll('ol li')];
-      expect(marks).toHaveLength(4);
-      expect(marks.map((m) => Boolean(m.querySelector('button')))).toEqual([true, false, false, false]);
+      expect(marks).toHaveLength(3);
+      expect(marks.map((m) => Boolean(m.querySelector('button')))).toEqual([true, false, false]);
    });
 });
 

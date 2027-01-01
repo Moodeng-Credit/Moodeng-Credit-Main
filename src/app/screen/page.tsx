@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
 
-import AboutYouStep from '@/components/aboutYou/AboutYouStep';
-import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
+import { FirstQuestionStep } from '@/components/aboutYou/FirstQuestions';
 import { UnsavedLine } from '@/components/UnsavedLine';
 import BrandedVideo from '@/components/BrandedVideo';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
@@ -15,6 +14,7 @@ import DropToSend from '@/components/slide/DropToSend';
 import SlideAcross from '@/components/slide/SlideAcross';
 import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 
+import { useFirstQuestions } from '@/hooks/useFirstQuestions';
 import { PRE_KYC_CONNECT_PATH, readPrescreenPath } from '@/hooks/usePreKycGate';
 
 import FirstLoanDeal from '@/app/screen/deal/FirstLoanDeal';
@@ -27,23 +27,21 @@ import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
 import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/LivePhoto';
 import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
-import RecordReadyCard from '@/app/screen/RecordReadyCard';
+import EmmaLine from '@/app/screen/EmmaLine';
+import RecordTips from '@/app/screen/RecordTips';
 import { SoundTest } from '@/app/screen/SoundTest';
 import WaitingCard from '@/app/screen/WaitingCard';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
-import HeroFilm from '@/components/waiting/HeroFilm';
 import LoadFilm from '@/components/waiting/LoadFilm';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { useLocalization } from '@/i18n/LocalizationProvider';
-import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { readKept, useKept, useLostFile, writeKept } from '@/lib/keptField';
-import { type LoanLineAnswer, previewLoanDeal } from '@/lib/firstLoanLine';
+import { type LoanLineAnswer, previewLoanDeal, useLoanAnswerSoon } from '@/lib/firstLoanLine';
 import { savesSettled } from '@/lib/keptSaves';
-import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
 import { asksMoney, EMPTY_GAMING, EMPTY_PASS, GAMING_ID, gamingAnswerText, type GamingPick, passAnswerText, type PassPick } from '@/lib/gamingPick';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
@@ -404,12 +402,18 @@ export function AnswerRecorder({
    unheard = null,
    neededIn = null,
    onHold,
+   onStart,
+   bare = false,
    keepKey
 }: {
    /** This interview and question: words typed here survive a reload of the tab, and a lost recording is said. */
    keepKey?: string;
    /** An answer is being recorded, watched back or typed, and is not sent yet. */
    onHold?: (on: boolean) => void;
+   /** No strip above the button before recording: the page says how long it may be. */
+   bare?: boolean;
+   /** They tapped Record. */
+   onStart?: () => void;
    /** A required video, and the language: "I can't record this" answers their reason, with no skip (src/lib/videoExcuses.ts). */
    neededIn?: ExcuseLang | null;
    busy: boolean;
@@ -506,6 +510,7 @@ export function AnswerRecorder({
    );
 
    const start = async () => {
+      onStart?.();
       setError(null);
       dropClip();
       const pick = browserRecorder();
@@ -700,7 +705,7 @@ export function AnswerRecorder({
             className={`relative mx-auto w-full overflow-hidden rounded-[18px] bg-[#1b1230] ${
                // The picture also fits a short screen (never under 200 px wide), so "Say:" and Stop stay in sight.
                state === 'idle' ? 'max-w-[300px]' : 'aspect-[3/4] max-w-[max(200px,min(300px,calc((100dvh_-_250px)_*_0.75)))]'
-            } ${typeOnly || (excuse && state === 'idle') ? 'hidden' : ''}`}
+            } ${typeOnly || ((excuse || bare) && state === 'idle') ? 'hidden' : ''}`}
          >
             {state === 'review' && clip?.url ? (
                <video className="size-full object-cover" controls playsInline ref={reviewRef} src={clip.url} />
@@ -863,6 +868,9 @@ const startRpc = async (args: { p_name: string | null; p_ref: string | null; p_b
    return first;
 };
 
+/** How long the first record screen waits to hear whether the sound test comes first. Asked when the page opens, so mostly known by then. */
+const SOUND_ANSWER_WAIT_MS = 4000;
+
 // ── The page ────────────────────────────────────────────────────────────────────────────────────────
 
 export default function PreScreeningPage({ preview }: { preview?: ScreenPreview }) {
@@ -871,9 +879,13 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (!preview) loadMicFilterTest();
    }, [preview]);
    // The sound test before the first video (src/lib/soundTest.ts): due once per visit, only when the server says on.
-   const [soundDue, setSoundDue] = useState(Boolean(preview?.sound));
+   // null = not known yet: the record screen waits for it, so it never turns into the test under their finger.
+   const [soundDue, setSoundDue] = useState<boolean | null>(preview ? Boolean(preview.sound) : null);
    useEffect(() => {
-      if (!preview) void loadSoundTest().then((on) => on && setSoundDue(true));
+      if (preview) return undefined;
+      const slow = window.setTimeout(() => setSoundDue((due) => due ?? false), SOUND_ANSWER_WAIT_MS);
+      void loadSoundTest().then((on) => setSoundDue((due) => due ?? on));
+      return () => window.clearTimeout(slow);
    }, [preview]);
    const { code } = useParams<{ code?: string }>();
    const ref = code ?? new URLSearchParams(window.location.search).get('ref') ?? '';
@@ -935,7 +947,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          : {}
    );
    const [choices, setChoices] = useState<Record<string, MedicalChoice>>({});
-   // "Before you record" card: once, before their first video answer (kept for this browser tab).
+   // The tips on the record screen: until their first tap on Record (kept for this browser tab).
    const [readyToRecord, setReadyToRecord] = useState(() => {
       if (preview) return new URLSearchParams(window.location.search).get('ready') !== '1';
       try {
@@ -1030,7 +1042,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    // back in to fix a stopped send.
    const { deal, done: dealDone } = useFirstLoanDeal(!preview && Boolean(token) && Boolean(intakeBoot));
    const dealDue = stage === 'intake' && Boolean(intakeBoot) && !needProof && !error && deal !== null;
-   // The same answer, earlier: one small line on "Before you record", so they know what the loan is before the first
+   // The same answer, earlier: one small line above the tips on the first record screen, so they know what the loan is before the first
    // video. Only when it was asked at all. Dev preview: a sample rate (&amount=0 hides it, &amount=wait keeps the room).
    const readyDeal: LoanLineAnswer = preview
       ? previewLoanDeal(new URLSearchParams(window.location.search).get('amount'))
@@ -1115,43 +1127,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    useEffect(() => {
       if (ref && !preview) markCodeStepDone();
    }, [ref, preview]);
-   // First, one "About you" card (gender, age, kids — src/lib/aboutYou.ts), once per person.
-   const [aboutAnswered, setAboutAnswered] = useState(false);
-   const [aboutOnAccount, setAboutOnAccount] = useState<boolean | null>(null);
-   useEffect(() => {
-      if (preview || !signedIn) return;
-      if (aboutYouDoneHere()) return setAboutOnAccount(true);
-      let live = true;
-      void aboutYouDoneOnAccount().then((done) => {
-         if (live) setAboutOnAccount(done);
-      });
-      return () => {
-         live = false;
-      };
-   }, [preview, signedIn]);
-   const askAbout = !preview && isAuthChecked && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
-   // Then "Just you" (no mule accounts; people they live with tell us first — src/lib/householdPledge.ts), once.
-   const [pledgeAnswered, setPledgeAnswered] = useState(false);
-   const [pledgeOnAccount, setPledgeOnAccount] = useState<boolean | null>(null);
-   useEffect(() => {
-      if (preview || !signedIn) return;
-      if (householdPledgeDoneHere()) return setPledgeOnAccount(true);
-      let live = true;
-      void householdPledgeDoneOnAccount().then((done) => {
-         if (live) setPledgeOnAccount(done);
-      });
-      return () => {
-         live = false;
-      };
-   }, [preview, signedIn]);
-   const askPledge =
-      !preview &&
-      isAuthChecked &&
-      !askAbout &&
-      // Signed in: wait for "About you" to load so the two cards keep their order.
-      !(signedIn && aboutOnAccount === null) &&
-      !pledgeAnswered &&
-      (signedIn ? pledgeOnAccount === false : !householdPledgeDoneHere());
+   // First "About you" and "Just you", once per person, when they have an account (most answered right after making it).
+   const firstQuestions = useFirstQuestions(!preview);
    // The job they already gave at loan request (users.profession) fills in "What is your job?" once.
    // Only a starting value: empty or wrong, they just type, nothing waits on it.
    const jobPrefilled = useRef(false);
@@ -1595,7 +1572,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
 
    // The phone's own Back: one card back, as the Back button does. It dropped people out of the interview without a word. On the
    // first card, or with an answer that is not sent yet, it says so first and a second press does it. The income part has its own
-   // (IntakeFlow), and so has the agreement (FirstLoanDeal, on top of this one's spare entry).
+   // (IntakeFlow). Back from the agreement goes to the last question, as its own Back button does.
    const unsent = useRef(false);
    const holdAnswer = useCallback((on: boolean) => {
       unsent.current = on;
@@ -1603,10 +1580,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const [backNote, setBackNote] = useState<'leave' | 'unsent' | null>(null);
    const noteAt = useRef(0);
    const guarded = stage === 'video' || stage === 'question' || stage === 'proof' || dealDue;
-   const onPhoneBack = (event: PopStateEvent) => {
+   const onPhoneBack = () => {
       const spare = () => window.history.pushState({ ...(window.history.state as object | null), screen: true }, '');
-      // Back from the agreement to the loan card: not ours.
-      if (dealDue && (event.state as { screen?: boolean } | null)?.screen) return;
       const again = Date.now() - noteAt.current < 4000;
       const say = (note: 'leave' | 'unsent') => {
          noteAt.current = Date.now();
@@ -1635,7 +1610,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (!guarded) return undefined;
       if (!(window.history.state as { screen?: boolean } | null)?.screen)
          window.history.pushState({ ...(window.history.state as object | null), screen: true }, '');
-      const onPop = (event: PopStateEvent) => phoneBack.current(event);
+      const onPop = () => phoneBack.current();
       window.addEventListener('popstate', onPop);
       return () => window.removeEventListener('popstate', onPop);
    }, [guarded]);
@@ -1970,13 +1945,18 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
            question,
            uploaded.find((a) => a.q === question?.id)
         );
-   // A video question (the "Before you record" card, then the recorder): the header above is smaller on both, so the
-   // main button is on the screen without scrolling and the header does not change size between the two.
+   // A video question: the header above is smaller, so the main button is on the screen without scrolling.
    const videoStep =
       stage === 'question' && Boolean(question) && !['text', 'medical', 'job', 'photo', 'doc'].includes(question?.kind ?? '') && !selfieStep;
-   // The minutes line waits until the card and the first recorder screen are behind them.
-   const readyCardUp = videoStep && !readyToRecord;
-   const noMinutesLine = readyCardUp || (videoStep && index === 0);
+   const soundTestUp =
+      videoStep && soundDue === true && question?.id === 'intro' && Boolean(token || preview) && !unheardTimes && !clipTip[question.id];
+   // The minutes line waits until the first recorder screen is behind them.
+   const beforeFirstVideo = videoStep && !readyToRecord;
+   const noMinutesLine = beforeFirstVideo || (videoStep && index === 0);
+   const tipsUp = beforeFirstVideo && !soundTestUp;
+   // A moment for the answers, so a quick "no" draws the screen without an empty room, and nothing under it moves.
+   const loanAnswerSoon = useLoanAnswerSoon(beforeFirstVideo, readyDeal);
+   const tipsWait = tipsUp && (!loanAnswerSoon || (soundDue === null && question?.id === 'intro'));
    // The longest this video may be: the card says it and the recorder keeps to it.
    const videoSeconds = question?.id === 'job_video' ? JOB_VIDEO_SECONDS : MAX_SECONDS;
    const video = videos[videoIndex];
@@ -1994,8 +1974,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          />
       );
    }
-   if (askAbout) return <AboutYouStep onDone={() => setAboutAnswered(true)} signedIn={signedIn} source="screen" />;
-   if (askPledge) return <HouseholdPledgeStep onDone={() => setPledgeAnswered(true)} signedIn={signedIn} source="screen" />;
+   if (firstQuestions.step !== null) return <FirstQuestionStep onDone={firstQuestions.done} step={firstQuestions.step} where="screen" />;
 
    return (
       <div className="min-h-screen bg-dv2-page">
@@ -2096,33 +2075,35 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
 
             {stage === 'intro' ? (
                <div className={card}>
+                  {/* One small step first (owner, 2027-01-01): this card opened with "About 30 minutes" and a list of six
+                      jobs, two with the camera, before they had typed their name, and about 9 of 82 left right here. Now:
+                      the name, what they already did, and the rest in one line. The time is still said, lower down. */}
                   <ConnectHero
                      image={CONNECT_HIPPOS.hello}
-                     subtitle={`${intakeOffered ? 'About 30 minutes' : 'About 15 minutes'}. It helps the team get to know you before you apply.`}
+                     subtitle="Start with your name. We go one small step at a time."
                      title="Say hi to Moodeng!"
                      trail={trail('You')}
                   />
-                  <ul className="flex flex-col gap-1.5 text-[15px] text-[#594d65] dark:text-[#d9cfe8] [&>li]:pl-6 [&>li]:-indent-6">
-                     {videos.length ? <li>▶️ Watch {videos.length === 1 ? '1 short video' : `${videos.length} short videos`}</li> : null}
-                     {questions.some((q) => q.kind === 'text') ? (
-                        <li>✍️ Answer {questions.filter((q) => q.kind === 'text').length} quick questions</li>
-                     ) : null}
-                     {questions.some((q) => q.kind !== 'text') ? <li>🤳 Record a short video of yourself (camera needed)</li> : null}
-                     {v2 ? <li>💼 Show us your job with your camera</li> : null}
-                     {askProof ? <li>📄 Send 1 month of proof of income</li> : null}
-                     {intakeOffered ? <li>💰 A few taps about your money, and proof of your income</li> : null}
-                     {v2 ? <li>🩺 One health question</li> : null}
-                  </ul>
+                  <EmmaLine>Hi, I’m Emma from Moodeng. This helps me and the team get to know you before you apply.</EmmaLine>
+                  {signedIn || preview ? (
+                     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[15px] leading-[20px] text-[#594d65] dark:text-[#d9cfe8]">
+                        <li className="flex items-center gap-1.5">
+                           <Check aria-hidden="true" className="size-4 shrink-0 text-[#1a8f4c] dark:text-[#7be0a0]" strokeWidth={3} />
+                           <span>Account made</span>
+                        </li>
+                        {authUser?.hasVerifiedContact || preview ? (
+                           <li className="flex items-center gap-1.5">
+                              <Check aria-hidden="true" className="size-4 shrink-0 text-[#1a8f4c] dark:text-[#7be0a0]" strokeWidth={3} />
+                              <span>We can message you</span>
+                           </li>
+                        ) : null}
+                     </ul>
+                  ) : null}
                   {ranOut ? (
                      <p className="rounded-xl bg-[#fff4e0] px-3 py-2 text-[14px] font-semibold leading-[19px] text-[#9a5b00]" role="status">
                         Your earlier answers ran out after 20 hours. Please start again.
                      </p>
                   ) : null}
-                  {/* What to have at hand, and that stopping is fine: people who met the papers step unready left. */}
-                  <div className="flex flex-col gap-1 rounded-xl bg-[#f4f0ff] px-3 py-2 text-[14px] leading-[19px] text-[#594d65] dark:bg-[#2a2140] dark:text-[#d9cfe8]">
-                     {intakeOffered || askProof ? <p>Have ready: 1 month of proof of income, like payslips or your GCash history.</p> : null}
-                     <p>Need a break? Come back within 20 hours. Your answers are saved.</p>
-                  </div>
                   <div>
                      <label className="mb-1.5 block text-[14px] font-bold text-[#594d65] dark:text-[#d9cfe8]" htmlFor="screen-name">
                         Your full name
@@ -2139,6 +2120,22 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         }}
                         value={name}
                      />
+                  </div>
+                  <p className="text-[15px] leading-[20px] text-[#594d65] dark:text-[#d9cfe8]">
+                     {v2 && (intakeOffered || askProof)
+                        ? 'Then a few questions, a short video, your job and your income.'
+                        : questions.some((q) => q.kind !== 'text')
+                          ? 'Then a few questions and a short video.'
+                          : 'Then a few questions.'}
+                  </p>
+                  {/* What to have at hand, and that stopping is fine: people who met the papers step unready left. */}
+                  <div className="flex flex-col gap-1 rounded-xl bg-[#f4f0ff] px-3 py-2 text-[14px] leading-[19px] text-[#594d65] dark:bg-[#2a2140] dark:text-[#d9cfe8]">
+                     {intakeOffered || askProof ? <p>Have ready: 1 month of proof of income, like payslips or your GCash history.</p> : null}
+                     <p>
+                        {intakeOffered
+                           ? 'About 30 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.'
+                           : 'About 15 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.'}
+                     </p>
                   </div>
                   {/* Start stays on the screen: the list is longer than a small phone, and people left here without seeing it. */}
                   <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-col gap-2 rounded-b-[20px] bg-white px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 dark:bg-dv2-card">
@@ -2178,13 +2175,19 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             ) : null}
 
             {stage === 'question' && question ? (
-               <div className={card} key={question.id}>
+               <div className={tipsUp ? `${card} !gap-2.5` : card} key={question.id}>
                   <ConnectHero
-                     // The "Before you record" card is open: she shows how easy it is, then the still hippo is back.
-                     film={videoStep && !selfieStep && !readyToRecord ? <HeroFilm film="nameTag" small /> : undefined}
-                     image={prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
-                        expired: Boolean(photoExpired[question.id])
-                     })}
+                     // The sound test: she holds her hand to her ear. One hippo on the screen, not a second one under this.
+                     // With the tips she is in their four pictures: only the words here, and the question gets the whole width.
+                     image={
+                        soundTestUp
+                           ? '/intake-interview/h-listen.webp'
+                           : tipsUp
+                             ? undefined
+                             : prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
+                                expired: Boolean(photoExpired[question.id])
+                             })
+                     }
                      subtitle={
                         selfieStep
                            ? 'So we know who we’ll meet on the call.'
@@ -2451,9 +2454,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         token={token}
                         useAlt={false}
                      />
-                  ) : !readyToRecord ? (
-                     <RecordReadyCard firstLoan={{ answer: readyDeal }} maxSeconds={videoSeconds} onReady={markReadyToRecord} quiet={Boolean(preview)} />
-                  ) : soundDue && question.id === 'intro' && (token || preview) && !unheardTimes && !clipTip[question.id] ? (
+                  ) : tipsWait ? (
+                     <div aria-busy="true" className="min-h-[240px]" data-testid="record-wait" />
+                  ) : soundTestUp ? (
                      // Before the first video: say one line, and a speech AI has to write it back.
                      <SoundTest
                         locale={locale}
@@ -2463,12 +2466,19 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      />
                   ) : (
                      <>
+                        {tipsUp ? <RecordTips answer={readyDeal} quiet={Boolean(preview)} /> : null}
                         {/* 3) What to say, big and plain — the hint alone was easy to miss. */}
                         {question.hint ? (
                            <div className="rounded-[14px] bg-[#f4f1fb] px-4 py-3 text-[15px] leading-[21px] text-[#3b2f4a] dark:bg-[#221a31] dark:text-[#f5f0ff]">
                               <b>Say:</b> {question.hint}
                               <span className="mt-1 block text-[13px] text-[#8a7f99] dark:text-[#a89bb8]">
-                                 Look at the camera. Tap Allow if your phone asks.
+                                 {tipsUp ? (
+                                    <>
+                                       <span className="font-semibold text-[#594d65] dark:text-[#d9cfe8]">{`Up to ${videoSeconds} seconds`}</span>
+                                       {' · '}
+                                    </>
+                                 ) : null}
+                                 <span>Look at the camera. Tap Allow if your phone asks.</span>
                               </span>
                            </div>
                         ) : null}
@@ -2483,6 +2493,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            keepKey={token ? `${token}:${question.id}` : undefined}
                            busy={busy || !!preview?.send}
                            onHold={holdAnswer}
+                           bare={tipsUp && Boolean(question.hint)}
+                           onStart={tipsUp ? markReadyToRecord : undefined}
                            maxSeconds={videoSeconds}
                            neededIn={question.optional ? null : locale === 'fil' ? 'fil' : 'en'}
                            onUse={(clip) => acceptClip(clip)}

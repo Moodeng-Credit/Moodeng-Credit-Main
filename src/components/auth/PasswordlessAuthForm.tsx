@@ -3,7 +3,7 @@ import { type ChangeEvent, type FormEvent, useEffect, useLayoutEffect, useMemo, 
 import { ArrowRight, ChevronDown, LoaderCircle } from 'lucide-react';
 import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { PhFlag } from '@/components/auth/PhFlag';
 
@@ -14,9 +14,17 @@ import { isFacebookPrimaryHere } from '@/lib/facebookAuth';
 import { buildAndroidIntentUrl, type InAppBrowserInfo, isFacebookInApp, openInSafari, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { getLastUsedAuth } from '@/lib/lastUsedAuth';
+import { MESSENGER_SIGNIN_OFFER, MESSENGER_SIGNIN_PATH, useMessengerSigninOn } from '@/lib/messengerSignin';
 import { describeOtpError } from '@/lib/otpErrors';
 import { savePendingCode } from '@/lib/pendingCode';
-import { checkPhPhone, isSmsLoginEnabled, phNetwork, SMS_NON_PH_MESSAGE } from '@/lib/phoneAuth';
+import {
+   checkPhPhone,
+   isSmsLoginEnabled,
+   isSmsSignupEnabled,
+   phNetwork,
+   SIGNUP_NEEDS_EMAIL_MESSAGE,
+   SMS_NON_PH_MESSAGE
+} from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { GuestEmailTakenError, type OtpChannel, type OtpMode, requestOtpCode, startGuestSignup } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
@@ -92,7 +100,9 @@ export function PasswordlessAuthForm({
    const navigate = useNavigate();
    const dispatch = useDispatch<AppDispatch>();
    const [searchParams] = useSearchParams();
-   const smsEnabled = useMemo(() => isSmsLoginEnabled(), []);
+   // Sign-up never offers a phone number (phoneAuth.ts, SMS_SIGNUP_ON); sign-in does, as before.
+   const smsSignup = useMemo(() => isSmsSignupEnabled(), []);
+   const smsEnabled = useMemo(() => (mode === 'signup' ? smsSignup : isSmsLoginEnabled()), [mode, smsSignup]);
    const [channel, setChannel] = useState<OtpChannel>(() =>
       pickInitialChannel({
          smsEnabled,
@@ -107,6 +117,9 @@ export function PasswordlessAuthForm({
    const [error, setError] = useState<string | null>(null);
    const [notice, setNotice] = useState<string | null>(null);
    const [noAccount, setNoAccount] = useState(false);
+   // The number a sign-in text could not be sent to: offered a link on Messenger instead (lib/messengerSignin).
+   const [messengerLinkPhone, setMessengerLinkPhone] = useState<string | null>(null);
+   const messengerSigninOn = useMessengerSigninOn();
    const [isSending, setIsSending] = useState(false);
    // After "Philippine numbers only", typing digits must not flip straight back to phone.
    const [stayOnEmail, setStayOnEmail] = useState(false);
@@ -195,6 +208,7 @@ export function PasswordlessAuthForm({
       setError(null);
       setNotice(null);
       setNoAccount(false);
+      setMessengerLinkPhone(null);
       if (isSms) {
          if (looksLikeEmail(next)) {
             switchTo('email', { keepValue: true });
@@ -245,6 +259,11 @@ export function PasswordlessAuthForm({
       setNoAccount(false);
 
       if (isSms) {
+         // "Create account" on the sign-in page with a number in the box: new accounts start on the sign-up page.
+         if (requestMode === 'signup' && !smsSignup) {
+            navigate('/sign-up');
+            return;
+         }
          const check = checkPhPhone(value);
          if (check.kind === 'non_ph') {
             redirectNonPh('input');
@@ -266,6 +285,8 @@ export function PasswordlessAuthForm({
             navigate(page.to, { state: page.state });
          } catch (err) {
             const view = describeOtpError(err, 'sms');
+            // No text code for a sign-in: someone whose only way in is this number can get a link on Messenger.
+            if (requestMode === 'signin' && !view.nonPh && !view.noAccount) setMessengerLinkPhone(check.e164);
             if (view.nonPh) redirectNonPh('hook');
             else if (view.noAccount) {
                setNoAccount(true);
@@ -282,7 +303,8 @@ export function PasswordlessAuthForm({
 
       const email = value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-         setError('Enter your email address.');
+         // A number typed on sign-up: say why nothing happens, in their words.
+         setError(mode === 'signup' && !smsSignup && looksLikePhone(value) ? SIGNUP_NEEDS_EMAIL_MESSAGE : 'Enter your email address.');
          return;
       }
       if (import.meta.env.PROD && facebookInApp) {
@@ -472,6 +494,16 @@ export function PasswordlessAuthForm({
                   </div>
                ) : null}
             </div>
+         ) : null}
+
+         {messengerSigninOn && messengerLinkPhone ? (
+            <Link
+               to={MESSENGER_SIGNIN_PATH}
+               state={{ phone: messengerLinkPhone }}
+               className="flex h-12 w-full items-center justify-center rounded-2xl border border-[#8336F0] text-[15px] font-semibold text-[#6010D2] transition hover:bg-[#F2EAFE] dark:text-[#C084FC] dark:hover:bg-[#2A1D40]"
+            >
+               {MESSENGER_SIGNIN_OFFER}
+            </Link>
          ) : null}
 
          {smartBlocked ? (

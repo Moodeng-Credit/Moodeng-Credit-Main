@@ -38,6 +38,7 @@ import { aiMadeEvidence } from './preScreenLoop.ts';
 import { clipMimeOf, geminiSmallJson } from './prescreenV2.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { payAnswerOn, payWaitOf } from './payAnswer.ts';
 
 const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, grade, answers, draft_answers';
 type PsRow = {
@@ -189,6 +190,19 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
       return id
          ? load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null)
          : null;
+   },
+   payWait: async (id) => {
+      const { data } = await svc.from('pre_screenings').select('wait:intake_result->pay_wait').eq('id', id).maybeSingle();
+      const wait = payWaitOf((data as { wait?: unknown } | null)?.wait);
+      return wait && (await payAnswerOn(svc)) ? wait : null;
+   },
+   family: async (userId) => {
+      const [{ data: u }, { data: changes }] = await Promise.all([
+         svc.from('users').select('about_kids, about_others').eq('id', userId).maybeSingle(),
+         svc.from('family_changes').select('kids_was, others_was, kids, others').eq('user_id', userId).order('id', { ascending: true })
+      ]);
+      const row = u as { about_kids: number | null; about_others: number | null } | null;
+      return row ? { said: { kids: row.about_kids, others: row.about_others }, changes } : null;
    },
    takeAi: async (id, kind) => (await svc.rpc('interview_ai_take', { p_id: id, p_kind: kind })).data === true,
    explainSave: async (id, channel, seq, explain, extra) => {

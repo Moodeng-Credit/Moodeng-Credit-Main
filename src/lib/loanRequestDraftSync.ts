@@ -55,7 +55,6 @@ export function loanRequestStopStepLabel(step: string | null | undefined): strin
 
 export interface LoanRequestScreenFlags {
    showIncomeGate: boolean;
-   showReferralStep: boolean;
    isLoanAccessGated: boolean;
    showSocialStep: boolean;
    showJobStep: boolean;
@@ -72,7 +71,7 @@ export interface LoanRequestScreenFlags {
 
 /**
  * Which screen the form shows, in the same order the modal renders them: the proof-of-income ask
- * first (it covers the rest), then the referral step and the access gate, then the steps.
+ * first (it covers the rest), then the access gate, then the steps. ('referral' is only on older rows.)
  */
 export function loanRequestStopStep(f: LoanRequestScreenFlags): LoanRequestStopStep {
    // Send was tapped and the form stopped them (papers_rule 2026-12-15, video_questions 2026-12-16): before these
@@ -81,7 +80,6 @@ export function loanRequestStopStep(f: LoanRequestScreenFlags): LoanRequestStopS
    if (f.showVideoAnswers) return 'video_answers';
    if (f.showSecondContact) return 'second_contact';
    if (f.showIncomeGate) return 'income';
-   if (f.showReferralStep) return 'referral';
    if (f.isLoanAccessGated) return 'access_gated';
    if (f.showSocialStep) return 'social';
    if (f.showJobStep) return 'job';

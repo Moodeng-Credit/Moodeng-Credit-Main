@@ -3,7 +3,7 @@
 // through the REAL adapters in api.ts. Never used by the app. Every number the real server owns (cap values,
 // entry, pay table, rival scores, places, plays) is decided HERE, never in the screens.
 
-import { type GameId, RIVAL_IDS, type RivalId } from '@/views/tansan/config';
+import { GAME_IDS, type GameId, RIVAL_IDS, type RivalId } from '@/views/tansan/config';
 import { createTansanApi, type Rpc, SERVER_GAME } from '@/views/tansan/api';
 import { seededRng } from '@/views/tansan/sims/race';
 import type { CapKind, TansanApi } from '@/views/tansan/types';
@@ -40,10 +40,14 @@ export type MockState = {
    designs: number[];
    unpeeled: { id: string; design: number; force?: CapKind }[];
    best: Partial<Record<GameId, number>>;
+   /** Finished in 1st place. */
+   wins: Partial<Record<GameId, number>>;
+   /** A server from before the cups: my_play_prizes without 'races'. */
+   noRaces?: boolean;
    /** Room for a +$1 this month (else a golden cap answers as big). */
    room: boolean;
    limit: number;
-   fail: Partial<Record<'my_pandesal' | 'my_caps' | 'peel_cap' | 'game_start' | 'game_finish' | 'game_abandon' | 'game_board' | 'claim_limit_increase' | 'tansan_event', 'error' | 'refuse' | 'hang'>>;
+   fail: Partial<Record<'my_pandesal' | 'my_caps' | 'peel_cap' | 'game_start' | 'game_finish' | 'game_abandon' | 'game_board' | 'claim_limit_increase' | 'my_play_prizes' | 'tansan_event', 'error' | 'refuse' | 'hang'>>;
    /** Make every game_finish refuse with this reason (harness). */
    forceFinish?: 'impossible' | 'late' | 'bad_trace';
    /** Returned plays today (the first 2 use no daily play, #18). */
@@ -66,6 +70,7 @@ export const mockState = (over: Partial<MockState> = {}): MockState => ({
    designs: [],
    unpeeled: [],
    best: {},
+   wins: {},
    room: true,
    limit: 15,
    fail: {},
@@ -248,8 +253,16 @@ export function createMockRpc(state: MockState) {
          const best = state.best[s.game] ?? 0;
          const newBest = score > best && score > 0;
          if (newBest) state.best[s.game] = score;
+         state.best[s.game] ??= 0;
+         if (place === 0 && score > 0) state.wins[s.game] = (state.wins[s.game] ?? 0) + 1;
          state.toSpend += payout;
          return { ok: true, place: place + 1, score, rivals: s.rivals, payout, premium: 0, to_spend: state.toSpend, best: Math.max(best, score), new_best: newBest, faster_than: null, plays_left: state.playsLeft, entry_refunded: false, daily_full: dailyFull };
+      }
+      if (fn === 'my_play_prizes') {
+         if (!(state.spendOn && state.gamesOn)) return off;
+         const ids = GAME_IDS.filter((g) => state.best[g] !== undefined || state.wins[g]);
+         const races = Object.fromEntries(ids.map((g) => [SERVER_GAME[g], { wins: state.wins[g] ?? 0, best: state.best[g] ?? 0 }]));
+         return { ok: true, stars: null, wins: ids.reduce((n, g) => n + (state.wins[g] ?? 0), 0), ...(state.noRaces ? {} : { races }) };
       }
       if (fn === 'game_board') {
          if (!(state.spendOn && state.gamesOn)) return off;

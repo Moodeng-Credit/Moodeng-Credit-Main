@@ -36,8 +36,11 @@ export function parseHistoryWindow(raw: unknown): HistoryWindow | null {
 
 /** A hole of one or two days (a quiet weekend) is not worth asking for: 56 of the 62 days are enough. */
 const SMALL_HOLE = 2;
-/** One month: 28 of its 30 days are enough, so two days in all may stay out. More, and what we ask for would not finish it. */
-export const MONTH_SPARE = 2;
+/**
+ * One month: 26 of its 30 days are enough (George, 2027-01-02: "missing just 3 or 4 days, it's not really a big issue"), so four days
+ * in all may stay out, also four in a row. More, and what we ask for would not finish it. The server: app_private.history_month_days.
+ */
+export const MONTH_SPARE = 4;
 /** The days still to send, oldest first. spare = how many days may be left out in all; none given = every small hole. Pure. */
 export function missingDays(w: HistoryWindow, spare = Infinity): DayRange[] {
    const out: DayRange[] = [];
@@ -55,7 +58,7 @@ export function missingDays(w: HistoryWindow, spare = Infinity): DayRange[] {
    };
    const small = new Set(
       out
-         .filter((r) => length(r) <= SMALL_HOLE)
+         .filter((r) => length(r) <= (spare === Infinity ? SMALL_HOLE : spare))
          .sort((a, b) => length(a) - length(b))
          .filter((r) => leaveOut(length(r)))
    );

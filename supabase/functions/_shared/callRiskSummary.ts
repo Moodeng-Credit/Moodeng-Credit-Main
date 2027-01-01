@@ -1,6 +1,7 @@
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch, modelUsed } from './mainAi.ts';
 import { withSaidPay } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
@@ -101,6 +102,7 @@ export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId:
       }
       if (!res.ok) return await fail(`${aiName(res)} ${res.status}`);
       const body = await res.json();
+      logAiUsage('call_risk_summary', MODEL, chatTokens(body));
       const parsed = JSON.parse(body?.choices?.[0]?.message?.content ?? '{}') as Partial<CallRiskSummary>;
       const risk = ['low', 'medium', 'high'].includes(String(parsed.risk_level)) ? parsed.risk_level : null;
       const { error } = await svc

@@ -109,5 +109,64 @@ export const filWithdraw: Record<string, string> = {
    'Your Coinbase address': 'Coinbase address mo',
    'Coinbase address': 'Coinbase address',
    'Copy your Coinbase address': 'Kopyahin ang Coinbase address mo',
-   'Cash out with Coinbase': 'Mag-cash out gamit ang Coinbase'
+   'Cash out with Coinbase': 'Mag-cash out gamit ang Coinbase',
+   // Cash out abroad (CashOutAbroadCard.tsx), added 2027-01-02. Needs a native check.
+   'Get it in your own money': 'Kunin ito sa sarili mong pera',
+   'Paid straight to your account where you are': 'Diretsong bayad sa account mo sa bansa kung nasaan ka',
+   'You get about': 'Makukuha mo, mga',
+   'How much? (USDC)': 'Magkano? (USDC)',
+   'The least is $5. The most you can cash out now:': 'Pinakamababa ay $5. Pinakamalaki na puwede mong i-cash out ngayon:',
+   'Where do you want to be paid?': 'Saan mo gustong mabayaran?',
+   'Your account there': 'Ang account mo doon',
+   'This is where your money is sent. Check it twice.': 'Dito ipapadala ang pera mo. I-check nang dalawang beses.',
+   'Name on your account': 'Pangalan sa account mo',
+   'Number of your account': 'Numero ng account mo',
+   'The money changer’s price takes about': 'Ang kinukuha ng presyo ng money changer, mga',
+   'Send your USDC to start': 'Ipadala ang USDC mo para magsimula',
+   'Your USDC goes to Moodeng first. Then someone pays you in your own money.':
+      'Mapupunta muna sa Moodeng ang USDC mo. Pagkatapos, may magbabayad sa iyo sa sarili mong pera.',
+   'You get about, paid to your': 'Makukuha mo, mga, bayad sa iyong',
+   'Send my USDC to start': 'Ipadala ang USDC ko para magsimula',
+   'Minutes left to send:': 'Minutong natitira para magpadala:',
+   'This takes a minute. Keep this page open. Do not send again.':
+      'Mga isang minuto ito. Huwag isara ang page na ito. Huwag nang magpadala ulit.',
+   'Not sent. Your money is safe: nothing left your wallet.': 'Hindi naipadala. Ligtas ang pera mo: walang umalis sa wallet mo.',
+   'We could not match that payment. Please message us: your money is safe.':
+      'Hindi namin maitugma ang padalang iyon. Paki-message kami: ligtas ang pera mo.',
+   'We are finding someone to pay you': 'Naghahanap kami ng magbabayad sa iyo',
+   'We have your USDC. A person on our team does this by hand, so at night it can take until morning.':
+      'Nasa amin na ang USDC mo. Mano-mano itong ginagawa ng isang tao sa team namin, kaya kapag gabi, puwedeng abutin hanggang umaga.',
+   'Your money is on its way': 'Papunta na ang pera mo',
+   'Your money was sent': 'Naipadala na ang pera mo',
+   'Look for it in your': 'Hanapin ito sa iyong',
+   'When you see it there, tap “I got it”.': 'Kapag nakita mo na doon, i-tap ang “I got it”.',
+   'Tap only when the money is really in your account.': 'I-tap lang kapag talagang nasa account mo na ang pera.',
+   'I got it: add a screenshot': 'Natanggap ko na: maglagay ng screenshot',
+   'Sending your screenshot…': 'Ipinapadala ang screenshot mo…',
+   'That picture is too big. Take a screenshot instead of a photo.':
+      'Masyadong malaki ang litratong iyan. Mag-screenshot na lang sa halip na kumuha ng litrato.',
+   'Please add a picture: a screenshot of the money in your account.': 'Pakilagay ng litrato: screenshot ng pera sa account mo.',
+   'Thank you. We are closing your cash-out': 'Salamat. Tinatapos na namin ang cash-out mo',
+   'You do not need to do anything more.': 'Wala ka nang kailangang gawin.',
+   'You got your money': 'Natanggap mo na ang pera mo',
+   'Your USDC is back in your wallet': 'Nasa wallet mo na ulit ang USDC mo',
+   'We could not pay you this time, so we sent your USDC back.': 'Hindi ka namin nabayaran ngayon, kaya ibinalik namin ang USDC mo.',
+   'We are checking your cash-out': 'Tinitingnan namin ang cash-out mo',
+   'Did the money reach your account? If it did, tap “I got it”. If not, please message us.':
+      'Dumating ba ang pera sa account mo? Kung oo, i-tap ang “I got it”. Kung hindi, paki-message kami.',
+   'The amount that was paid is not the amount of your cash-out. Please message us with a screenshot.':
+      'Hindi tugma ang halagang ibinayad sa halaga ng cash-out mo. Paki-message kami na may screenshot.',
+   'A person on our team is looking at it. Your money is safe, and you do not need to do anything.':
+      'May tao sa team namin na tumitingin dito. Ligtas ang pera mo, at wala kang kailangang gawin.',
+   'Type an amount between $5 and $100.': 'Mag-type ng halaga mula $5 hanggang $100.',
+   'That is more than is in your wallet.': 'Mas malaki iyan sa laman ng wallet mo.',
+   'Choose where you want to be paid.': 'Piliin kung saan mo gustong mabayaran.',
+   'Type the name on your account.': 'I-type ang pangalan sa account mo.',
+   'Type the number of your account.': 'I-type ang numero ng account mo.',
+   'You already have a cash-out running.': 'May tumatakbo ka nang cash-out.',
+   'We could not check the price just now. Try again in a minute.':
+      'Hindi namin ma-check ang presyo ngayon. Subukan ulit pagkalipas ng isang minuto.',
+   'Nobody can pay into that app right now. Choose another one or try later.':
+      'Walang makakabayad sa app na iyan ngayon. Pumili ng iba o subukan ulit mamaya.',
+   'That did not work. Try again.': 'Hindi ito gumana. Subukan ulit.'
 };

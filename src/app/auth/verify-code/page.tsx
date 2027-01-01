@@ -14,6 +14,7 @@ import { useResendCooldown } from '@/hooks/useResendCooldown';
 
 import { codeTargetOf, PENDING_VERIFICATION_EMAIL_KEY, SIGNUP_RESEND_STORAGE_KEY, SMS_RESEND_STORAGE_KEY } from '@/lib/authPaths';
 import { detectInAppBrowser, setInAppNoticeHidden } from '@/lib/inAppBrowser';
+import { MESSENGER_SIGNIN_OFFER, MESSENGER_SIGNIN_PATH, useMessengerSigninOn } from '@/lib/messengerSignin';
 import { describeOtpError } from '@/lib/otpErrors';
 import { clearPendingCode, type PendingCode, readPendingCode, savePendingCode } from '@/lib/pendingCode';
 import {
@@ -21,6 +22,7 @@ import {
    EMAIL_CODE_LENGTH,
    EMAIL_CODE_TTL_SECONDS,
    formatPhLocal,
+   isSmsSignupEnabled,
    SMS_CODE_LENGTH,
    SMS_CODE_TTL_SECONDS
 } from '@/lib/phoneAuth';
@@ -29,7 +31,7 @@ import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { requestOtpCode, verifyOtpCode } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 
-// New accounts go to the account-created step; ?new=1 lets it ask "New to Moodeng?" first.
+// New accounts: ?new=1 lets it ask "Have you used Moodeng before?" first, then borrow or lend.
 const CREATED_PATH = '/auth-success?type=created&new=1';
 
 // Waiting help for a code that hasn't arrived: tips after 30s, then at 60s (when Resend opens) the way out
@@ -173,8 +175,8 @@ export default function AuthVerifyCodePage(): JSX.Element {
          }
          sessionStorage.removeItem(PENDING_VERIFICATION_EMAIL_KEY);
          clearPendingCode();
-         // A brand-new account → account created. An existing one → where they were going, or the
-         // role screen if they never picked one (not "Account created" again).
+         // A brand-new account → the question above. An existing one → where they were going, or the
+         // role screen if they never picked one.
          const next = isNewUser ? CREATED_PATH : user.userRole ? await getPostSignInPath(user) : '/onboarding/role';
          navigate(next, { replace: true });
       } catch (err) {
@@ -249,6 +251,8 @@ export default function AuthVerifyCodePage(): JSX.Element {
    };
 
    const messengerHelp = messengerSupportLinkProps('code_not_arrived');
+   // A text code that never comes: someone whose only way in is this number can get a link on Messenger instead.
+   const messengerSigninOn = useMessengerSigninOn();
    const showWayOut = resends >= WAY_OUT_AFTER_RESENDS || waitedSeconds >= WAY_OUT_AFTER_SECONDS;
    const waitingHelp =
       waitedSeconds < TIP_AFTER_SECONDS
@@ -436,17 +440,29 @@ export default function AuthVerifyCodePage(): JSX.Element {
                         {isResending ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden /> : <RefreshCcw className="h-4 w-4" />}
                         {isResending ? 'Sending...' : isCoolingDown ? `Resend in ${secondsLeft}s` : 'Resend code'}
                      </button>
-                     <Link
-                        to={signingUp ? `/sign-up?method=${isSms ? 'email' : 'phone'}` : isSms ? '/sign-in?method=email' : '/sign-in'}
-                        className="flex h-12 items-center justify-center rounded-2xl border border-[#E0D7E8] text-sm font-semibold text-[#4D4359] transition hover:bg-[#F8F4FC] dark:border-[#2D1F4A] dark:text-[#A89BB8] dark:hover:bg-[#1E1530]"
-                     >
-                        {isSms ? 'Use email instead' : signingUp ? 'Use phone number' : 'Use phone or password'}
-                     </Link>
+                     {/* A new account by email: no phone number to switch to (phoneAuth.ts, SMS_SIGNUP_ON). */}
+                     {signingUp && !isSms && !isSmsSignupEnabled() ? null : (
+                        <Link
+                           to={signingUp ? `/sign-up?method=${isSms ? 'email' : 'phone'}` : isSms ? '/sign-in?method=email' : '/sign-in'}
+                           className="flex h-12 items-center justify-center rounded-2xl border border-[#E0D7E8] text-sm font-semibold text-[#4D4359] transition hover:bg-[#F8F4FC] dark:border-[#2D1F4A] dark:text-[#A89BB8] dark:hover:bg-[#1E1530]"
+                        >
+                           {isSms ? 'Use email instead' : signingUp ? 'Use phone number' : 'Use phone or password'}
+                        </Link>
+                     )}
                   </div>
 
                   {showWayOut ? (
                      <div className="mt-4 rounded-2xl border border-[#E7D8FF] bg-[#F8F4FC] p-4 text-sm leading-5 text-[#4D4359] dark:border-[#2D1F4A] dark:bg-[#1E1530] dark:text-[#A89BB8]">
                         <p className="text-base font-semibold text-[#040033] dark:text-[#F0EAFF]">No code yet?</p>
+                        {messengerSigninOn && isSms && !signingUp && knownPhone ? (
+                           <Link
+                              to={MESSENGER_SIGNIN_PATH}
+                              state={{ phone: knownPhone }}
+                              className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#6010D2] text-[15px] font-semibold text-[#FDFCFD] transition hover:opacity-95"
+                           >
+                              {MESSENGER_SIGNIN_OFFER}
+                           </Link>
+                        ) : null}
                         <a
                            {...messengerHelp}
                            className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#FDFCFD] text-[15px] font-semibold text-[#0A5CD6] shadow-[0_2px_4px_rgba(27,28,29,0.06)] dark:bg-[#160F28] dark:text-[#7DB4FF]"

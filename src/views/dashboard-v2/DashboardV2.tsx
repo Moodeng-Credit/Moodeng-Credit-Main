@@ -7,6 +7,7 @@ import LoansNotLoaded from '@/components/LoansNotLoaded';
 import { AddEmailCard } from '@/components/account/AddEmailCard';
 import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
 import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
+import { usePhoneOnlyAccount } from '@/components/account/usePhoneOnlyAccount';
 import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
@@ -100,8 +101,11 @@ import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak }
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 // Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
 // Play entry: the steady way into the fiesta games (renders nothing unless games or the hub are on).
-import { PandesalBasketChip, useHeroEarnedLabel, usePlaceDoor, useWornOutfit } from '@/views/pandesal/entry';
+import { PandesalBasketChip, useDressedDoll, useHeroEarnedLabel, usePlaceDoor, useWornOutfit } from '@/views/pandesal/entry';
+import { pdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
+import { useZooOnHome } from '@/views/pandesal/zoo/useZooGift';
+import { ZooArrival } from '@/views/pandesal/zoo/ZooCardLazy';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
 // Mirrors the live dashboard's tour (the request board hands off with ?tour=1&requestBoardTourSteps=N).
@@ -220,6 +224,7 @@ export default function DashboardV2() {
    const heroEarnedLabel = isReal ? pandesalEarned : null;
    const wornOutfit = useWornOutfit();
    const heroOutfit = isReal ? wornOutfit : null;
+   const dressedDoll = useDressedDoll();
    const placeDoor = usePlaceDoor();
    const isBorrower = useIsBorrower();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
@@ -402,6 +407,9 @@ export default function DashboardV2() {
    // holds back only a closed rates card, and after 15 s without a start it lets that card open; closing the card frees the parcel.
    const [parcelBusy, setParcelBusy] = useState(false);
    const [ratesOpen, setRatesOpen] = useState(false);
+   // A gift to the zoo she has not seen yet (switch zoo_gift): its card waits for every other one, and for the parcel.
+   const [zooOpen, setZooOpen] = useState(false);
+   const zoo = useZooOnHome(isReal);
    const dismissStreak = () => {
       setDismissedStreak(streakSignature);
       try {
@@ -416,6 +424,9 @@ export default function DashboardV2() {
            if (!verifyJourney.isLoading) verifyJourney.go();
         }
       : () => setIsVerifyOpen(true);
+
+   // A text code is their only way in: the Facebook card moves to the top and says why (null = not known yet).
+   const phoneOnly = usePhoneOnlyAccount(isReal ? userId : null);
 
    // Same as /dashboard: lenders have their own dashboard. Sample states stay viewable for the team.
    if (isReal && !isBorrower) {
@@ -504,7 +515,7 @@ export default function DashboardV2() {
          {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
          {isReal ? (
             <ReservedSlot slot="home-3" userId={slotUserId} className="px-5">
-               <WalletBalanceCard parcelWaits={popupOpen || ratesOpen || !fastRepay.isSettled} onParcelBusy={setParcelBusy} />
+               <WalletBalanceCard parcelWaits={popupOpen || ratesOpen || zooOpen || !fastRepay.isSettled} onParcelBusy={setParcelBusy} />
             </ReservedSlot>
          ) : null}
          {model.showWithdraw ? <WithdrawBanner onWithdraw={() => navigate('/withdraw')} /> : null}
@@ -535,6 +546,8 @@ export default function DashboardV2() {
                      pandesalEarnedLabel={heroEarnedLabel}
                      // Moodeng's wardrobe: the outfit she wears (null = unchanged).
                      outfit={heroOutfit}
+                     // The dressing room: dressed piece by piece, she shows like that instead (null = unchanged).
+                     doll={isReal ? dressedDoll : null}
                      // Moodeng's place: she is the door to it (null = unchanged). Never for someone we turned down.
                      door={isReal && !isClosed ? placeDoor : null}
                      onVerify={handleVerifyStep}
@@ -553,6 +566,8 @@ export default function DashboardV2() {
                      ) : (
                         nextBlock
                      )}
+                     {/* Their only way in is a text code: "Add Facebook to keep your account", right under the next step. */}
+                     {isReal && phoneOnly ? <ConnectFacebookLoginCard language={language} urgent /> : null}
                      {/* Out to the edges: these cards bring their own side room. */}
                      {cashFirst ? <div className="-mx-5 mb-3.5 mt-1.5 flex flex-col gap-4 empty:hidden">{money}</div> : null}
                      {payFirst ? payBlock : null}
@@ -675,7 +690,7 @@ export default function DashboardV2() {
                      </ReservedSlot>
                      {/* Existing accounts: attach Facebook so "Continue with Facebook" opens this account next time. */}
                      <ReservedSlot slot="home-17" userId={slotUserId}>
-                        {isReal ? <ConnectFacebookLoginCard language={language} /> : null}
+                        {isReal && phoneOnly === false ? <ConnectFacebookLoginCard language={language} /> : null}
                      </ReservedSlot>
                      {showConnectFacebook ? (
                         <ConnectFacebookBanner
@@ -689,7 +704,7 @@ export default function DashboardV2() {
                            <RewardsWaitingCard claimable={waitingRewards} onClaim={() => setClaimingVoucher(waitingRewards[0])} />
                         ) : null}
                      </ReservedSlot>
-                     {showsConnectWallet(model, isClosed) ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet')} /> : null}
+                     {showsConnectWallet(model, isClosed) ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet', model.dues.length ? { state: { returnTo: 'repay' } } : undefined)} /> : null}
                      {showRemindersBanner ? (
                         <TurnOnRemindersBanner
                            language={language}
@@ -828,10 +843,17 @@ export default function DashboardV2() {
                language={language}
                userId={userId}
                preview={!isReal || isRatesPreview}
-               blocked={popupOpen || (parcelBusy && !ratesOpen)}
+               blocked={popupOpen || zooOpen || (parcelBusy && !ratesOpen)}
                onOpenChange={setRatesOpen}
             />
          ) : null}
+         <ZooArrival
+            state={zoo}
+            lang={pdlLang(locale)}
+            from="dashboard"
+            blocked={popupOpen || ratesOpen || !fastRepay.isSettled || (parcelBusy && !zooOpen)}
+            onOpenChange={setZooOpen}
+         />
          {showFastRepay && fastRepay.notice ? (
             <FastRepayCarousel locale={fastRepay.locale} notice={fastRepay.notice} onClose={fastRepay.close} where="dashboard" />
          ) : null}

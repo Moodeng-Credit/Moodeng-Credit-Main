@@ -40,7 +40,6 @@ export const CLOSED_ON_PAPERS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Which screen of the request flow the borrower was on. Mirrors the boolean step flags inside
 // LoanRequestModal so restoring is a straight assignment, not a re-derivation.
 export interface LoanRequestFlowState {
-   showReferralStep: boolean;
    showBorrowerContextStep: boolean;
    bioPage: 1 | 2;
    showContactsStep: boolean;
@@ -208,7 +207,7 @@ export function clearLoanRequestDraft(): void {
 
 /** A step after the terms is on the screen (not just the filled-in terms, whatever was finished before). */
 export const draftShowsAStep = (flow: LoanRequestFlowState): boolean =>
-   flow.showReferralStep || flow.showBorrowerContextStep || flow.showContactsStep || flow.showVideoCallStep || flow.showPapersStep === true;
+   flow.showBorrowerContextStep || flow.showContactsStep || flow.showVideoCallStep || flow.showPapersStep === true;
 
 /**
  * True when a draft is worth reopening the modal for: the borrower had actually stepped past the
@@ -273,3 +272,13 @@ export function clearKeptLoanTerms(): void {
       // Stale terms still fail the user and age checks on load.
    }
 }
+
+/**
+ * Signing out wipes this browser. Someone told to sign in again in the middle of sending gets their form back: call this
+ * before, and the answer after. Both records carry the account's id, so nobody else who signs in here ever sees them.
+ */
+export const holdLoanRequestThroughSignOut = (): (() => void) => {
+   const store = getStore();
+   const held = [STORAGE_KEY, KEPT_TERMS_KEY].map((key) => [key, store?.getItem(key) ?? null] as const);
+   return () => held.forEach(([key, value]) => value !== null && store?.setItem(key, value));
+};

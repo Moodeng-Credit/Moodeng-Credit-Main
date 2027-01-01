@@ -41,7 +41,7 @@ const fakeFetch = (content: unknown, opts: { status?: number; delayMs?: number }
       })) as unknown as typeof fetch;
    return { f, calls };
 };
-const ask = { fact: 'kept', question: 'About how much money do you keep each month?', answer: 'minimum lang po sa NCR' };
+const ask = { fact: 'kept', question: 'In a normal month, how much money reaches you, after deductions and costs?', answer: 'minimum lang po sa NCR' };
 
 Deno.test('classify: thinking is off, JSON mode, today’s date on top, the answer passed as data', async () => {
    const { f, calls } = fakeFetch({ fact: 'kept', value: 15000, answered: true, off_topic: false, note: 'minimum wage NCR' });

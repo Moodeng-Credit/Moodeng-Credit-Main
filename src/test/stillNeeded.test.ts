@@ -125,7 +125,7 @@ describe('the words', () => {
       expect(onFileLine(one({ done: true }))).toBe('✓ GCash history: Mar 10–Mar 28');
       expect(missingLine(one({ account: null }))).toBe('history: Feb 8–Mar 9, Mar 29–Apr 7');
       expect(missingLine(one({ have: [] }))).toBe('GCash or bank history: Feb 8–Mar 9, Mar 29–Apr 7');
-      expect(missingLine(one({ missing: [] }))).toBe('history: one file that shows the whole month (28 days)');
+      expect(missingLine(one({ missing: [] }))).toBe('history: one file that shows the whole month (26 days or more)');
       expect(onFileLine(parsed().papers[1])).toBe('✓ Payslips for the whole month');
       expect(missingLine(parsed([electric]).papers[0])).toBe('Electric bill');
    });

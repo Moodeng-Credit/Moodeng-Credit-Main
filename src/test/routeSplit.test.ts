@@ -106,7 +106,15 @@ describe('page stylesheets', () => {
       // New on 2026-12-31: the repayment day on the loan request. Every class starts with repay-, so no other page changes.
       'src/views/dashboard/components/repayDay.css',
       // New on 2027-01-01: Morning Rush, its own page. Every rule starts with .tsn.rush, so no other page changes.
-      'src/views/tansan/rush/rush.css'
+      'src/views/tansan/rush/rush.css',
+      // New on 2027-01-02: the purse and "What you can get". Every class starts with purse or wyg, so no other page changes.
+      'src/views/pandesal/purse.css',
+      // New on 2027-01-02: the dressing room, its own page. Every rule starts with .drs or doll-, so no other page changes.
+      'src/views/pandesal/dress/dress.css',
+      // New on 2027-01-01: Moodeng who moves, in her room. Every class is moo or starts with moo-, so no other page changes.
+      'src/views/pandesal/moo/moo.css',
+      // New on 2027-01-02: the zoo gift's card and its keepsake. Every rule names .zoo, zoo- or data-zoo, so no other page changes.
+      'src/views/pandesal/zoo/zoo.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];

@@ -70,9 +70,12 @@ export type Rng = () => number;
 
 const isRockAt = (x: number, y: number) => x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1 || (x % 2 === 0 && y % 2 === 0);
 
-// Sharks get a bit quicker every wave, never too fast to dodge on a phone.
-export const sharkStepMs = (wave: number) => Math.max(260, 640 - (wave - 1) * 45);
-export const sharkCount = (wave: number) => Math.min(9, 2 + wave);
+// Sharks get a bit quicker every wave, never too fast to dodge on a phone. The first two waves are gentler (2027-01-02: of 28
+// people who began, 11 never cleared level 1).
+export const sharkStepMs = (wave: number) => (wave <= 1 ? 820 : wave === 2 ? 700 : Math.max(260, 640 - (wave - 1) * 45));
+export const sharkCount = (wave: number) => (wave <= 1 ? 2 : wave === 2 ? 3 : Math.min(9, 2 + wave));
+/** How often a shark in her row or column turns toward her. */
+export const sharkTurnsToward = (wave: number) => (wave <= 1 ? 0.2 : 0.45);
 
 const inBounds = (p: Pos) => p.x >= 0 && p.y >= 0 && p.x < COLS && p.y < ROWS;
 const walkable = (t: Tile) => t === 'water' || isFood(t);
@@ -134,6 +137,56 @@ export const newWave = (wave: number, rng: Rng, carry?: Pick<ChompState, 'hearts
       lastChompAt: 0,
       chompTiles: []
    };
+};
+
+// ── the first run on a phone: the sharks hold still while a finger shows how (page.tsx) ──
+/** They wait until she has swum this far and bitten once, or this long. */
+export const GUIDE_TILES = 2;
+export const GUIDE_MS = 7000;
+/** What the guide says now: 1 swim, 2 bite, 3 the sharks are off. */
+export const guideStep = (g: { swum: number; bit: boolean; heldMs: number }): 1 | 2 | 3 =>
+   g.heldMs >= GUIDE_MS ? 3 : g.swum < GUIDE_TILES ? 1 : g.bit ? 3 : 2;
+
+/** Open water straight ahead of her, at most `GUIDE_TILES` away: where the finger slides to. */
+export const guideSwim = (s: ChompState): Pos => {
+   let best = { at: s.hippo, n: 0 };
+   for (const d of ['right', 'down', 'left', 'up'] as const) {
+      let at = s.hippo;
+      let n = 0;
+      while (n < GUIDE_TILES && walkable(s.grid[add(at, d).y][add(at, d).x])) {
+         at = add(at, d);
+         n++;
+      }
+      if (n > best.n) best = { at, n };
+   }
+   return best.at;
+};
+/** The seaweed the finger taps: one her bite reaches from where she is, else the nearest. */
+export const guideWeed = (s: ChompState): Pos | null => {
+   for (const d of ['right', 'down', 'left', 'up'] as const) {
+      let at = s.hippo;
+      for (let i = 0; i < s.reach; i++) {
+         at = add(at, d);
+         const t = s.grid[at.y]?.[at.x];
+         if (t === 'weed') return at;
+         if (t === undefined || t === 'rock') break;
+      }
+   }
+   let near: Pos | null = null;
+   const far = (p: Pos) => Math.abs(p.x - s.hippo.x) + Math.abs(p.y - s.hippo.y);
+   for (let y = 1; y < ROWS - 1; y++)
+      for (let x = 1; x < COLS - 1; x++) if (s.grid[y][x] === 'weed' && (!near || far({ x, y }) < far(near))) near = { x, y };
+   return near;
+};
+/** A first lagoon like any other, chosen so that what the finger shows is there: two open tiles, and seaweed in reach at their end. */
+export const guidedWave = (rng: Rng): ChompState => {
+   let s = newWave(1, rng);
+   for (let i = 0; i < 60; i++) {
+      const weed = s.grid[1][2] === 'water' && s.grid[1][3] === 'water' ? guideWeed({ ...s, hippo: { x: 3, y: 1 } }) : null;
+      if (weed && Math.abs(weed.x - 3) + Math.abs(weed.y - 1) <= s.reach) return s;
+      s = newWave(1, rng);
+   }
+   return s;
 };
 
 const hurt = (s: ChompState, now: number): ChompState => {
@@ -317,7 +370,7 @@ export const stepSharks = (s: ChompState, now: number, rng: Rng): ChompState => 
       let dir: Dir = k.dir;
       const toward: Dir | null =
          k.x === s.hippo.x ? (s.hippo.y < k.y ? 'up' : 'down') : k.y === s.hippo.y ? (s.hippo.x < k.x ? 'left' : 'right') : null;
-      if (toward && open.includes(toward) && rng() < 0.45) dir = toward;
+      if (toward && open.includes(toward) && rng() < sharkTurnsToward(s.wave)) dir = toward;
       else if (!open.includes(dir) || rng() < 0.2) dir = open[Math.floor(rng() * open.length)];
       const p = add(k, dir);
       taken.delete(`${k.x},${k.y}`);

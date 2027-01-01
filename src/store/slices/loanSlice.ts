@@ -156,6 +156,10 @@ export const fetchLoanRequestRepostStatus = createAsyncThunk('loans/fetchLoanReq
    return fetchLoanRequestRepostStatusFromSupabase(supabase);
 });
 
+// The id of a request whose answer never came. The next tap sends the same request under the same id, so one that did
+// arrive is found instead of sent a second time.
+let unanswered: { terms: string; trackingId: string } | null = null;
+
 export const createLoan = createAsyncThunk('loans/create', async (loanData: CreateLoanData) => {
    const supabase = supabaseClient();
    const repostStatus = await fetchLoanRequestRepostStatusFromSupabase(supabase);
@@ -165,7 +169,10 @@ export const createLoan = createAsyncThunk('loans/create', async (loanData: Crea
    }
 
    // Generate a unique tracking ID
-   const trackingId = `LOAN-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+   const terms = JSON.stringify([loanData.borrowerUserId, loanData.loanAmount, loanData.totalRepaymentAmount, loanData.reason, loanData.dueDate]);
+   const trackingId =
+      unanswered?.terms === terms ? unanswered.trackingId : `LOAN-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+   unanswered = { terms, trackingId };
 
    // repay_idr: Indonesia rupiah peg — the server sets the USD total from it (enforce_new_loan_terms).
    const loanInsert: LoanInsert & { repay_idr?: number; repayment_schedule?: Json; salary_day?: string } = {
@@ -186,11 +193,16 @@ export const createLoan = createAsyncThunk('loans/create', async (loanData: Crea
       coin: 'USDC' // Only USDC transfers supported
    };
 
-   const { data, error } = await supabase.from('loans').insert(loanInsert).select().single();
+   const { data: inserted, error } = await supabase.from('loans').insert(loanInsert).select().single();
+   let data = inserted;
 
    if (error) {
-      throw new Error(error.message);
+      // The signal can drop after the request arrived: then it is on file, and sending it again would make two.
+      const { data: arrived } = await supabase.from('loans').select('*').eq('tracking_id', trackingId).maybeSingle();
+      if (!arrived) throw new Error(error.message);
+      data = arrived;
    }
+   unanswered = null;
 
    if (!data) {
       throw new Error('Failed to create loan');

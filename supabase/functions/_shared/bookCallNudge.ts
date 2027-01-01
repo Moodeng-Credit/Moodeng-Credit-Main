@@ -77,9 +77,16 @@ type Sent = { userId: string; username: string | null; nudge: 1 | 2; ways: strin
 type Person = Awaited<ReturnType<typeof loadPerson>>;
 
 // Messenger: their exact next step (wallet / about you / book), like the bot menu's ✅ How do I verify?
+// (wallet last: never the wallet, walletLast.ts)
+type Step = Pick<Person, 'stage' | 'locale' | 'triesLeft' | 'bookHere' | 'walletLast'>;
+/** Their next step, as the reminder says it. Pure. */
+export const stepReply = (person: Step) => {
+   const base = nextStepReply(person.stage, person.locale, null, person.triesLeft, person.walletLast);
+   return person.bookHere ? withBookHere(base, person.locale) : base;
+};
+
 const sendStep = async (psid: string, nudge: 1 | 2, person: Person): Promise<boolean> => {
-   const base = nextStepReply(person.stage, person.locale, null, person.triesLeft);
-   const reply = person.bookHere ? withBookHere(base, person.locale) : base;
+   const reply = stepReply(person);
    const [button, ...moreButtons] = reply.buttons;
    const sent = await sendMessengerMessage(psid, {
       text: nudgeText(nudge, person.locale, person.firstName, reply.text),

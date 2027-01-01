@@ -1,0 +1,60 @@
+// Made by design-assets/games-frames-2027-01-01/doll/pipeline/pack.mjs: do not edit by hand.
+// One see-through picture per layer: [file, how far to the front, left, top, width, height] on a 660 x 775 canvas.
+export type Layer = readonly [file: string, z: number, x: number, y: number, w: number, h: number];
+export const CANVAS = { w: 660, h: 775 } as const;
+export const DOLL: readonly Layer[] = [['doll', 1, 90, 384, 441, 326], ['head', 10, 118, 109, 370, 318]];
+/** Her toes, closed over whatever she holds. */
+export const TOES: Layer = ['toes', 14, 477, 504, 54, 56];
+/** The small pictures, in the order they sit in thumbs.webp (10 in a row). */
+export const LAYERS: Readonly<Record<string, readonly Layer[]>> = {
+   'top-ph_camisa': [['top-ph_camisa', 5, 99, 400, 423, 228]],
+   'top-ph_kimona': [['top-ph_kimona', 5, 85, 400, 455, 210]],
+   'top-ph_barong': [['top-ph_barong', 5, 88, 398, 448, 229]],
+   'top-ph_baro': [['top-ph_baro', 5, 84, 370, 454, 222]],
+   'top-th_blouse': [['top-th_blouse', 5, 85, 397, 448, 194]],
+   'top-th_sabai': [['top-th_sabai', 5, 154, 395, 386, 224]],
+   'top-kh_blouse': [['top-kh_blouse', 5, 108, 398, 408, 211]],
+   'top-kh_sbai': [['top-kh_sbai', 5, 160, 394, 380, 266]],
+   'top-id_batik_shirt': [['top-id_batik_shirt', 5, 88, 399, 446, 241]],
+   'top-id_kebaya': [['top-id_kebaya', 5, 86, 400, 450, 221]],
+   'top-id_kebaya_white': [['top-id_kebaya_white', 5, 91, 399, 444, 231]],
+   'top-id_bali_kebaya': [['top-id_bali_kebaya', 5, 88, 399, 444, 279]],
+   'bottom-ph_saya': [['bottom-ph_saya', 4, 111, 479, 392, 208]],
+   'bottom-ph_trousers': [['bottom-ph_trousers', 4, 159, 490, 304, 199]],
+   'bottom-ph_patadyong': [['bottom-ph_patadyong', 4, 148, 476, 327, 208]],
+   'bottom-ph_malong': [['bottom-ph_malong', 4, 149, 471, 320, 219]],
+   'bottom-th_fisher': [['bottom-th_fisher', 4, 152, 500, 324, 181]],
+   'bottom-th_chongkraben': [['bottom-th_chongkraben', 4, 138, 482, 343, 198]],
+   'bottom-th_phasin': [['bottom-th_phasin', 4, 153, 489, 313, 200]],
+   'bottom-kh_hol': [['bottom-kh_hol', 4, 159, 501, 305, 194]],
+   'bottom-kh_sampot': [['bottom-kh_sampot', 4, 157, 489, 310, 201]],
+   'bottom-id_sarong': [['bottom-id_sarong', 4, 158, 483, 304, 208]],
+   'bottom-id_kamen': [['bottom-id_kamen', 4, 151, 488, 322, 201]],
+   'bottom-id_songket': [['bottom-id_songket', 4, 156, 498, 310, 188]],
+   'head-ph_flowers': [['head-ph_flowers', 12, 163, 127, 304, 124]],
+   'head-ph_tubao': [['head-ph_tubao', 12, 160, 131, 375, 208]],
+   'head-ph_salakot': [['head-ph_salakot', 12, 118, 63, 366, 224]],
+   'head-th_garland': [['head-th_garland', 12, 167, 114, 333, 227]],
+   'head-th_chada': [['head-th_chada', 12, 174, 26, 265, 215]],
+   'head-kh_mokot': [['head-kh_mokot', 12, 158, 15, 300, 237]],
+   'head-id_udeng': [['head-id_udeng', 12, 169, 75, 284, 183]],
+   'head-id_blangkon': [['head-id_blangkon', 12, 162, 108, 317, 174]],
+   'head-id_flowers': [['head-id_flowers', 12, 162, 48, 290, 224]],
+   'feet-ph_tsinelas': [['feet-ph_tsinelas', 3, 167, 654, 289, 72]],
+   'feet-abaca_sandals': [['feet-abaca_sandals', 3, 170, 657, 285, 85]],
+   'feet-ph_bakya': [['feet-ph_bakya', 3, 175, 652, 275, 101]],
+   'neck-ph_tamborin': [['neck-ph_tamborin', 7, 175, 393, 275, 155]],
+   'neck-th_malai': [['neck-th_malai', 7, 164, 385, 298, 233]],
+   'neck-kh_krama': [['neck-kh_krama', 7, 160, 386, 303, 234]],
+   'hands-gold_bangles': [['hands-gold_bangles', 8, 91, 462, 440, 92]],
+   'hands-gold_rings': [['hands-gold_rings', 8, 85, 503, 451, 53], ['hands-gold_rings-low', 2, 179, 638, 265, 27]],
+   'hands-pearls': [['hands-pearls', 6, 181, 395, 266, 78], ['hands-pearls-ear', 12.5, 153, 196, 324, 62]],
+   'hands-th_belt': [['hands-th_belt', 8, 128, 414, 379, 204]],
+   'hands-th_nails': [['hands-th_nails', 12.8, 62, 524, 492, 92]],
+   'hands-kh_armlets': [['hands-kh_armlets', 8, 89, 452, 448, 98], ['hands-kh_armlets-low', 2, 171, 619, 280, 60]],
+   'held-ph_abaniko': [['held-ph_abaniko', 13, 448, 405, 175, 167]],
+   'held-ph_bayong': [['held-ph_bayong', 13, 436, 547, 120, 159]],
+   'held-ph_parol': [['held-ph_parol', 13, 446, 552, 99, 153]],
+   'held-th_umbrella': [['held-th_umbrella', 13, 464, 259, 60, 293], ['held-th_umbrella-behind', 0, 147, 86, 475, 334]],
+   'held-id_angklung': [['held-id_angklung', 13, 465, 548, 106, 149]]
+};

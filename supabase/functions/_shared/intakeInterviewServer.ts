@@ -7,6 +7,8 @@
 //     recorded answer), _follow (the wording of a follow-up), _finish (work out and save the decision);
 //   - the team card: interviewGate (posts the summary under the card; says whether an automatic ✅ may go on);
 //   - Messenger: startFollowup and handleMessage (the same engine, numbered quick replies).
+import { familyCardLine, type FamilySize } from './familyChange.ts';
+import type { PayWait } from './payAnswer.ts';
 import type { SameFlags } from './sameMessage.ts';
 import { type IntakeAnswers, type IntakeReads, notYetReason } from './intakeCards.ts';
 import {
@@ -132,6 +134,10 @@ export type Store = {
    /** Their interview waiting for a Messenger video (messenger.wait_video set), if any. */
    waitingForUser(userId: string): Promise<Loaded | null>;
    takeAi(id: string, kind: 'classify' | 'follow' | 'video' | 'explain'): Promise<boolean>;
+   /** What "About you" says of who lives on their money, and every change of it since. Null = no account, or an older database. */
+   family?(userId: string): Promise<{ said: FamilySize; changes: unknown } | null>;
+   /** What the income questions' end waits for (payAnswer.ts); null = nothing, or the switch is off. */
+   payWait?(id: string): Promise<PayWait | null>;
    /** Engine 2: keeps our AI's read of an explanation, once: the first one saved is the one everybody follows (returned). */
    explainSave(id: string, channel: string, seq: number, explain: ExplainRead, extra: Record<string, unknown>): Promise<ExplainRead>;
    /** Engine 2: the words our AI wrote for a question, so a reload, Messenger and the team see the same ones. The first ones stay (returned). */
@@ -340,7 +346,7 @@ export const placeInterview = async (
    store: Store,
    id: string,
    finished = true
-): Promise<{ decision: Decision; replay: Replay; loaded: Loaded } | null> => {
+): Promise<{ decision: Decision; replay: Replay; loaded: Loaded; wait: PayWait | null } | null> => {
    try {
       const l = await store.byId(id);
       if (!l?.iv) return null;
@@ -350,11 +356,14 @@ export const placeInterview = async (
          finished && !r.state.closed ? closeInterview(r.state, askNext(r.state, r.ev).done ? 'complete' : 'silence') : r.state;
       const d = withHonestVideo(decide(state, r.decideEv, bars), l, r.logs);
       // A replay that dropped steps never clears anyone by itself.
-      const decision: Decision = r.skipped
+      const matched: Decision = r.skipped
          ? { ...d, route: 'person', personWhy: [...d.personWhy, 'Some answers could not be matched to their questions: read the steps'] }
          : d;
+      // The low figure of a history that may not be their pay account gives no tier here either.
+      const wait = (await store.payWait?.(l.ps.id).catch(() => null)) ?? null;
+      const decision: Decision = wait && wait.wait !== 'person' ? { ...matched, tier: null, tierName: null, route: 'person' } : matched;
       await store.place(id, state, decision, stepUpdates(r), finished);
-      return { decision, replay: { ...r, state }, loaded: l };
+      return { decision, replay: { ...r, state }, loaded: l, wait };
    } catch (err) {
       console.error('interview: place failed', err instanceof Error ? err.message : err);
       return null;
@@ -915,6 +924,13 @@ export const startFollowup = async (
    }
 };
 
+/** Who lives on their money, when sign-up and the interview do not say the same: one line with both, or nothing. */
+const familyLines = async (store: Store, l: Loaded, state: InterviewState): Promise<string[]> => {
+   const f = l.ps.user_id ? await store.family?.(l.ps.user_id).catch(() => null) : null;
+   const line = f ? familyCardLine(f.said, f.changes, state.facts.household.value) : null;
+   return line ? [`👪 Lives on their money. ${line}`] : [];
+};
+
 /** The end, from either channel: decision saved, the Messenger follow-up closed, the summary under the team card. */
 const wrapUp = async (store: Store, deps: Deps, l: Loaded, thank: string | null): Promise<void> => {
    const placed = await placeInterview(store, l.ps.id, true);
@@ -926,7 +942,12 @@ const wrapUp = async (store: Store, deps: Deps, l: Loaded, thank: string | null)
       await deps
          .sendTeam(
             m.card.chat,
-            [...teamCardLines(placed.decision, await videoLines(deps, placed.replay, placed.loaded)), ...explainedLines(placed.loaded.steps)]
+            [
+               ...teamCardLines(placed.decision, await videoLines(deps, placed.replay, placed.loaded)),
+               ...(placed.wait ? [placed.wait.line] : []),
+               ...(await familyLines(store, placed.loaded, placed.replay.state)),
+               ...explainedLines(placed.loaded.steps)
+            ]
                .join('\n')
                .slice(0, 3900),
             m.card.msg
@@ -1056,7 +1077,14 @@ export const interviewGateInfo = async (
    if (!placed) return null;
    const { decision, replay: r, loaded } = placed;
    const asking = !askNext(r.state, r.ev).done && (await startFollowup(store, deps, id, card));
-   const lines = quiet ? [] : [...teamCardLines(decision, await videoLines(deps, r, loaded)), ...explainedLines(loaded.steps)];
+   const lines = quiet
+      ? []
+      : [
+           ...teamCardLines(decision, await videoLines(deps, r, loaded)),
+           ...(placed.wait ? [placed.wait.line] : []),
+           ...(await familyLines(store, loaded, r.state)),
+           ...explainedLines(loaded.steps)
+        ];
    if (!quiet) await deps
       .sendTeam(
          card.chat,

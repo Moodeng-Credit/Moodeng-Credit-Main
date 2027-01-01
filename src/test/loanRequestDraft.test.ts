@@ -16,7 +16,6 @@ const makeDraft = (overrides: Partial<LoanRequestDraft> = {}): LoanRequestDraft 
    terms: { loanAmount: '20', totalRepaymentAmount: '23', reason: 'Rent before payday', days: '2026-10-15' },
    referral: null,
    flow: {
-      showReferralStep: false,
       showBorrowerContextStep: false,
       bioPage: 1,
       showContactsStep: true,
@@ -152,7 +151,6 @@ describe('loanRequestDraft store', () => {
       it('is false for a draft that never left the terms screen', () => {
          const draft = makeDraft({
             flow: {
-               showReferralStep: false,
                showBorrowerContextStep: false,
                bioPage: 1,
                showContactsStep: false,
@@ -168,7 +166,6 @@ describe('loanRequestDraft store', () => {
       it('is true for terms sent off to the ID check, even from the terms screen', () => {
          const termsOnly = makeDraft({
             flow: {
-               showReferralStep: false,
                showBorrowerContextStep: false,
                bioPage: 1,
                showContactsStep: false,
@@ -192,7 +189,6 @@ describe('loanRequestDraft store', () => {
       it('is true once contacts is done, even if no step flag is currently up', () => {
          const draft = makeDraft({
             flow: {
-               showReferralStep: false,
                showBorrowerContextStep: false,
                bioPage: 1,
                showContactsStep: false,

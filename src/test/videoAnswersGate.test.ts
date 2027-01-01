@@ -114,7 +114,6 @@ const open = async () => {
       handleSubmit: vi.fn(),
       isSubmitting: false,
       availableCreditLimit: 20,
-      startOnReferralStep: false,
       requireBorrowerContextStep: false,
       loanFlow: 'approval'
    };

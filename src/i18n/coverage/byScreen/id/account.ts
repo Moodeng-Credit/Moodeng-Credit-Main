@@ -1,5 +1,11 @@
 // Indonesian for the "account" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idAccount: Record<string, string> = {
+   'Invite code': 'Kode undangan',
+   'Add who invited you': 'Tambahkan siapa yang mengundangmu',
+   'Someone invited you': 'Ada yang sudah mengundangmu',
+   'Someone invited you already. There’s nothing to add.': 'Ada yang sudah mengundangmu. Tidak ada yang perlu ditambahkan.',
+   'Type the code first.': 'Ketik kodenya dulu.',
+   'Open Account, then Account settings.': 'Buka Akun, lalu Pengaturan akun.',
    'Please wait a minute before asking for another email.': 'Tunggu satu menit sebelum meminta email lagi.',
    'Could not save your email. Try again in a moment.': 'Emailmu tidak bisa disimpan. Coba lagi sebentar lagi.',
    'For loan receipts and payment reminders.': 'Untuk bukti pinjaman dan pengingat pembayaran.',

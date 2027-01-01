@@ -16,6 +16,8 @@ export const RUSH_STRINGS = {
    tryIt: { en: 'Try Morning Rush', fil: 'Subukan ang Morning Rush' },
    how1: { en: 'Tap the bread your customer wants.', fil: 'I-tap ang tinapay na gusto ng customer mo.' },
    how2: { en: 'Serve everyone before they leave.', fil: 'Pagsilbihan ang lahat bago sila umalis.' },
+   // read on the how-to card, before level 1 and behind "How to play": 1 Pandesal for each new star (morning_rush.sql, per_star)
+   how3: { en: 'Free to play. Stars give Pandesal.', fil: 'Libre itong laruin. May Pandesal ang mga bituin.' },
    newTwo: { en: 'Two customers now. Serve the one in a hurry first.', fil: 'Dalawa na ang customer. Unahin ang nagmamadali.' },
    newOven: { en: 'Tray empty? Tap it to bake more.', fil: 'Ubos na ang tray? I-tap para magluto ulit.' },
    newShark: { en: 'The shark is hungry. He wants three.', fil: 'Gutom ang shark. Tatlo ang gusto niya.' },
@@ -55,7 +57,15 @@ export const RUSH_STRINGS = {
    // the same words as the hub's (ht 'failed', 'panBal')
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
    toSpend: { en: 'Pandesal to spend: {n}', fil: 'Pandesal na pang-trade: {n}' },
+   // the gifts that cannot be bought (the bakery and "What you can get" say the first line too)
+   giftAt: { en: 'A gift at Morning Rush level {n}', fil: 'Regalo sa level {n} ng Morning Rush' },
+   giftGot: { en: "A gift for Moodeng's room: the {thing}", fil: 'Regalo para sa kwarto ni Moodeng: ang {thing}' },
+   giftSee: { en: 'See her room', fil: 'Tingnan ang kwarto niya' },
+   // the two ways in, while today's rush is open to her
+   todayReady: { en: "Today's rush is ready", fil: 'Handa na ang rush ngayong araw' },
+   todayDone: { en: 'Done for today', fil: 'Tapos na ngayong araw' },
    // read aloud only
+   inRow: { en: '{n} in a row', fil: '{n} sunod-sunod' },
    stars: { en: '{n} of 3 stars', fil: '{n} sa 3 star' },
    trayEmpty: { en: '{bread}: empty tray', fil: '{bread}: ubos na' },
    trayBaking: { en: '{bread}: baking', fil: '{bread}: niluluto' }

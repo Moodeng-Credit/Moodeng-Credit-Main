@@ -78,6 +78,7 @@ const AffiliateDashboardPage = /* @__PURE__ */ walletPage(() => import('@/app/af
 const AuthConfirm = /* @__PURE__ */ lazyPage(() => import('@/app/auth/confirm/page'));
 const AuthStartPage = /* @__PURE__ */ lazyPage(() => import('@/app/auth/start/page'));
 const AuthSuccess = /* @__PURE__ */ lazyPage(() => import('@/app/auth-success/page'));
+const AuthMessengerSignIn = /* @__PURE__ */ lazyPage(() => import('@/app/auth/messenger/page'));
 const AuthVerifyCode = /* @__PURE__ */ lazyPage(() => import('@/app/auth/verify-code/page'));
 const Benefits = /* @__PURE__ */ lazyPage(() => import('@/app/benefits/page'));
 const BlogDetailPage = /* @__PURE__ */ lazyPage(() => import('@/app/blogs/[slug]/page'));
@@ -147,6 +148,7 @@ const PrivacyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy/page'))
 const PrivacyPolicyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy-policy/page'));
 const Profile = /* @__PURE__ */ walletPage(() => import('@/app/profile/page'));
 const ProofPreview = /* @__PURE__ */ lazyPage(() => import('@/app/proof/ProofPreview'));
+const MyFamilyPage = /* @__PURE__ */ lazyPage(() => import('@/app/family/page'));
 const MyPapersPage = /* @__PURE__ */ lazyPage(() => import('@/app/papers/page'));
 const ProofRequestPage = /* @__PURE__ */ lazyPage(() => import('@/app/proof/page'));
 const PublicGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/learn/[slug]/page'));
@@ -189,7 +191,7 @@ const UserLenderDiversityPage = /* @__PURE__ */ lazyPage(() => import('@/app/use
 const UserProfile = /* @__PURE__ */ lazyPage(() => import('@/app/user/[username]/page'));
 const UserProgressHistoryPage = /* @__PURE__ */ lazyPage(() => import('@/app/user/[username]/progress-history/page'));
 const Ut = /* @__PURE__ */ lazyPage(() => import('@/app/ut/page'));
-const VerifyFirst = /* @__PURE__ */ lazyPage(() => import('@/views/onboarding/VerifyFirst'));
+const VerifyFirst = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/verify/page'));
 const VerifyFlow = /* @__PURE__ */ lazyPage(() => import('@/app/verify/page'));
 const VerifyGuide = /* @__PURE__ */ lazyPage(() => import('@/views/academy/VerifyGuide'));
 const VideoAnswersPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/VideoAnswersPreview'));
@@ -207,6 +209,7 @@ const WorldIdVerification = /* @__PURE__ */ lazyPage(() => import('@/app/verify-
 const BasePlayPage = /* @__PURE__ */ lazyPage(() => import('@/views/baseLessons/BasePlayPage'));
 // Pandesal hook: Moodeng's Panaderya and "While you wait" load as their own chunks.
 const BakeryPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/BakeryPage'));
+const DressPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/dress/DressPage'));
 const WaitHubPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/WaitHubPage'));
 
 // The team pages load as their own chunks, only when someone opens /admin (review 2026-11-30, S9): the tier
@@ -249,7 +252,10 @@ const RushPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/rush/Rush
 const PRELOAD_NEXT = {
    '/sign-in': [AuthVerifyCode, DashboardV2],
    '/sign-up': [AuthVerifyCode, ConnectBeforeKycPage],
-   '/auth/verify-code': [DashboardV2],
+   '/auth/verify-code': [DashboardV2, RoleSelection],
+   '/auth/messenger': [DashboardV2],
+   '/auth-success': [RoleSelection],
+   '/onboarding/role': [ConnectBeforeKycPage],
    '/onboarding/connect': [DashboardV2],
    '/dashboard': [RequestBoard, RepayRoute, TransactionHistory, Account],
    '/request-board': [DashboardV2, RepayRoute, Account],
@@ -418,9 +424,9 @@ export default function App() {
          claimPreScreening(user.id);
          // Came from a team-code pre-screening link (moodeng.app/screen/MAHJID): attach that code.
          void redeemParkedTeamCode(user.createdAt);
-         // Answered "About you" before the account existed: save it now.
+         // Answered "About you" on the old sign-up, before the account existed: save it now.
          void saveParkedAboutYou();
-         // Answered "Just you" (no mule accounts / household) before the account existed: save it now.
+         // The same for "Just you" (no mule accounts / household).
          void saveParkedHouseholdPledge();
          // Came from an affiliate's pre-screening link: Facebook → pre-screening → team ✅ → wallet.
          void joinPrescreenPath().then((joined) => {
@@ -644,7 +650,6 @@ export default function App() {
                   </ProtectedRoute>
                }
             />
-            {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
             {showPreviewRoutes ? <Route path="/goodbye-preview" element={<GoodbyePreview />} /> : null}
             {showPreviewRoutes ? (
                <Route
@@ -774,6 +779,17 @@ export default function App() {
                   <ProtectedRoute>
                      <RoleGuard>
                         <MyPapersPage />
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* The link to send someone before Emma's call: the "Your family" card, with their answer in it when there is one. */}
+            <Route
+               path="/family"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <MyFamilyPage />
                      </RoleGuard>
                   </ProtectedRoute>
                }
@@ -1277,6 +1293,19 @@ export default function App() {
                   </ProtectedRoute>
                }
             />
+            {/* The dressing room (switch `dress`; off = "closed", as the bakery). */}
+            <Route
+               path="/dress"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <DressPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
             <Route
                path="/while-you-wait"
                element={
@@ -1361,6 +1390,7 @@ export default function App() {
             <Route path="/auth-success" element={<AuthSuccess />} />
             <Route path="/auth/confirm" element={<AuthConfirm />} />
             <Route path="/auth/verify-code" element={<AuthVerifyCode />} />
+            <Route path="/auth/messenger" element={<AuthMessengerSignIn />} />
             <Route path="/auth/telegram/callback" element={<TelegramCallback />} />
             <Route path="/auth/line/callback" element={<LineCallback />} />
             <Route path="/auth/tiktok/callback" element={<TikTokCallback />} />

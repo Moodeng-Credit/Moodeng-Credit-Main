@@ -19,6 +19,15 @@ Deno.test('a month of a wallet they pay from: seen', () => {
    const s = spendingOf([gcash()], TODAY);
    assertEquals([s.seen, s.why, s.app, s.days], [true, null, 'GCash', 30]);
 });
+Deno.test('quiet days between two screenshots count as seen; a hole of four days does not, and a month can miss it', () => {
+   const shots = (...at: Array<[number, number]>) => at.map(([from, to], i) => gcash(i ? [] : undefined, { period_start: day(from), period_end: day(to) }));
+   // Two or three days between the pictures, and one hole of four: 26 of 30.
+   const s = spendingOf(shots([0, 3], [6, 9], [14, 17], [21, 24], [27, 29]), TODAY);
+   assertEquals([s.seen, s.days], [true, 26]);
+   // Two long holes: not a month.
+   const two = spendingOf(shots([0, 5], [11, 17], [23, 29]), TODAY);
+   assertEquals([two.seen, two.why, two.days], [false, 'short', 20]);
+});
 Deno.test('a payroll bank whose money leaves in transfers that say nothing: not seen, until the wallet is here', () => {
    const payroll = bank([row(1, 20_000, 'PAYROLL'), ...times(10, -1_900, 'DM INTER-BANK FUND TRANSFER')]);
    const s = spendingOf([payroll], TODAY);

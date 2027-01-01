@@ -41,3 +41,5 @@ export const logAiUsage = (feature: string, model: string, tokens: AiTokens | nu
 };
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+// The website's type check also reads this file (through the shared files it imports) and does not know Deno.
+declare const Deno: { env: { get(name: string): string | undefined } };

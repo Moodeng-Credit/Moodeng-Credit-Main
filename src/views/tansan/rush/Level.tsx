@@ -13,9 +13,10 @@ import { BITS, there } from '@/views/tansan/rush/more';
 import { BreadPic, StarPic } from '@/views/tansan/rush/Pic';
 import { arrivalOrder, type Fate } from '@/views/tansan/rush/poses';
 import { createScene, NEEDED, openShop, shopReady, THINGS } from '@/views/tansan/rush/scene';
-import { BAKE, BREADS, createRush, type Guest, RUSH_DT, type RushLevel, starMarks, TRAY } from '@/views/tansan/rush/sim';
+import { BAKE, BREADS, createRush, type Cue, type Guest, RUSH_DT, type RushLevel, starMarks, TRAY } from '@/views/tansan/rush/sim';
+import { flameSize, STREAK_STEPS, streakAfter } from '@/views/tansan/rush/streak';
 import { breadName, type RushT } from '@/views/tansan/rush/strings';
-import { tone } from '@/views/tansan/sound';
+import { hit, tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 
@@ -76,6 +77,7 @@ export default function Level({
    const tableRef = useRef<HTMLDivElement>(null);
    const fillRef = useRef<HTMLElement>(null);
    const countRef = useRef<HTMLSpanElement>(null);
+   const streakRef = useRef<HTMLSpanElement>(null);
    const banRef = useRef<HTMLDivElement>(null);
    const handRef = useRef<HTMLDivElement>(null);
    const trayRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -267,6 +269,42 @@ export default function Level({
          const bread = breadName(tr.bread);
          el.setAttribute('aria-label', tr.bakeAt ? t('trayBaking', { bread }) : n ? bread : t('trayEmpty', { bread }));
       };
+      /** Served in a row: a flame beside the count from 3 on. Only shown; the sim knows nothing of it. */
+      let row = 0;
+      const streak = (c: Cue) => {
+         const n = streakAfter(row, c);
+         const el = streakRef.current;
+         if (n === null || !el) return;
+         const was = flameSize(row);
+         row = n;
+         const big = flameSize(n);
+         el.dataset.size = String(big);
+         if (big) {
+            (el.children[1] as HTMLElement).textContent = String(n);
+            (el.children[2] as HTMLElement).textContent = t('inRow', { n });
+            if (big > was) {
+               restart(el, 'up');
+               // after the customer's own sound
+               if ((STREAK_STEPS as readonly number[]).includes(n)) timers.push(window.setTimeout(() => tone('pop'), 150));
+            }
+            return;
+         }
+         if (!was) return;
+         (el.children[2] as HTMLElement).textContent = '';
+         if (rm || !there(BITS)) return;
+         const puff = document.createElement('span');
+         puff.className = 'bit puff';
+         el.appendChild(puff);
+         puff.animate?.(
+            [
+               { transform: 'scale(.45)', opacity: 1, easing: 'ease-out' },
+               { transform: 'scale(1)', opacity: 1, offset: 0.4 },
+               { transform: 'translateY(-5px) scale(1.15)', opacity: 0 }
+            ],
+            { duration: 520, fill: 'forwards' }
+         );
+         timers.push(window.setTimeout(() => puff.remove(), 560));
+      };
       const onWay = new Set<number>();
       const count = (by?: Guest) => {
          const { served, missed } = rush.S;
@@ -294,6 +332,7 @@ export default function Level({
       const cues = () => {
          for (const c of rush.drain()) {
             scene.cue(c);
+            streak(c);
             if (c.k === 'open') {
                banner(t('open'), 'go');
                tone('pop');
@@ -306,7 +345,7 @@ export default function Level({
                   el.classList.remove('no');
                   restart(el, 'hop');
                }
-               tone('tick');
+               hit('bite');
             } else if (c.k === 'served') {
                tone('grab');
                fates.push({ who: c.guest.who, happy: true });
@@ -443,6 +482,11 @@ export default function Level({
                <Back />
             </button>
             <b>{title}</b>
+            <span className="streak" ref={streakRef} data-size="0">
+               <i aria-hidden="true" />
+               <em aria-hidden="true" />
+               <span className="vh" />
+            </span>
             <span className="rcount" ref={countRef} data-rcount="" />
             <SoundButton t={tt} />
          </div>

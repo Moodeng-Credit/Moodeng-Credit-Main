@@ -10,6 +10,8 @@
 import { APPLY_URL, CONNECT_URL, SITE_URL } from './loanAccess.ts';
 import { type BotLocale, borrowCardImage, signUpUrl, toBotLocale } from './messengerSupport.ts';
 import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
+import { loadInterviewWait } from './interviewWait.ts';
+import { loadWalletLast } from './walletLast.ts';
 import { isKycVerified, kycTriesLeft, needsPreKycGate } from './preKycGate.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
@@ -24,6 +26,7 @@ export type BotStage =
    | 'wallet'
    | 'messenger'
    | 'about'
+   | 'answers_wait'
    | 'book_call'
    | 'call_booked'
    | 'apply'
@@ -50,16 +53,20 @@ export type BotUserRow = {
 };
 
 // Same order as getJourney() in the app, so the bot and the app's "next step" bar always agree.
-export const botStage = (user: BotUserRow | null, gated: boolean, triesLeft: number): BotStage => {
+// `walletLast` (walletLast.ts): no wallet is not a step, she is where she would be with one.
+// `answersWait` (interviewWait.ts): her interview is with the team. Before the wallet and the call, as in the app.
+export const botStage = (user: BotUserRow | null, gated: boolean, triesLeft: number, walletLast = false, answersWait = false): BotStage => {
    if (!user) return 'unlinked';
    // Rejected (or ghosted) borrowers get no borrower steps: the bot used to send them "Tell us about you".
    if (user.user_role !== 'lender' && user.loan_access_status === 'rejected') return 'rejected';
    if (isKycVerified(user)) return 'verified';
    if (user.user_role === 'lender') return 'lender';
-   if (!user.wallet_address?.trim()) return 'wallet';
+   const hasContact = Boolean(user.messenger_verified_at || user.whatsapp_verified_at);
+   if (gated && answersWait && hasContact && user.loan_access_status !== 'pending') return 'answers_wait';
+   if (!walletLast && !user.wallet_address?.trim()) return 'wallet';
    if (gated) {
       if (user.loan_access_status === 'pending') return 'call_booked';
-      if (!user.messenger_verified_at && !user.whatsapp_verified_at) return 'messenger';
+      if (!hasContact) return 'messenger';
       if (!user.income_type) return 'about';
       return 'book_call';
    }
@@ -92,8 +99,17 @@ const BROWSER = {
    fil: 'Buksan sa Chrome o Safari, hindi sa loob ng Facebook o Messenger.'
 };
 
-export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: string | null = null, triesLeft = 0): NextStepReply => {
+export const nextStepReply = (
+   stage: BotStage,
+   locale: BotLocale,
+   firstName: string | null = null,
+   triesLeft = 0,
+   walletLast = false
+): NextStepReply => {
    const fil = locale === 'fil';
+   // Without the wallet step there are two: about you (with Messenger), then the call.
+   const second = walletLast ? { en: '1 of 2', fil: '1 sa 2' } : { en: '2 of 3', fil: '2 sa 3' };
+   const third = walletLast ? { en: '2 of 2', fil: '2 sa 2' } : { en: '3 of 3', fil: '3 sa 3' };
    const hi = firstName ? `Hi ${firstName}! ` : '';
    const connect = withLang(CONNECT_URL, locale);
    const apply = withLang(APPLY_URL, locale);
@@ -108,8 +124,8 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
    switch (stage) {
       case 'unlinked':
          return reply(
-            '👋 Here\'s how to get verified and borrow:\n\n1. Sign up free (button below).\n2. In the app: set up your wallet → connect Messenger → tell us about you → book a 15-min video call.\n3. After the call, ask for your first loan. The ID check is the last step before it\'s sent.\n\nAlready have an account? Open Moodeng and tap "Connect Messenger" so I can show your exact next step.',
-            '👋 Ganito ang pag-verify at paghiram:\n\n1. Mag-sign up nang libre (button sa ibaba).\n2. Sa app: i-set up ang wallet → i-connect ang Messenger → magkuwento tungkol sa iyo → mag-book ng 15-min video call.\n3. Pagkatapos ng call, humiram ng unang loan mo. Ang ID check ang huling hakbang bago ito ipadala.\n\nMay account ka na? Buksan ang Moodeng at i-tap ang "Connect Messenger" para maipakita ko ang susunod mong hakbang.',
+            '👋 Here\'s how to get verified and borrow:\n\n1. Sign up free (button below).\n2. In the app: ' + (walletLast ? '' : 'set up your wallet → ') + 'connect Messenger → tell us about you → book a 15-min video call.\n3. After the call, ask for your first loan. The ID check is the last step before it\'s sent.\n\nAlready have an account? Open Moodeng and tap "Connect Messenger" so I can show your exact next step.',
+            '👋 Ganito ang pag-verify at paghiram:\n\n1. Mag-sign up nang libre (button sa ibaba).\n2. Sa app: ' + (walletLast ? '' : 'i-set up ang wallet → ') + 'i-connect ang Messenger → magkuwento tungkol sa iyo → mag-book ng 15-min video call.\n3. Pagkatapos ng call, humiram ng unang loan mo. Ang ID check ang huling hakbang bago ito ipadala.\n\nMay account ka na? Buksan ang Moodeng at i-tap ang "Connect Messenger" para maipakita ko ang susunod mong hakbang.',
             [
                { title: say('Sign up free', 'Mag-sign up'), url: signUpUrl(locale) },
                { title: say('I have an account', 'May account na ako'), url: connect }
@@ -135,20 +151,27 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
          );
       case 'messenger':
          return reply(
-            '📍 Your next step (2 of 3): connect Messenger in the app, so the team can reach you about your loan.',
-            '📍 Susunod mong hakbang (2 sa 3): i-connect ang Messenger sa app, para ma-message ka ng team tungkol sa loan mo.',
+            `📍 Your next step (${second.en}): connect Messenger in the app, so the team can reach you about your loan.`,
+            `📍 Susunod mong hakbang (${second.fil}): i-connect ang Messenger sa app, para ma-message ka ng team tungkol sa loan mo.`,
             [{ title: say('Connect Messenger', 'I-connect'), url: connect }]
          );
       case 'about':
          return reply(
-            '📍 Your next step (2 of 3): tell us a little about your work and payday. It takes about a minute. Then you\'ll book your 15-min video call.',
-            '📍 Susunod mong hakbang (2 sa 3): magkuwento nang kaunti tungkol sa trabaho at sweldo mo. Mga isang minuto lang. Tapos mag-book ka ng 15-min video call.',
+            `📍 Your next step (${second.en}): tell us a little about your work and payday. It takes about a minute. Then you'll book your 15-min video call.`,
+            `📍 Susunod mong hakbang (${second.fil}): magkuwento nang kaunti tungkol sa trabaho at sweldo mo. Mga isang minuto lang. Tapos mag-book ka ng 15-min video call.`,
             [{ title: say('Tell us about you', 'Magkuwento'), url: connect }]
+         );
+      // The app's own words for it (src/lib/verificationJourney.ts 'prescreen_wait').
+      case 'answers_wait':
+         return reply(
+            '👀 The team is looking at your answers. We’ll message you on Messenger, usually within a day.',
+            '👀 Tinitingnan na ng team ang mga sagot mo. Ime-message ka namin sa Messenger, kadalasan sa loob ng isang araw.',
+            [{ title: say('See your status', 'Tingnan ang status'), url: withLang(`${SITE_URL}/screen`, locale) }]
          );
       case 'book_call':
          return reply(
-            '📍 Your next step (3 of 3): book your 15-min video call with George or Emma. Right after the call, you can ask for your first loan. The ID check comes last, when you send it.',
-            '📍 Susunod mong hakbang (3 sa 3): mag-book ng 15-min video call kasama si George o Emma. Pagkatapos ng call, puwede ka nang humiram ng unang loan mo. Ang ID check ay sa huli, kapag ipinadala mo na.',
+            `📍 Your next step (${third.en}): book your 15-min video call with George or Emma. Right after the call, you can ask for your first loan. The ID check comes last, when you send it.`,
+            `📍 Susunod mong hakbang (${third.fil}): mag-book ng 15-min video call kasama si George o Emma. Pagkatapos ng call, puwede ka nang humiram ng unang loan mo. Ang ID check ay sa huli, kapag ipinadala mo na.`,
             [{ title: say('Book your call', 'Mag-book ng call'), url: connect }]
          );
       case 'call_booked':
@@ -211,7 +234,7 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
 // No is_world_id_passport: that column isn't on every database (the app reads it defensively), and
 // selecting a missing column fails the whole lookup.
 const USER_COLUMNS =
-   'id, is_test, display_name, user_role, wallet_address, messenger_verified_at, whatsapp_verified_at, income_type, loan_access_status, is_didit, is_world_id, didit_id_status, didit_submitted_at, preferred_locale';
+   'id, is_test, display_name, user_role, wallet_address, messenger_verified_at, whatsapp_verified_at, income_type, loan_access_status, is_didit, is_world_id, didit_id_status, didit_submitted_at, preferred_locale, market, prescreen_path';
 
 const firstWord = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] || null;
 
@@ -233,16 +256,18 @@ export const loadPerson = async (svc: Svc, contactId: string, flowLocale?: strin
    const gated = user ? await needsPreKycGate(svc, user.id) : false;
    const declined = user?.didit_id_status?.toLowerCase() === 'declined';
    const triesLeft = user && declined ? await kycTriesLeft(svc, user.id) : 0;
-   const stage = botStage(user ?? null, gated, triesLeft);
+   // The Indonesia track keeps its own wallet step, whatever the switch says.
+   const walletLast = (await loadWalletLast(svc)) && user?.market !== 'ID';
+   const stage = botStage(user ?? null, gated, triesLeft, walletLast, await loadInterviewWait(svc, user, gated));
    const firstName = firstWord(user?.display_name) ?? firstWord(contact?.facebook_name);
    // At "book your call", and only if the booking bot will answer them: "type BOOK" here.
    const bookHere = stage === 'book_call' && !!user && bookingBotAnswers(await loadBookingBotMode(svc), user.is_test);
-   return { user, stage, locale, firstName, triesLeft, bookHere };
+   return { user, stage, locale, firstName, triesLeft, bookHere, walletLast };
 };
 
 export const loadNextStep = async (svc: Svc, contactId: string, flowLocale?: string | null) => {
-   const { stage, locale, firstName, triesLeft, bookHere } = await loadPerson(svc, contactId, flowLocale);
-   const reply = nextStepReply(stage, locale, firstName, triesLeft);
+   const { stage, locale, firstName, triesLeft, bookHere, walletLast } = await loadPerson(svc, contactId, flowLocale);
+   const reply = nextStepReply(stage, locale, firstName, triesLeft, walletLast);
    return { stage, locale, reply: bookHere ? withBookHere(reply, locale) : reply };
 };
 
@@ -262,7 +287,7 @@ export type LoanState = {
 
 export const NO_LOANS: LoanState = { requested: false, active: null, repaidCount: 0 };
 
-// 1 Sign up · 2 Wallet + Messenger + about you · 3 Video call · 4 Ask for a loan (ID last) ·
+// 1 Sign up · 2 Wallet (not with wallet last) + Messenger + about you · 3 Video call · 4 Ask for a loan (ID last) ·
 // 5 A Moo-lender funds you · 6 Repay on time. Returns the step they're on (7 = all done).
 export const borrowStep = (stage: BotStage, loans: LoanState): number => {
    if (loans.active) return 6;
@@ -271,6 +296,7 @@ export const borrowStep = (stage: BotStage, loans: LoanState): number => {
       case 'wallet':
       case 'messenger':
       case 'about':
+      case 'answers_wait':
          return 2;
       case 'book_call':
       case 'call_booked':
@@ -302,6 +328,12 @@ const STEPS = {
    ]
 };
 
+/** Wallet last: the second step without the wallet. */
+const SECOND_STEP_NO_WALLET = {
+   en: 'Connect Messenger, tell us about you',
+   fil: 'I-connect ang Messenger, magkuwento tungkol sa iyo'
+};
+
 const formatDue = (due: string | null, timeZone: string | null, locale: BotLocale) => {
    if (!due) return null;
    try {
@@ -324,7 +356,8 @@ export const borrowReply = (
    loans: LoanState,
    locale: BotLocale,
    firstName: string | null = null,
-   triesLeft = 0
+   triesLeft = 0,
+   walletLast = false
 ): BorrowReply => {
    const fil = locale === 'fil';
    const say = (en: string, tl: string) => (fil ? tl : en);
@@ -348,7 +381,7 @@ export const borrowReply = (
    }
 
    const step = borrowStep(stage, loans);
-   const now = nextStepReply(stage, locale, null, triesLeft);
+   const now = nextStepReply(stage, locale, null, triesLeft, walletLast);
    // What to do at their current step, in one line.
    let doNow: string;
    let buttons: Button[];
@@ -371,6 +404,7 @@ export const borrowReply = (
          wallet: ['set up your wallet. It takes a few seconds.', 'i-set up ang wallet mo. Ilang segundo lang.'],
          messenger: ['connect Messenger in the app.', 'i-connect ang Messenger sa app.'],
          about: ['tell us a little about your work and payday (about a minute).', 'magkuwento tungkol sa trabaho at sweldo mo (mga isang minuto).'],
+         answers_wait: ['the team is looking at your answers. We’ll message you on Messenger, usually within a day.', 'tinitingnan na ng team ang mga sagot mo. Ime-message ka namin sa Messenger, kadalasan sa loob ng isang araw.'],
          book_call: ['book your 15-min video call.', 'mag-book ng 15-min video call.'],
          call_booked: ["your call is booked. See you there! Right after it, you can ask for your loan.", 'naka-book na ang call mo. Kita tayo! Pagkatapos nito, puwede ka nang humiram.'],
          apply: ['ask for your loan. The ID check (about 3 minutes) is the last step before it\'s sent. Use Chrome or Safari.', 'humiram ng loan mo. Ang ID check (mga 3 minuto) ang huling hakbang bago ipadala. Gamitin ang Chrome o Safari.'],
@@ -399,8 +433,9 @@ export const borrowReply = (
    }
 
    const list = STEPS[locale]
-      .map((label, i) => {
+      .map((words, i) => {
          const n = i + 1;
+         const label = walletLast && n === 2 ? SECOND_STEP_NO_WALLET[locale] : words;
          if (n < step) return `✅ ${label}`;
          if (n === step) return `👉 ${n}. ${label}`;
          return `▫️ ${n}. ${label}`;
@@ -439,8 +474,8 @@ const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
 };
 
 export const loadBorrowSteps = async (svc: Svc, contactId: string, flowLocale?: string | null) => {
-   const { user, stage, locale, firstName, triesLeft, bookHere } = await loadPerson(svc, contactId, flowLocale);
+   const { user, stage, locale, firstName, triesLeft, bookHere, walletLast } = await loadPerson(svc, contactId, flowLocale);
    const loans = user ? await loadLoanState(svc, user.id) : NO_LOANS;
-   const reply = borrowReply(stage, loans, locale, firstName, triesLeft);
+   const reply = borrowReply(stage, loans, locale, firstName, triesLeft, walletLast);
    return { stage, locale, reply: bookHere ? withBookHere(reply, locale) : reply };
 };

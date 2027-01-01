@@ -6,7 +6,8 @@ import type { ClaimsEvidenceRow } from '@/lib/evidence/claims';
 // read again here.
 //
 // One photo is ONE bill, so it is shown as a fact and only goes into the sum when that is fair:
-//   water or electricity   stands in for the "water and electricity" amount they typed only when it is higher than it.
+//   water or electricity   counts only when they never gave an amount. It is never set against what they typed for a month:
+//                          that is for several bills together (2027-01-02; the one bill was higher for 6 of 14 and lower for 6).
 //   internet or phone      the question never asked about it, so it is a line of its own.
 //   anything else          (rent, school, a hospital, a biller we do not know) is shown, never added up.
 // A bill with older months in it (George 2026-12-29: "left says 3000 but bill says 14k") is said on the row itself, and
@@ -17,9 +18,8 @@ import type { ClaimsEvidenceRow } from '@/lib/evidence/claims';
 
 /** As long as the papers rule counts a bill (app_private.papers_check). */
 export const BILL_FRESH_DAYS = 90;
-/** Higher than what they typed by this much is something to ask about; under it, bills simply go up and down. */
-export const BILL_OVER_MIN_PHP = 300;
-export const BILL_OVER_SHARE = 0.25;
+/** Older months in a bill from this much are said; a few pesos left over are not. */
+export const BILL_BEHIND_MIN_PHP = 300;
 
 export type BillKind = 'electricity' | 'water' | 'internet' | 'medical' | 'other';
 export type BillPhoto = {
@@ -112,7 +112,7 @@ function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['fr
       dueDate: day(v.due_date),
       monthsLate,
       parts,
-      behind: counts && (parts ? parts.before >= BILL_OVER_MIN_PHP : (monthsLate ?? 0) > 0 && (amountPhp ?? 0) > 0),
+      behind: counts && (parts ? parts.before >= BILL_BEHIND_MIN_PHP : (monthsLate ?? 0) > 0 && (amountPhp ?? 0) > 0),
       monthly: counts && (billMonthPhp({ amountPhp, monthsLate, parts }) ?? 0) > 0,
       from,
       ...(str(v.path) ? { path: str(v.path) as string } : {}),
@@ -165,6 +165,9 @@ export function billMonthOf(photos: readonly BillPhoto[]): {
    return { utilityPhp: php(utility), utility: utility?.kind ?? null, internetPhp: php(internet) };
 }
 
-/** Clearly more than they typed for water and electricity together (0 = they said they pay none). Pure. */
-export const billOverSaid = (photoPhp: number | null, saidPhp: number | null): boolean =>
-   photoPhp != null && saidPhp != null && photoPhp - saidPhp >= Math.max(BILL_OVER_MIN_PHP, saidPhp * BILL_OVER_SHARE);
+/** Each water or electricity bill whose month is known, with that month's amount: to say next to what they typed. Pure. */
+export const utilityBills = (photos: readonly BillPhoto[]): Array<{ kind: BillKind; php: number }> =>
+   photos.flatMap((b) => {
+      const php = b.parts?.month ?? b.amountPhp;
+      return b.monthly && php && (b.kind === 'electricity' || b.kind === 'water') ? [{ kind: b.kind, php }] : [];
+   });

@@ -9,6 +9,7 @@
 // Anything else, or the AI unsure → false, and the message goes on to support as before. The reply is ours,
 // never the AI's: it only picks messenger / other.
 import { withToday } from './aiToday.ts';
+import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { lastTeamMessageAt } from './messengerBookingBot.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -66,6 +67,7 @@ async function askGemini(svc: Svc, text: string): Promise<'messenger' | 'other' 
          return null;
       }
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+      logAiUsage('call_reminder_channel', GEMINI_MODEL, geminiTokens(json));
       const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
       const intent = (JSON.parse(out || '{}') as { intent?: string }).intent;
       return intent === 'messenger' ? 'messenger' : intent === 'other' ? 'other' : null;

@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
+import { pickedPurpose } from '@/app/admin/scorecard/emmaChecklist';
 import { type AdminCallFace, adminRequestApprove, turnDownRequest } from '@/app/admin/adminSupabase';
 import { afterAsk } from '@/app/admin/askPapers';
 import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
@@ -174,6 +175,8 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
       [docs.papers, answers, items, d, now, closed]
    );
    const move = moveOf(row, now);
+   // Beside what they wrote: the two are two answers to one question, and do not always agree.
+   const picked = d ? pickedPurpose(d.user) : null;
    const due = dueWords(row.due);
    const words = rowWords(row);
    // Papers nobody checked (photos not read for betting, a paper our AI could not read): said next to the decision,
@@ -232,6 +235,11 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                {row.reason ? (
                   <p className="break-words">
                      For <b>“{row.reason}”</b>
+                  </p>
+               ) : null}
+               {picked ? (
+                  <p className="break-words" data-testid="ask-picked-purpose">
+                     {picked.src} they picked: <b>{picked.text}</b>
                   </p>
                ) : null}
                <p className="mt-2">
@@ -435,7 +443,10 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                      {row.reason ? (
                         <div>
                            <dt>For</dt>
-                           <dd>{row.reason}</dd>
+                           <dd>
+                              {row.reason}
+                              {picked ? `. ${picked.src} they picked: ${picked.text}` : ''}
+                           </dd>
                         </div>
                      ) : null}
                      {row.since ? (

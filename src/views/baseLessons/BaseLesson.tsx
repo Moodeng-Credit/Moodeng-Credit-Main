@@ -9,7 +9,8 @@
 // where Base is in that app (the same pictures as the cards). Continue unlocks after PANEL_HOLD_MS on that picture.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { clearLessonSpot, readLessonSpot, saveLessonSpot } from '@/views/baseLessons/lessonSpot';
+import { onPageLeft, readyKeepalive } from '@/lib/keepaliveRpc';
+import { cardsFor, clearLessonSpot, readLessonSpot, saveLessonSpot } from '@/views/baseLessons/lessonSpot';
 import { ASSET, type BaseApp, type Net, shuffle, typedIsBase } from '@/views/baseLessons/networks';
 import type { BaseWhere } from '@/views/baseLessons/placement';
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
@@ -51,7 +52,7 @@ export default function BaseLesson({
    const rm = useReducedMotion();
    const [app, setApp] = useState<BaseApp | null>(knownApp);
    // Only the values at mount matter (useState starting points). Only when the flow knows the app: its cards are then the same every time.
-   const spot = useMemo(() => (where ? readLessonSpot(where, knownApp, knownApp === 'PDAX' ? 3 : 2) : null), [where, knownApp]);
+   const spot = useMemo(() => (where ? readLessonSpot(where, knownApp, cardsFor(knownApp)) : null), [where, knownApp]);
    const [question, setQuestion] = useState<number | null>(spot?.question ?? null);
    const [view, setView] = useState<'read' | 'quiz' | 'pass' | 'how'>(spot?.question != null ? 'quiz' : 'read');
    // Last step (owner 2026-12-02): after passing the check they TYPE the network they will use. Nothing moves on until
@@ -121,8 +122,19 @@ export default function BaseLesson({
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
    useEffect(() => {
-      if (where && knownApp) saveLessonSpot(where, { app: knownApp, cards: seen.size, question });
-   }, [where, knownApp, seen, question]);
+      if (where && knownApp) saveLessonSpot(where, { app: knownApp, cards: seen.size, question, attempt: rec.memory() ?? undefined });
+   }, [where, knownApp, seen, question, rec]);
+   // Gone to another app, or away from this page: the team sees where (the lesson itself changes nothing).
+   const leaving = useRef(() => {});
+   leaving.current = () => {
+      if (!rec.leave({ card: seen.size, question: view === 'read' ? null : question })) return;
+      if (where && knownApp) saveLessonSpot(where, { app: knownApp, cards: seen.size, question, attempt: rec.memory() ?? undefined });
+   };
+   useEffect(() => {
+      readyKeepalive();
+      const stop = onPageLeft(() => leaving.current());
+      return () => stop(true);
+   }, []);
    const finish = () => {
       if (where) clearLessonSpot(where);
       onDone();

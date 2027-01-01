@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { callAtFromCode } from '@/app/chomp/page';
 
-import { buy, callStatus, chomp, LEVELS, lessonFor, nextLevel, POWER_MS, spinWheel, WHEEL, type ChompState, CHOMP_COOLDOWN_MS, COLS, moveHippo, newWave, ROWS, stepSharks, stepToward, aimAt } from '@/lib/sharkChomp';
+import { buy, callStatus, chomp, LEVELS, lessonFor, nextLevel, POWER_MS, spinWheel, WHEEL, type ChompState, CHOMP_COOLDOWN_MS, COLS, moveHippo, newWave, ROWS, stepSharks, stepToward, aimAt, GUIDE_MS, guidedWave, guideStep, guideSwim, guideWeed, sharkCount, sharkStepMs, sharkTurnsToward } from '@/lib/sharkChomp';
 
 // Deterministic rng: always the same value.
 const fixed = (v: number) => () => v;
@@ -19,8 +19,46 @@ describe('Shark Chomp rules', () => {
       expect(s.grid.length).toBe(ROWS);
       expect(s.grid[0].every((t) => t === 'rock')).toBe(true);
       expect(s.grid[1][1]).toBe('water');
-      expect(s.sharks.length).toBe(3);
+      expect(s.sharks.length).toBe(2);
       for (const k of s.sharks) expect(k.x + k.y).toBeGreaterThanOrEqual(9);
+   });
+
+   it('the first two levels are gentler; from level 3 on everything is as it was', () => {
+      expect([1, 2, 3, 4, 7, 20].map(sharkCount)).toEqual([2, 3, 5, 6, 9, 9]);
+      expect([1, 2, 3, 4, 9, 20].map(sharkStepMs)).toEqual([820, 700, 550, 505, 280, 260]);
+      expect([1, 2, 3].map(sharkTurnsToward)).toEqual([0.2, 0.45, 0.45]);
+   });
+
+   it('on level 1 a shark in her row mostly keeps its own way; on level 2 it comes', () => {
+      const s = { ...lagoon([{ x: 5, y: 1 }]), sharks: [{ x: 5, y: 1, id: 1, dir: 'right' as const }] };
+      expect(stepSharks(s, 0, fixed(0.3)).sharks[0].x).toBe(6);
+      expect(stepSharks({ ...s, wave: 2 }, 0, fixed(0.3)).sharks[0].x).toBe(4);
+   });
+
+   it('the first run: swim two tiles, bite once, or 7 seconds, and the sharks are off', () => {
+      const at = (swum: number, bit: boolean, heldMs = 0) => guideStep({ swum, bit, heldMs });
+      expect([at(0, false), at(1, false), at(1, true), at(2, false), at(2, true)]).toEqual([1, 1, 1, 2, 3]);
+      expect([at(0, false, GUIDE_MS - 1), at(0, false, GUIDE_MS), at(2, false, GUIDE_MS)]).toEqual([1, 3, 3]);
+   });
+
+   it('the first run: what the finger shows is really there', () => {
+      for (let i = 0; i < 200; i++) {
+         const s = guidedWave(Math.random);
+         expect(s.wave).toBe(1);
+         expect(s.sharks.length).toBe(2);
+         expect(guideSwim(s)).toEqual({ x: 3, y: 1 });
+         const there = { ...s, hippo: { x: 3, y: 1 } };
+         const weed = guideWeed(there)!;
+         const bitten = chomp({ ...there, facing: aimAt(there, weed)! }, 1000, fixed(0.99));
+         expect(there.grid[weed.y][weed.x]).toBe('weed');
+         expect(bitten.grid[weed.y][weed.x]).toBe('water');
+      }
+   });
+
+   it('the finger never points into a rock or off the lagoon', () => {
+      const s = lagoon([{ x: 9, y: 11 }]);
+      expect(guideWeed(s)).toBeNull();
+      expect(guideSwim({ ...s, hippo: { x: 9, y: 11 } })).toEqual({ x: 7, y: 11 });
    });
 
    it('rocks block her, but she still turns to face that way', () => {

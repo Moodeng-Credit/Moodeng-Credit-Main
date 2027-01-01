@@ -116,6 +116,33 @@ export const payRouteSaid = (r: PayRoute): string => {
 export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
    Math.round(r.when === 'twice' ? r.amount * 2 : r.when === 'weekly' ? (r.amount * 52) / 12 : r.amount);
 
+/** Her two numbers for a month differ by more than this share of the first one: she is asked which is right. */
+export const PAY_APART_SHARE = 0.1;
+/**
+ * "How much each time" x how often against what she said she receives in a month ("Your pay"), both in the currency on her screen. The month it
+ * comes to when they are more than 10 % apart, else null (also when she never said one). Pure.
+ */
+export const payApart = (r: Pick<PayRoute, 'when' | 'amount'>, said: number | null | undefined): number | null => {
+   if (!said || said <= 0 || r.amount <= 0) return null;
+   const month = payRouteMonth(r);
+   return Math.abs(month - said) > said * PAY_APART_SHARE ? month : null;
+};
+/** The month she said, as the amount each time: what she would have typed in this box. Pure. */
+export const eachFromMonth = (said: number, when: PayWhen): number =>
+   Math.max(1, Math.round(when === 'twice' ? said / 2 : when === 'weekly' ? (said * 12) / 52 : said));
+
+/** Her answer to "Which is right?" (save_pay_pick): `each` and `said` as she saw them. picked each = each time x how often, month = the earlier number. */
+export type PayPick = { when: PayWhen; each: number; said: number; picked: 'each' | 'month'; currency: string | null };
+const pickFrom = (v: unknown): PayPick | null => {
+   const o = v && typeof v === 'object' ? (v as Partial<PayPick>) : null;
+   return o && (PAY_WHEN as readonly unknown[]).includes(o.when) && typeof o.each === 'number' && typeof o.said === 'number' && (o.picked === 'each' || o.picked === 'month')
+      ? { when: o.when as PayWhen, each: o.each, said: o.said, picked: o.picked, currency: otherCurrency(o.currency) }
+      : null;
+};
+/** Was she asked about exactly these two numbers before? Pure. */
+export const samePair = (a: PayPick | null | undefined, b: Omit<PayPick, 'picked'>): boolean =>
+   Boolean(a) && a?.when === b.when && a.each === b.each && a.said === b.said && a.currency === b.currency;
+
 /** What they said lands in a month as the amount each time: only for once a month, where it is the same number. Pure. */
 export const amountFromMonth = (net: number | null, when: PayWhen | null): string =>
    net && net > 0 && (when === 'once' || when === 'changes') ? String(Math.min(Math.round(net), MAX_PESOS)) : '';
@@ -131,6 +158,8 @@ export type PayRouteState = {
    pesosPicked?: boolean;
    /** What lands in a month as they typed it, in `currency`. */
    netTyped?: number | null;
+   /** Her newest answer to "Which is right?": the same two numbers are never asked about twice. */
+   pick?: PayPick | null;
 };
 const HIDDEN: PayRouteState = { show: false, net: null, days: [] };
 
@@ -146,7 +175,8 @@ export async function payRouteState(): Promise<PayRouteState> {
          days: cleanPaydays(o.days),
          currency: otherCurrency(o.currency),
          pesosPicked: o.pesos_picked === true,
-         netTyped: typeof o.net_typed === 'number' ? o.net_typed : null
+         netTyped: typeof o.net_typed === 'number' ? o.net_typed : null,
+         pick: pickFrom(o.pick)
       };
    } catch {
       return HIDDEN;
@@ -170,6 +200,16 @@ export async function savePayRoute(route: PayRoute): Promise<boolean> {
    try {
       const reply = await within<Reply>(getSupabaseBrowserClient().rpc('save_pay_route' as never, { p_route: route } as never), SAVE_MS);
       return reply != null && !reply.error && reply.data === true;
+   } catch {
+      return false;
+   }
+}
+
+/** Keeps both numbers for the team; the server corrects the other answer. Never throws — false when it didn't save (or an older server). */
+export async function savePayPick(pick: PayPick): Promise<boolean> {
+   try {
+      const reply = await within<Reply>(getSupabaseBrowserClient().rpc('save_pay_pick' as never, { p_pick: pick } as never), SAVE_MS);
+      return reply != null && !reply.error && (reply.data as { ok?: unknown } | null)?.ok === true;
    } catch {
       return false;
    }

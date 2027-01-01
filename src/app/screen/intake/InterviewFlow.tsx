@@ -33,6 +33,7 @@ import {
    Body,
    DropCard,
    Ending,
+   FamilyAsk,
    Footer,
    HistoryCard,
    LandedDoc,
@@ -94,6 +95,9 @@ import {
    uploadInterviewClip
 } from '@/lib/intake/interviewApi';
 import { afterCards, type AskedWords, engineIn, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
+import { FAMILY_TOLD, familyLocale } from '@/components/aboutYou/familyParts';
+import type { FamilyAnswers } from '@/lib/aboutYou';
+import { changeFamily, useMyFamily } from '@/lib/earlierAnswers';
 import { readKept, writeKept } from '@/lib/keptField';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import { lazyPage } from '@/lib/lazyPage';
@@ -104,6 +108,10 @@ import { readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { waitEnded } from '@/lib/waiting/waitGame';
 
+import PayAnswerAccount from '@/components/aboutYou/PayAnswerAccount';
+import { usePayAnswerCard } from '@/lib/payAnswerAccount';
+import { familyBand } from '../../../../supabase/functions/_shared/familyChange';
+
 // HOOK proof required: the chances meter (a silent video answer moves it down).
 const ChancesMeter = lazyPage(() => import('@/components/statement/ChancesMeter'));
 
@@ -113,7 +121,7 @@ const STATEMENT_OFF: StatementState = {
    last_at: null,
    reason: null,
    source_hint: null,
-   min_days: 28,
+   min_days: 26,
    refresh_days: 30,
    open_id: null,
    test: false,
@@ -233,6 +241,10 @@ export default function InterviewFlow({
    const filter = useRef<string | null>(null);
    // The sound check is on (asked once): each recorded answer then also keeps its voice as a small sound file.
    const soundFiles = useRef<Promise<boolean>>(loadSoundTest());
+   // Who lives on her money, from "About you": said back to her when that question comes (FamilyAsk).
+   const { family, set: setFamily } = useMyFamily();
+   const [familyEdit, setFamilyEdit] = useState(false);
+   const [familySaving, setFamilySaving] = useState(false);
    const [lastClip, setLastClip] = useState<'unclear' | 'unread' | null>(null);
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
@@ -313,6 +325,8 @@ export default function InterviewFlow({
    useEffect(() => {
       if (state && Object.values(state.vids).some((v) => v?.unheard)) swapMicFilter();
    }, [state]);
+   // "It's in another account": which one, over the photo of it (switch pay_answer_rule).
+   const namesAccount = usePayAnswerCard(Boolean(q && !q.done && q.kind === 'photo' && q.photo === 'other_account'));
    // HOOK statement step: the GCash history question, when statement_required asks this borrower (else unchanged).
    const statementGate = useStatementGate('registration', true);
    const [silentMisses, setSilentMisses] = useState(0);
@@ -388,6 +402,8 @@ export default function InterviewFlow({
       setStage({});
       setPhoto({ phase: 'ask' });
       setByVideo(false);
+      // Her two rows were open before a reload: open again.
+      setFamilyEdit(Boolean(askDraft.current?.text));
       trackPrescreenStep(`interview:${q.id}`, { level: q.level, n: q.progress.n });
       const id = qid;
       const before = askedBefore.current[`${q.id}:${q.level}`];
@@ -516,6 +532,23 @@ export default function InterviewFlow({
    };
 
    answerNow.current = answer;
+
+   /** Who lives on her money: changed numbers go to her account first (the ones before are kept there), then the interview gets its own answer from them. */
+   const onFamily = async (ask: Ask, f: FamilyAnswers) => {
+      if (busy || familySaving) return;
+      const band = familyBand(f);
+      const goOn = () => void answerNow.current?.(ask, { kind: 'option', id: band as string }, { picked: band });
+      if (family?.kids === f.kids && family.others === f.others) return goOn();
+      setFamilySaving(true);
+      const ok = await changeFamily(f);
+      setFamilySaving(false);
+      trackPrescreenStep('interview:family_changed', { first: family?.kids == null || family.others == null, saved: ok });
+      if (!ok) return hold(() => void familyNow.current?.(ask, f), goOn);
+      setFamily(f);
+      goOn();
+   };
+   const familyNow = useRef<typeof onFamily | null>(null);
+   familyNow.current = onFamily;
 
    // The receive → reading → "she speaks" sequence, in one scene: the page lands on the desk, she reads (the
    // last line holds until the read returns), "All read", then the scene slides to the dialogue.
@@ -861,6 +894,7 @@ export default function InterviewFlow({
             photo.phase === 'ask' ? (
                <DropCard
                   {...base}
+                  above={namesAccount ? <PayAnswerAccount lang={lang} scene /> : null}
                   btn={drop.btn}
                   notes={drop.notes}
                   onFiles={(f) => onPhoto(q, f)}
@@ -945,6 +979,33 @@ export default function InterviewFlow({
          // She thinks of the one thing left to ask (or of nothing: then it is over).
          scene = { ...look, view: 'talk', kick: L('kMore'), lines: [{ text: L('checking'), think: true }] };
          content = <Body />;
+      } else if (q.fact === 'household') {
+         const locale = familyLocale(lang);
+         const known = !familyEdit && family?.kids != null && family.others != null ? { kids: family.kids, others: family.others } : null;
+         const words = FAMILY_TOLD[locale];
+         scene = {
+            ...look,
+            view: 'talk',
+            kick: kickOf(q, lang),
+            // A moment at most: never empty rows that turn into her answer under her finger.
+            lines: [family === undefined ? { text: L('checking'), think: true } : { text: known ? words.told(known.kids, known.others) : words.who }],
+            onBack
+         };
+         content =
+            family === undefined ? (
+               <Body />
+            ) : (
+               <FamilyAsk
+                  {...base}
+                  busy={base.busy || familySaving}
+                  draft={keptAsk}
+                  key={`${qid}:${known ? 'told' : 'rows'}`}
+                  known={known}
+                  onChange={() => setFamilyEdit(true)}
+                  onNext={(f) => void onFamily(q, f)}
+                  start={{ kids: family?.kids ?? null, others: family?.others ?? null }}
+               />
+            );
       } else {
          const lump = q.kind === 'follow' && q.contra === 'lump_vs_rate' ? q.template : null;
          scene = { ...look, view: 'talk', kick: q.kind === 'follow' ? '' : kickOf(q, lang), lines: linesOf(q, text, lang), onBack };

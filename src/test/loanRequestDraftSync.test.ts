@@ -10,7 +10,6 @@ import {
 
 const flags = (overrides: Partial<LoanRequestScreenFlags> = {}): LoanRequestScreenFlags => ({
    showIncomeGate: false,
-   showReferralStep: false,
    isLoanAccessGated: false,
    showSocialStep: false,
    showJobStep: false,
@@ -31,7 +30,6 @@ describe('loanRequestStopStep', () => {
       expect(loanRequestStopStep(flags({ showJobStep: true }))).toBe('job');
       expect(loanRequestStopStep(flags({ showVideoCallStep: true }))).toBe('videocall');
       expect(loanRequestStopStep(flags({ showSocialStep: true }))).toBe('social');
-      expect(loanRequestStopStep(flags({ showReferralStep: true }))).toBe('referral');
       expect(loanRequestStopStep(flags({ isLoanAccessGated: true }))).toBe('access_gated');
       expect(loanRequestStopStep(flags({ showBorrowerContextStep: true, bioPage: 1 }))).toBe('bio1');
       expect(loanRequestStopStep(flags({ showBorrowerContextStep: true, bioPage: 2 }))).toBe('bio2');

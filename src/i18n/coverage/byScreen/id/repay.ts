@@ -1,5 +1,13 @@
 // Indonesian for the "repay" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idRepay: Record<string, string> = {
+   'Your wallet is not ready yet': 'Dompetmu belum siap',
+   'Your request is saved.': 'Pengajuanmu tersimpan.',
+   'This is taking too long. Your request is saved.': 'Ini terlalu lama. Pengajuanmu tersimpan.',
+   'Still working. Keep this page open.': 'Masih diproses. Biarkan halaman ini terbuka.',
+   'No wallet yet': 'Belum ada dompet',
+   'We make it when you send a loan request.': 'Kami membuatnya saat kamu mengirim pengajuan pinjaman.',
+   'Your loan shows here when it arrives': 'Pinjamanmu tampil di sini saat sudah masuk',
+   'Here to borrow instead?': 'Sebenarnya mau meminjam?',
    'We could not load your loans': 'Pinjamanmu tidak bisa dimuat',
    'Nothing here': 'Tidak ada di sini',
    'Show all': 'Tampilkan semua',
@@ -265,6 +273,7 @@ export const idRepay: Record<string, string> = {
    '. Add': '. Tambah',
    '~$0.25 fee': 'biaya ~$0.25',
    'How much': 'Berapa',
+   'Amount and app': 'Jumlah dan aplikasi',
    'Pick an app': 'Pilih aplikasi',
    'Get USDC': 'Dapatkan USDC',
    'Step 1 of 4: How much': 'Langkah 1 dari 4: Berapa',

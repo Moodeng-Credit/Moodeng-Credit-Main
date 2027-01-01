@@ -28,10 +28,13 @@ import {
    shelfCards,
    stallSay
 } from '@/views/pandesal/bakeryModel';
+import { EARN_HASH } from '@/views/pandesal/entry';
 import '@/views/pandesal/pandesal.css';
+import { PurseButton } from '@/views/pandesal/Purse';
 import { bt, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
+import { ThingShelf } from '@/views/pandesal/ThingShelf';
 import type { BakeryState, ItemId, PandesalClaim } from '@/views/pandesal/types';
-import { WardrobeShelf } from '@/views/pandesal/WardrobeShelf';
+import { useThings } from '@/views/pandesal/useThings';
 
 type View = 'stall' | 'counter' | 'done';
 
@@ -54,8 +57,27 @@ const TR: [number, number][] = [
    [40, -33]
 ];
 
-function Stage({ s, lang, pose, hops }: { s: BakeryState; lang: PdlLang; pose: string; hops?: Record<number, string> }) {
+function Stage({
+   s,
+   lang,
+   pose,
+   hops,
+   onSpend
+}: {
+   s: BakeryState;
+   lang: PdlLang;
+   pose: string;
+   hops?: Record<number, string>;
+   /** Given = the number is her purse: a tap opens "What you can get". */
+   onSpend?: (spend: number) => void;
+}) {
    const n = rollSprites(s.spend);
+   const count = (
+      <>
+         <b data-spend>{s.spend}</b>
+         <small>{bt(lang, 'spend')}</small>
+      </>
+   );
    return (
       <>
          {/* The trophy stays as part of the stall; "earned" is a small line under the scene (bakery clarity):
@@ -78,10 +100,13 @@ function Stage({ s, lang, pose, hops }: { s: BakeryState; lang: PdlLang; pose: s
                ))}
             </div>
             <img className="rim" src={PDL_ART('basket-empty')} alt="" draggable={false} />
-            <span className="btag">
-               <b data-spend>{s.spend}</b>
-               <small>{bt(lang, 'spend')}</small>
-            </span>
+            {onSpend ? (
+               <PurseButton have={s.spend} lang={lang} className="btag-b" onSpend={onSpend}>
+                  {count}
+               </PurseButton>
+            ) : (
+               <span className="btag">{count}</span>
+            )}
          </div>
       </>
    );
@@ -427,6 +452,8 @@ export function BakeryView() {
    const nHop = useRef(1);
    const scene = useRef<HTMLDivElement>(null);
    const s = shelfQ.data ?? null;
+   // Everything her Pandesal can get besides the old shelf (my_wardrobe). Off or failed: the page is the one without it.
+   const { pending: thingsPending, things } = useThings(lang);
    const claim = heldClaim ?? summaryQ.data?.claims.find((c) => !dismissed.includes(c.id)) ?? null;
    // A Moo-Spin bought here and never spun was refunded when the wheel was retired (spec 6s): say so kindly.
    const spinBack = summaryQ.data?.notice?.kind === 'moo_spin_refund' ? summaryQ.data.notice.amount : null;
@@ -561,6 +588,12 @@ export function BakeryView() {
          } else setFailed(true);
       });
 
+   // Opened at the ways to earn ("How to get more Pandesal").
+   const shown = Boolean(s) && !thingsPending;
+   useEffect(() => {
+      if (shown && window.location.hash === `#${EARN_HASH}`) document.getElementById(EARN_HASH)?.scrollIntoView?.();
+   }, [shown]);
+
    const cards = useMemo(() => (s ? shelfCards(s, lang, hideAmount) : []), [s, lang, hideAmount]);
 
    if (shelfQ.isLoading) return <div className="pdl-cell" aria-busy="true" style={{ height: 420 }} />;
@@ -621,6 +654,13 @@ export function BakeryView() {
    const signTo = done?.kind === 'limit' ? done.to : limitClaimed;
    const signFrom = done?.kind === 'limit' ? done.from : limitClaimed !== null ? limitClaimed - 1 : null;
 
+   // A closed thing stands last and must not look reachable: no "need 6 more", no bar.
+   const shut = (c: CardView) => c.state === 'soon' || c.state === 'blocked';
+   const shelfCard = (c: CardView) => <ShelfCard key={c.id} c={c} lang={lang} onTrade={() => pick(c.id)} />;
+   const openCards = cards.filter((c) => !shut(c));
+   const shutCards = cards.filter(shut);
+   const spent = (spend: number) => setShelf({ spend });
+
    return (
       <div className="pdl-cell">
          <div className={`ph${settled && view === 'done' ? ' on' : ''}`} data-ph data-view={view} data-res={res}>
@@ -628,7 +668,13 @@ export function BakeryView() {
                <div className="say" data-say aria-live="polite">
                   {say}
                </div>
-               <Stage s={s} lang={lang} pose={pose} hops={view === 'counter' ? hops : undefined} />
+               <Stage
+                  s={s}
+                  lang={lang}
+                  pose={pose}
+                  hops={view === 'counter' ? hops : undefined}
+                  onSpend={things && view === 'stall' ? spent : undefined}
+               />
                <div className="tray" data-tray />
                {shownSel && view !== 'stall' ? (
                   <div className="obj" data-obj>
@@ -653,13 +699,24 @@ export function BakeryView() {
                      <p className="earned" data-earned-line>
                         {bt(lang, 'earnedLine', { n: s.earned })}
                      </p>
-                     <div className="sh-t">{bt(lang, 'shelf')}</div>
-                     {cards.map((c) => (
-                        <ShelfCard key={c.id} c={c} lang={lang} onTrade={() => pick(c.id)} />
-                     ))}
-                     {/* Moodeng's wardrobe (switch 'wardrobe'): renders nothing while off, loading or failed. */}
-                     <WardrobeShelf lang={lang} onSpend={(spend) => setShelf({ spend })} />
-                     <div className="earn" data-earn>
+                     {things ? (
+                        <ThingShelf lang={lang} things={things} have={s.spend} onSpend={spent}>
+                           {openCards.length ? (
+                              <div data-things="shelf">
+                                 <h2 className="w-h">{bt(lang, 'shelf')}</h2>
+                                 {openCards.map(shelfCard)}
+                              </div>
+                           ) : null}
+                        </ThingShelf>
+                     ) : thingsPending ? (
+                        <div className="w-wait" aria-busy="true" />
+                     ) : (
+                        <>
+                           <div className="sh-t">{bt(lang, 'shelf')}</div>
+                           {cards.map(shelfCard)}
+                        </>
+                     )}
+                     <div className="earn" data-earn {...(things ? { id: EARN_HASH } : {})}>
                         <div className="sh-t">{bt(lang, 'how')}</div>
                         <ul>
                            {earnRows(s, lang).map((r) => {
@@ -692,6 +749,12 @@ export function BakeryView() {
                            })}
                         </ul>
                      </div>
+                     {things && shutCards.length ? (
+                        <div className="w-shut" data-things="shut">
+                           <h2 className="w-h">{bt(lang, 'notOpen')}</h2>
+                           {shutCards.map((c) => shelfCard({ ...c, gap: null }))}
+                        </div>
+                     ) : null}
                      {failed ? (
                         <p className="fail" role="status">
                            {bt(lang, 'failed')}

@@ -49,6 +49,21 @@ const files = vi.hoisted(() => ({
    })),
    saveIntakeCard: vi.fn()
 }));
+const family = vi.hoisted(() => ({
+   said: null as { kids: number | null; others: number | null } | null | undefined,
+   change: vi.fn(async (_: { kids: number; others: number }) => true)
+}));
+vi.mock('@/lib/earlierAnswers', async (real) => {
+   const { useState } = await import('react');
+   return {
+      ...(await real<object>()),
+      changeFamily: family.change,
+      useMyFamily: () => {
+         const [mine, set] = useState(family.said);
+         return { family: mine, set };
+      }
+   };
+});
 vi.mock('@/lib/intake/interviewApi', () => api);
 vi.mock('@/lib/intake/api', () => ({ ...files, READ_TIMEOUT_MS: 20_000 }));
 vi.mock('@/lib/analytics/prescreenSteps', () => ({ trackPrescreenStep: vi.fn() }));
@@ -585,6 +600,87 @@ describe('InterviewFlow', () => {
       await settle();
       expect(api.startInterview).not.toHaveBeenCalled();
       expect($('.ivx')).toBeNull();
+   });
+   describe('who lives on her money: asked at sign-up, said back here', () => {
+      const line = () => $('[data-testid=dialogue] .line')?.getAttribute('aria-label') ?? '';
+      const open = async (said: typeof family.said, locale = 'en') => {
+         family.said = said;
+         family.change.mockReset().mockResolvedValue(true);
+         api.saveStep.mockClear();
+         window.sessionStorage.clear();
+         api.startInterview.mockResolvedValueOnce({ on: true, steps: ANSWERED.slice(0, 1), answers: ANSWERS, reads: READS });
+         await mount(h(InterviewFlow, { token: TOKEN, locale, onDone: vi.fn(), key: String(Math.random()) }));
+         await settle();
+         if (/Welcome back|Nagbalik/.test(text())) await click($('[data-main]'));
+         await settle();
+      };
+      const pick = (row: 'kids' | 'others', n: number) => click($$(`[data-testid=family-${row}] button`)[n]);
+      const saved = (option: string) => expect.objectContaining({ qid: 'fact:household', option, raw: null });
+      afterEach(() => {
+         family.said = null;
+      });
+
+      it('her own numbers, and one tap says they are still right: nothing is saved twice', async () => {
+         await open({ kids: 2, others: 1 });
+         expect(line()).toBe('You told us: 2 kids and 1 other person. Still right?');
+         expect($('.opt')).toBeNull();
+         expect(api.saveStep).not.toHaveBeenCalled();
+         await click(byText('Yes, still right'));
+         await settle();
+         expect(api.saveStep).toHaveBeenCalledWith(TOKEN, saved('many'));
+         expect(family.change).not.toHaveBeenCalled();
+      });
+      it('"Change it": the two rows with her numbers on them; the new ones go to her account, then the interview follows them', async () => {
+         await open({ kids: 2, others: 0 });
+         expect(line()).toBe('You told us: 2 kids. Still right?');
+         await click(byText('Change it'));
+         await settle();
+         expect(line()).toBe('Who do you support?');
+         expect($('[data-testid=family-kids] [aria-pressed=true]')?.textContent).toBe('2');
+         expect(text()).toContain('Partner, parents, siblings. Not counting kids.');
+         await pick('kids', 0);
+         await click(byText('Next'));
+         await settle();
+         expect(family.change).toHaveBeenCalledWith({ kids: 0, others: 0 });
+         expect(api.saveStep).toHaveBeenCalledWith(TOKEN, saved('me'));
+      });
+      it('never asked: the two rows, and Next says what is missing', async () => {
+         await open(null);
+         expect(line()).toBe('Who do you support?');
+         await pick('kids', 1);
+         await click(byText('Next'));
+         expect($('[data-testid=need-line]')?.textContent).toBe('Tap a number in both rows.');
+         expect(api.saveStep).not.toHaveBeenCalled();
+         await pick('others', 1);
+         await click(byText('Next'));
+         await settle();
+         expect(family.change).toHaveBeenCalledWith({ kids: 1, others: 1 });
+         expect(api.saveStep).toHaveBeenCalledWith(TOKEN, saved('few'));
+      });
+      it('no signal: her numbers are not lost, "Send it again" sends the same ones', async () => {
+         await open({ kids: 0, others: 0 });
+         expect(line()).toBe('You told us: only you. Still right?');
+         await click(byText('Change it'));
+         await settle();
+         await pick('others', 5);
+         family.change.mockResolvedValueOnce(false);
+         await click(byText('Next'));
+         await settle();
+         expect(api.saveStep).not.toHaveBeenCalled();
+         await click(byText('Send it again'));
+         await settle();
+         expect(family.change.mock.calls).toEqual([[{ kids: 0, others: 5 }], [{ kids: 0, others: 5 }]]);
+         expect(api.saveStep).toHaveBeenCalledWith(TOKEN, saved('many'));
+      });
+      it('still looking it up: no empty rows yet', async () => {
+         await open(undefined);
+         expect($('[data-testid=family-kids]')).toBeNull();
+         expect($('.opt')).toBeNull();
+      });
+      it('Filipino', async () => {
+         await open({ kids: 1, others: 5 }, 'fil');
+         expect(line()).toBe('Sabi mo: 1 anak at 5 o higit pang ibang tao. Tama pa rin ba?');
+      });
    });
    it('help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn', async () => {
       api.startInterview.mockResolvedValueOnce({ on: true, steps: ANSWERED, answers: ANSWERS, reads: READS, late: true });

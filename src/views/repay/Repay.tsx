@@ -42,6 +42,7 @@ import { FilmSparkles } from '@/components/waiting/FilmSparkles';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { LIMIT_CLAIMS_QUERY_KEY } from '@/hooks/useLimitClaims';
@@ -154,6 +155,7 @@ import { getRewardRuleCopy, getRewardWindow } from '@/views/dashboard-v2/dashboa
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
+import PayAbroadCard from '@/views/repay/PayAbroadCard';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
 import { BaseAddressReveal, BaseLessonGate, preloadBaseLessonSteps, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
@@ -184,8 +186,14 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 
 // The step-by-step repay (like onboarding): one small card per step, each ending in a green "done".
 // Already holding enough USDC: one screen with the Pay button (no steps).
-const WIZARD_STEPS = ['amount', 'source', 'send', 'pay'] as const;
+// The amount and the app are one screen since 2027-01-02: the amount is set already, and a tap on an app goes on.
+const WIZARD_STEPS = ['amount', 'send', 'pay'] as const;
 type WizardStep = (typeof WIZARD_STEPS)[number];
+/** A saved (or preview) step, also from before that: 'source' was the app list on its own. null = not one of ours. */
+const asWizardStep = (step: unknown): WizardStep | null =>
+   step === 'source' ? 'amount' : ((WIZARD_STEPS as readonly unknown[]).includes(step) ? (step as WizardStep) : null);
+// The app list waits this long for the wallet, so it does not turn into the Pay screen under a finger.
+const WALLET_LOOK_MS = 1500;
 // Auto-pay waiting (see autoPayWaiting): read the loans every 6 s, show the Pay button again after 4 minutes.
 const AUTO_PAY_POLL_MS = 6_000;
 const AUTO_PAY_WAIT_MS = 4 * 60_000;
@@ -215,7 +223,7 @@ const hasSavedGuide = (loanId: string) =>
    GUIDE_SOURCES.some((source) => (readStep<number>(repayGuideMemoryKey(loanId, source)) ?? 0) > 0);
 const NOTHING_ARRIVED_AFTER_MS = 30 * 60 * 1000;
 // `picked`: they tapped that app themselves (`source` alone can be the default nobody chose).
-type RepayMemory = { step: WizardStep; source: FundSourceId; amount: string; picked?: boolean };
+type RepayMemory = { step: WizardStep | 'source'; source: FundSourceId; amount: string; picked?: boolean };
 
 
 const quickRepaymentFractions = [
@@ -860,10 +868,10 @@ export default function Repay() {
    // Filipinos think in pesos: show the peso amount big and the USDC small.
    const showPesos = !inIndonesia;
    const toPesos = (usd: number) => `₱${Math.round(Math.max(0, usd) * phpRate).toLocaleString('en-PH')}`;
-   // Preview: ?step=source|send|pay opens that step (screenshots / design review).
+   // Preview: ?step=send|pay opens that step (screenshots / design review).
    const [wizardStep, setWizardStep] = useState<WizardStep>(() => {
       const fromUrl = usePreviewLoans ? new URLSearchParams(location.search).get('step') : null;
-      return (WIZARD_STEPS as readonly string[]).includes(fromUrl ?? '') ? (fromUrl as WizardStep) : 'amount';
+      return asWizardStep(fromUrl) ?? 'amount';
    });
    const [fundSource, setFundSource] = useState<FundSourceId>(heroSourceId);
    // The app they tapped for this loan (null = `fundSource` is only the default).
@@ -873,22 +881,11 @@ export default function Repay() {
    const tileIds: FundSourceId[] = inIndonesia
       ? [...INDONESIA_SOURCE_IDS]
       : (['gcrypto', 'pdax', 'coinsph', 'binance'] as const).filter((id) => !isPausedSource(id) && (id !== 'binance' || !inPhilippines));
-   // The app they used last time comes first on step 2 (src/lib/myApp.ts).
-   const myAppUser = usePreviewLoans ? PREVIEW_USER : user.id;
-   const myApp = useMyApp({
-      flow: 'repay',
-      userId: isWaltRepay ? null : user.id,
-      isPreview: usePreviewLoans,
-      active: !isWaltRepay && wizardStep === 'source' && !geoLoading,
-      visit: `${selectedLoanId}:${wizardStep}`,
-      offered: tileIds,
-      picked: pickedApp,
-      track: trackRepay
-   });
-   // Step 3 open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
+   // The app's steps open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
    useEffect(() => {
       if (wizardStep === 'send' && !inIndonesia) preloadBaseLessonSteps();
    }, [wizardStep, inIndonesia]);
+   const myAppUser = usePreviewLoans ? PREVIEW_USER : user.id;
    const [showCoinsPaused, setShowCoinsPaused] = useState(false);
    const selectFundSource = (id: FundSourceId) => {
       if (isPausedSource(id)) {
@@ -1138,6 +1135,7 @@ export default function Repay() {
    const { modal: verifyModal } = useVerifyYourself('repay');
    const journey = useVerificationJourney();
    const hasCompletedBaseWalletSetup = baseWalletLock.isConfirmedBorrowerWallet;
+   const walletAtSend = useWalletMadeAtSend();
    const hasPaidBefore = usePreviewLoans ? previewAllPaid : paidLoans(repayLoans, user.id).length > 0;
    // Nothing to pay and never had a loan: their next step in the words home uses, not in words of this page.
    const nextInstead = useNextStepInstead(
@@ -1174,7 +1172,7 @@ export default function Repay() {
                     journey.title
                  )
            }
-         : !hasCompletedBaseWalletSetup
+         : !hasCompletedBaseWalletSetup && !walletAtSend.later
            ? {
                 actionLabel: 'Add Wallet',
                 body: 'You are verified. Set up your Instant Wallet (or connect a Base Account) so loans and repayments can stay tied to your Moodeng account.',
@@ -1496,8 +1494,9 @@ export default function Repay() {
       if (isWaltRepay || !selectedLoanId || selectedRemaining <= 0) return;
       const urlStep = usePreviewLoans && new URLSearchParams(location.search).get('step');
       const saved = urlStep ? null : readStep<RepayMemory>(repayMemoryKey(selectedLoanId));
-      if (saved && (WIZARD_STEPS as readonly string[]).includes(saved.step)) {
-         setWizardStep(saved.step);
+      const savedStep = asWizardStep(saved?.step);
+      if (saved && savedStep) {
+         setWizardStep(savedStep);
          const usable = fundSources.some((source) => source.id === saved.source) && !isPausedSource(saved.source);
          if (usable) setFundSource(saved.source);
          // The app steps and Pay only come after a tap on an app.
@@ -1620,6 +1619,37 @@ export default function Repay() {
       // Once per step change (not on every balance tick).
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [wizardStep, selectedLoanId, usdcBalance === null]);
+
+   // The app list is on the amount screen (not on the one-tap Pay): its step is counted there too, so the numbers go on.
+   // Once the amount is in the box (restoredLoanId): before that nothing says whether there is enough already.
+   const amountIsSet = selectedLoanId !== null && restoredLoanId === selectedLoanId;
+   useEffect(() => {
+      if (isWaltRepay || !amountIsSet || usdcBalance === null || wizardStep !== 'amount' || wizardFunded) return;
+      trackRepay('repay_step', { step: 'source', funded: false, source: fundSource });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time the screen shows, as above
+   }, [wizardStep, selectedLoanId, amountIsSet, usdcBalance === null]);
+
+   // No answer about the wallet (no signal) never holds the list back for longer than a moment.
+   const [walletWaited, setWalletWaited] = useState(false);
+   const walletLooked = usdcBalance !== null || walletWaited;
+   useEffect(() => {
+      if (isWaltRepay || !selectedLoanId || walletLooked) return undefined;
+      const timer = window.setTimeout(() => setWalletWaited(true), WALLET_LOOK_MS);
+      return () => window.clearTimeout(timer);
+   }, [isWaltRepay, selectedLoanId, walletLooked]);
+   // The app they used last time comes first in the list (src/lib/myApp.ts).
+   const myApp = useMyApp({
+      flow: 'repay',
+      userId: isWaltRepay ? null : user.id,
+      isPreview: usePreviewLoans,
+      active: !isWaltRepay && wizardStep === 'amount' && !wizardFunded && walletLooked && !geoLoading,
+      visit: `${selectedLoanId}:${wizardStep}`,
+      offered: tileIds,
+      picked: pickedApp,
+      track: trackRepay
+   });
+   // An app was tapped with no amount in the box: said there, and nothing moves on.
+   const [amountMissing, setAmountMissing] = useState(false);
 
    const handleRepay = useCallback(async () => {
       if (!selectedLoan || isProcessing || repayInFlightRef.current) {
@@ -3422,7 +3452,11 @@ export default function Repay() {
                         Full
                      </button>
                   </div>
-                  {amountError ? <p className="text-[14px] font-bold text-md-red-600">{amountError}</p> : null}
+                  {amountError || (amountMissing && !hasValidPayAmount) ? (
+                     <p className="text-[14px] font-bold text-md-red-600" role="alert">
+                        {amountError ?? 'Enter an amount greater than 0.'}
+                     </p>
+                  ) : null}
                </Card>
             ) : (
                <button
@@ -3665,6 +3699,14 @@ export default function Repay() {
             <span className="grid size-12 place-items-center [&>svg]:size-9">{renderSourceLogo(id)}</span>
          );
       };
+      /** No amount (or too much) in the box: an app does not open. She is taken to the box, which says why. */
+      const needsAmount = () => {
+         if (hasValidPayAmount) return false;
+         setAmountMissing(true);
+         setPayLess(true);
+         window.setTimeout(() => document.getElementById('repay-less')?.focus(), 0);
+         return true;
+      };
       const pickApp = (id: FundSourceId) => {
          setPickedApp(id);
          selectFundSource(id);
@@ -3672,6 +3714,7 @@ export default function Repay() {
       };
       const offeredApp = myApp.offer?.app;
       const pickMine = (id: FundSourceId) => {
+         if (needsAmount()) return;
          myApp.onContinue();
          pickApp(id);
       };
@@ -3682,7 +3725,7 @@ export default function Repay() {
                <li key={id} className={i > 0 ? 'border-t border-[#f1e8d6] dark:border-[#2e2638]' : undefined}>
                   <button
                      type="button"
-                     onClick={() => (mineOnly ? pickMine(id) : pickApp(id))}
+                     onClick={() => (mineOnly ? pickMine(id) : needsAmount() ? undefined : pickApp(id))}
                      className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition active:bg-[#fbf6ec] dark:active:bg-[#231c2e]"
                   >
                      {tileLogo(id)}
@@ -3754,22 +3797,23 @@ export default function Repay() {
                   </div>
                </header>
 
-               {/* Painted scene + caption + the 1-2-3-4 trail; stays up during the app's own steps too. */}
+               {/* A borrower abroad whose payment the team set up (Admin → Repay from abroad): where to send their own money. Nothing for everyone else. */}
+               <PayAbroadCard />
+
+               {/* Painted scene + caption + the 1-2-3 trail; stays up during the app's own steps too. */}
                {quickPay ? null : (
                   <RepayStoryHead
                      step={wizardStep}
                      onPick={goTo}
                      {...(wizardStep === 'amount'
                         ? { scene: '/repay-story/scene-amount.webp', title: 'How much to pay' }
-                        : wizardStep === 'source'
-                          ? { scene: '/repay-story/scene-source.webp', title: 'Which app do you use?' }
-                          : wizardStep === 'send'
-                            ? {
-                                 band: '/repay-story/scene-send-band.webp',
-                                 // The numbers live in the cards now (How much → Copy amount), one per card.
-                                 title: `Get USDC in ${activeSource.id === 'gcrypto' ? 'GCash' : activeSource.label}`
-                              }
-                            : { hippo: CONNECT_HIPPOS.approved, title: partialPaid ? 'Part paid' : 'Pay your loan' })}
+                        : wizardStep === 'send'
+                          ? {
+                               band: '/repay-story/scene-send-band.webp',
+                               // The numbers live in the cards now (How much → Copy amount), one per card.
+                               title: `Get USDC in ${activeSource.id === 'gcrypto' ? 'GCash' : activeSource.label}`
+                            }
+                          : { hippo: CONNECT_HIPPOS.approved, title: partialPaid ? 'Part paid' : 'Pay your loan' })}
                   />
                )}
 
@@ -3796,24 +3840,24 @@ export default function Repay() {
                   </>
                ) : null}
 
-               {/* ── 1. How much ─────────────────────────────────────────── */}
+               {/* ── 1. How much, and the app they'll get USDC from ─────── */}
                {wizardStep === 'amount' && !quickPay ? (
                   <>
                      {partialPaidRow}
                      {loanTiles}
                      {amountCard}
                      {growthChoice}
-                     <GoldButton disabled={!hasValidPayAmount} onClick={() => goTo('source')}>
-                        Next
-                     </GoldButton>
-                  </>
-               ) : null}
-
-               {/* ── 2. Pick the app they'll get USDC from ──────────────── */}
-               {wizardStep === 'source' ? (
-                  <>
-                     <DoneRow>Paying {showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}</DoneRow>
-                     {geoLoading || myApp.waiting ? (
+                     {isProcessing ? null : cantPayCard}
+                     {/* The tap on an app is the step forward: no Next. */}
+                     {isProcessing ? null : (
+                        <h2 className="-mb-1 mt-1 px-1 text-[21px] font-extrabold leading-[25px] tracking-[-0.015em] text-[#2a1d0e] dark:text-[#f5efe3]">
+                           Which app do you use?
+                        </h2>
+                     )}
+                     {isProcessing ? (
+                        // Her one-tap payment is still going and the wallet reads less already: its own wait, never a list to buy more.
+                        payControls
+                     ) : geoLoading || myApp.waiting || !walletLooked ? (
                         <WaitRow>Loading…</WaitRow>
                      ) : offeredApp ? (
                         <MyAppOffer
@@ -3831,7 +3875,7 @@ export default function Repay() {
                   </>
                ) : null}
 
-               {/* ── 3. Follow the app's steps, one card at a time ─────────── */}
+               {/* ── 2. Follow the app's steps, one card at a time ─────────── */}
                {wizardStep === 'send' && !amountFunded && restartedEmpty ? (
                   <div className="flex items-center gap-3 rounded-[20px] border-2 border-[#f2c94c] bg-[#fff6dc] px-4 py-3 dark:border-[#6b5c40] dark:bg-[#2a220f]">
                      <img src={CONNECT_HIPPOS.missed} alt="" aria-hidden="true" className="h-[64px] w-auto shrink-0 select-none" draggable={false} />
@@ -3883,7 +3927,7 @@ export default function Repay() {
                         buyField={buyField}
                         topUp={activeSource.id === 'gcrypto' ? gcryptoPesos : activeSource.id === 'pdax' ? pdaxPesos : null}
                         // Base games (quiz + basket, pinball the first time) stand in for the address card until
-                        // they're done: right before the address, never at the start of step 3 (owner 2026-12-05).
+                        // they're done: right before the address, never at the start of the app's steps (owner 2026-12-05).
                         // Off / Indonesia / failed: the card shows untouched. Still asking (a reload that resumes on this
                         // card): wait for the answer (at most ~9 s: 4 s timeout, one retry) so the games aren't skipped.
                         copyAgain={repayWalletAddress ? <CopyAgain address={repayWalletAddress} onCopy={() => void handleCopyAddress()} copied={copiedAddress} /> : null}
@@ -3900,7 +3944,7 @@ export default function Repay() {
                   )
                ) : null}
 
-               {/* ── 4. Pay the moo-lender ─────────────────────────────── */}
+               {/* ── 3. Pay the moo-lender ─────────────────────────────── */}
                {wizardStep === 'pay' ? (
                   <>
                      {partialPaid ? (
@@ -3933,7 +3977,7 @@ export default function Repay() {
                            {growthActive ? growthChoice : rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
                            {overdueNote}
                            {usdcBalance !== null && !amountFunded ? (
-                              <GoldButton onClick={() => goTo('source')}>{`Add $${formatCurrency(amountShortfall ?? 0)} first`}</GoldButton>
+                              <GoldButton onClick={() => goTo('amount')}>{`Add $${formatCurrency(amountShortfall ?? 0)} first`}</GoldButton>
                            ) : (
                               payControls
                            )}
@@ -3943,8 +3987,8 @@ export default function Repay() {
                ) : null}
 
                {/* "Can't pay on time?" under the steps, on every step (also when the page resumes at a saved later step),
-                   but not while a payment is being sent. */}
-               {isProcessing ? null : cantPayCard}
+                   but not while a payment is being sent. On the first step it stands with the amount, above the apps. */}
+               {isProcessing || (wizardStep === 'amount' && !quickPay) ? null : cantPayCard}
 
                {/* Where the money goes, on the first screen: only through the app, never to a person. */}
                {wizardStep === 'amount' || quickPay ? <PayOnlyInApp /> : null}
@@ -3958,7 +4002,7 @@ export default function Repay() {
                      <MessageCircle className="size-4" aria-hidden="true" />
                      Stuck? Chat with us
                   </button>
-               ) : wizardStep === 'source' && !quickPay ? null : (
+               ) : wizardStep === 'amount' && !quickPay ? null : (
                   <RepayHelpRow source="repay_help" />
                )}
                {verifyModal}

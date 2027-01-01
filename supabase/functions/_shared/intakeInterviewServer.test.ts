@@ -763,6 +763,45 @@ Deno.test('the team card gate: summary under the card; says whether an automatic
    assertEquals(none.team.length, 0);
 });
 
+Deno.test('the team card: who lives on their money, both answers in one line when they do not fit; a failed read changes nothing', async () => {
+   const card = async (family?: Store['family']) => {
+      const w = world({ status: 'graded', user_id: 'u1' }, { ...ANSWERS, people: 'few' }, READS);
+      w.l.extra = { own: true, recent: true };
+      const stop = await interviewGate({ ...store(w), family }, deps(w), 'ps1', CARD);
+      return { stop, text: w.team[0].text };
+   };
+   const before = await card();
+   const said = { kids: 1, others: 0 };
+   const changed = await card(() => Promise.resolve({ said, changes: [{ kids_was: 2, others_was: 1, kids: 1, others: 0 }] }));
+   assert(changed.text.includes('Lives on their money. Sign-up: 2 kids, 1 other. Interview: 1 kid.'), changed.text);
+   assertEquals(changed.stop, before.stop);
+   assertEquals((await card(() => Promise.resolve({ said, changes: null }))).text, before.text);
+   assertEquals((await card(() => Promise.reject(new Error('no such table')))).text, before.text);
+});
+
+Deno.test('waiting for the paper of their pay account (payAnswer.ts): one line under the card, no tier from the low figure, a person decides', async () => {
+   const card = async (payWait?: Store['payWait']) => {
+      const w = world({ status: 'graded' }, { ...ANSWERS, people: 'few' }, READS);
+      w.l.extra = { own: true, recent: true };
+      const stop = await interviewGate({ ...store(w), payWait }, deps(w), 'ps1', CARD);
+      return { stop, text: w.team[0].text, tier: w.l.iv?.result?.tier };
+   };
+   const before = await card();
+   const line = '💼 Pay account: made up.';
+   const wait = (w: 'papers_pay_lands' | 'person') => () => Promise.resolve({ wait: w, answer: null, kind: 'gcash_history', shown: 1, line });
+   const held = await card(wait('papers_pay_lands'));
+   assertEquals(held.text.split(line).length, 2);
+   assert(held.text.includes('no tier'));
+   assertEquals([before.stop, held.stop, held.tier], [false, true, null]);
+   // No answer: the line, and the tier as before.
+   const none = await card(wait('person'));
+   assert(none.text.includes(line));
+   assertEquals(none.tier, before.tier);
+   // Nothing awaited, the switch off, or the read failed.
+   assertEquals(await card(() => Promise.resolve(null)), before);
+   assertEquals(await card(() => Promise.reject(new Error('down'))), before);
+});
+
 Deno.test('a Messenger question: numbered, with quick replies, in their language', () => {
    const q = {
       done: false as const,

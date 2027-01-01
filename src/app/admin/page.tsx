@@ -56,6 +56,7 @@ import NewApplicantsSection from '@/app/admin/NewApplicantsSection';
 import NextLoanSection from '@/app/admin/NextLoanSection';
 import OldLoanPlansSection from '@/app/admin/OldLoanPlansSection';
 import { PageIcon } from '@/app/admin/PageIcon';
+import PayAbroadSection from '@/app/admin/PayAbroadSection';
 import RecruitingSection from '@/app/admin/RecruitingSection';
 import RejectedSection from '@/app/admin/RejectedSection';
 import RemoveLoanRequestDialog from '@/app/admin/RemoveLoanRequestDialog';
@@ -72,6 +73,7 @@ import { useListAges } from '@/app/admin/usersDirectory/useListAges';
 import { useOldLoanPlans } from '@/app/admin/usersDirectory/useOldLoanPlans';
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 import WaltPayoutCard from '@/app/admin/WaltPayoutCard';
+import ZooGiftsSection from '@/app/admin/ZooGiftsSection';
 import type { RootState } from '@/store/store';
 
 import {
@@ -722,6 +724,7 @@ function AdminPanel() {
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">Create codes, deactivate old ones, and track redemptions.</p>
                </div>
                <InterestRefundsSection />
+               <ZooGiftsSection />
                <ReferralCodesSection />
             </section>
          ) : null}
@@ -841,6 +844,8 @@ function AdminPanel() {
          {activeTab === 'relay' && isFundingAdmin ? <RelayLinksSection /> : null}
 
          {activeTab === 'payout-wallet' ? <IdPayoutWalletPanel /> : null}
+
+         {activeTab === 'pay-abroad' ? <PayAbroadSection /> : null}
 
          {removingRequest ? (
             <RemoveLoanRequestDialog

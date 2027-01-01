@@ -615,5 +615,8 @@ export const idBoardRequest: Record<string, string> = {
    'We’ll save': 'Kami simpan',
    'Check the number, like 0917 123 4567.': 'Periksa nomornya, contohnya 0917 123 4567.',
    'I use neither': 'Aku tidak pakai keduanya',
-   'WhatsApp or Viber': 'WhatsApp atau Viber'
+   'WhatsApp or Viber': 'WhatsApp atau Viber',
+   // Asked once: her earlier answer, to confirm (src/lib/earlierAnswers.ts).
+   'You told us this before. Still right?': 'Kamu sudah memberi tahu kami ini sebelumnya. Masih benar?',
+   'Yes, still right': 'Ya, masih benar'
 };

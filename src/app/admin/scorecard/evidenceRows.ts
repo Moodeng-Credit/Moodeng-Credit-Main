@@ -1,6 +1,16 @@
-import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
+import { type BillPhoto, utilityBills } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { afterBasicsText, basicsFor, billsWords, fromPay, householdMoney } from '@/app/admin/scorecard/householdBudget';
+import { familyFact, familyQuestions } from '@/app/admin/scorecard/familyView';
+import {
+   afterBasicsText,
+   andList,
+   basicsFor,
+   billsWords,
+   fromPay,
+   householdMoney,
+   notKnown,
+   withSchool
+} from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import type { PaperRef, Quote } from '@/app/admin/scorecard/paperRef';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
@@ -41,7 +51,7 @@ export type EvidenceState =
    | 'waiting'
    | 'not_needed';
 
-export type EvidenceKey = 'payslip' | 'history' | 'landing' | 'route' | 'payday' | 'bills' | 'gambling' | 'left';
+export type EvidenceKey = 'payslip' | 'history' | 'landing' | 'route' | 'payday' | 'bills' | 'gambling' | 'family' | 'left';
 export type EvidenceRow = {
    key: EvidenceKey;
    label: string;
@@ -52,6 +62,8 @@ export type EvidenceRow = {
    fact: string;
    /** A second fact, when there is one. */
    more?: string;
+   /** Two figures the team reads next to each other: never cut to one line, also when the row is closed. */
+   whole?: boolean;
    /** The paper the fact was read from: "See the paper" opens it first. */
    quote?: Quote;
 };
@@ -139,6 +151,7 @@ const LABEL: Record<EvidenceKey, string> = {
    payday: 'Payday',
    bills: 'Rent and bills',
    gambling: 'Gambling',
+   family: 'Family',
    left: 'Money left each month'
 };
 
@@ -359,13 +372,13 @@ function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer
 }
 
 const BILL_NAME: Record<BillPhoto['kind'], string> = {
-   electricity: 'Electricity bill',
-   water: 'Water bill',
-   internet: 'Internet or phone bill',
-   medical: 'Prescription or hospital bill',
-   other: 'Bill'
+   electricity: 'One electricity bill',
+   water: 'One water bill',
+   internet: 'One internet or phone bill',
+   medical: 'One prescription or hospital bill',
+   other: 'One bill'
 };
-/** "Electricity bill (Sample Electric): ₱1,800, due 20 Dec"; with older months in it: "…: ₱1,800 is this month, ₱4,100 was not paid before". Pure. */
+/** "One electricity bill (Sample Electric): ₱1,800, due 20 Dec"; with older months in it: "…: ₱1,800 is this month, ₱4,100 was not paid before". Pure. */
 export function billPhotoText(b: BillPhoto): string {
    const name = `${BILL_NAME[b.kind]}${b.from === 'sign_up' ? ' from sign-up' : ''}${b.biller ? ` (${b.biller})` : ''}`;
    const facts = [
@@ -404,41 +417,50 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
       ],
       ', '
    );
-   const saidLine = said ? `Says ${said}` : null;
+   const typed = said ? `Says ${said}` : null;
+   // Where they typed an amount, the bill on file is said beside it, on the row itself: both figures, no verdict.
+   const beside = c?.billsPhp
+      ? utilityBills(card.billPhotos ?? [])
+           .map((b) => `${BILL_NAME[b.kind]} says ${householdMoney(b.php)}`)
+           .join('. ')
+      : '';
+   const whole = beside ? true : undefined;
    const seen = home?.check && (home.check.mark === 'seen' || home.check.mark === 'proven') ? home.check.text : undefined;
    const notSeen = home?.check?.mark === 'not_seen' ? home.check.text : undefined;
    const more = join([photos, seen ?? notSeen], '. ') || undefined;
-   // Two figures we hold: the bill in the photo, and what they typed for water and electricity together.
-   const bill = `${card.household?.billsUsed.photo} bill`;
-   const over = card.household?.billOver ? `${saidLine}, but ${c?.billsPhp ? `the ${bill} alone is more` : `they sent the ${bill}`}` : null;
+   // The photo is one bill, what they typed is for several together: the two are never set against each other.
    // Older months in the bill: what they pay a month can be right and the bill still far higher. Said on the row, not in the details.
    const behind = card.billPhotos?.find((b) => b.behind);
    const owed = behind
-      ? `${saidLine ? `${saidLine}, but the` : 'The'} ${BILL_NAME[behind.kind].toLowerCase()} says ${householdMoney(behind.amountPhp ?? 0)}`
+      ? join([typed, `${BILL_NAME[behind.kind]} says ${householdMoney(behind.amountPhp ?? 0)}, with older months in it`], '. ')
       : null;
-   // A paper this loan needs and does not have comes first; the two figures are still said next to it.
+   const saidLine = join([typed, beside], '. ') || null;
+   // A paper this loan needs and does not have comes first; what is owed is still said next to it.
    if (owed && behind && paper?.status !== 'missing')
       return row('bills', LABEL.bills, 'ask', owed, {
          word: 'Overdue',
+         whole: true,
          more,
          quote: behind.path ? quoteOf({ paths: [behind.path] }, behind.amountPhp, householdMoney(behind.amountPhp ?? 0)) : quote
       });
-   if (over && paper?.status !== 'missing') return row('bills', LABEL.bills, 'ask', over, { more, quote });
-   if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote });
+   if (paper?.status === 'ok')
+      return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote, whole });
    if (paper?.status === 'missing') {
       // The bill in hand is another one, or too old: never read as the one that is missing.
       const other = photos ? `Not the paper this loan needs: ${photos}` : undefined;
       const which = /hospital/i.test(paper.label)
          ? 'The prescription or hospital bill is not on file'
          : 'The bill this loan is for is not on file';
-      return row('bills', LABEL.bills, 'missing', join([which, owed ?? over ?? saidLine], '. '), {
-         more: join([other, seen ?? notSeen], '. ') || undefined
+      return row('bills', LABEL.bills, 'missing', join([which, owed ?? saidLine], '. '), {
+         more: join([other, seen ?? notSeen], '. ') || undefined,
+         whole
       });
    }
    if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text))
       return unjudged('bills', LABEL.bills, paper, photos && `The one before it: ${photos}`);
-   if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more, quote });
-   if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more, quote });
+   if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more, quote, whole });
+   if (said)
+      return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more, quote, whole });
    return row('bills', LABEL.bills, 'not_asked', 'What they pay for rent, water and electricity', { more });
 }
 
@@ -479,6 +501,14 @@ function gamblingRow(c: ScoreCell | undefined, card: Scorecard, history: Evidenc
    });
 }
 
+/** Only there once they answered the "Your family" card. Their word: it is never a paper to cover, and never a warning by itself. */
+function familyRow(card: Scorecard, user: DossierUser | null | undefined): EvidenceRow[] {
+   const fact = card.household ? familyFact(card.household) : null;
+   if (!fact) return [];
+   const n = familyQuestions(card.household, user?.loan_checkin).length;
+   return [row('family', LABEL.family, n ? 'ask' : 'partly', fact, { word: n ? `${n} to ask` : 'They say' })];
+}
+
 const PAY_FROM = { payslip: 'on the payslip', seen: 'seen landing', said: 'as they say' } as const;
 
 const upFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -490,9 +520,15 @@ function leftRow(card: Scorecard): EvidenceRow {
    const from = `${fromPay(h, h.payMonth)} a month (${PAY_FROM[h.payFrom ?? 'said']})`;
    const slip = card.income?.payslip;
    const quote = h.payFrom === 'payslip' ? quoteOf(slip?.from) : h.payFrom === 'seen' ? quoteOf(card.income?.landing?.from) : undefined;
-   const costs = h.sendsPhp > 0 ? 'rent, bills, debts and money to family' : 'rent, bills and debts';
+   const costs = andList([
+      'rent',
+      'bills',
+      'debts',
+      ...(h.family?.schoolPhp ? ['school'] : []),
+      ...(h.sendsPhp > 0 ? ['money to family'] : [])
+   ]);
    const range = afterBasicsText(h);
-   const basics = range ? `${upFirst(range)} after basics for ${basicsFor(h)}` : null;
+   const basics = range ? `${upFirst(range)} after basics${withSchool(h) ? ' and school' : ''} for ${basicsFor(h)}` : null;
    if (h.leftAfterBills != null && h.leftAfterBills <= 0)
       return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it${basics ? `. ${basics}` : ''}`, {
          word: 'Nothing left',
@@ -500,7 +536,7 @@ function leftRow(card: Scorecard): EvidenceRow {
       });
    const bills =
       h.leftAfterBills == null
-         ? `Pay is ${from}. Not asked yet: ${h.notAsked ?? 'rent and bills'}`
+         ? `Pay is ${from}. ${h.notAsked || !h.family?.unsure ? 'Not asked yet' : 'Not known yet'}: ${notKnown(h) ?? 'rent and bills'}`
          : `${upFirst(fromPay(h, h.leftAfterBills))} of ${from}, after ${costs}`;
    // What is left comes first: a closed row is one line. The same range as the box in the details and the one on top.
    const fact = basics ? `${basics}. ${bills}` : bills;
@@ -569,9 +605,10 @@ export function buildEvidenceCard(
       paydayRow(card, user, answer('payday'), landed),
       billsRow(card, paper('bill'), answer('home')),
       gamblingRow(cellOf('gambling'), card, history),
+      ...familyRow(card, user),
       leftRow(card)
    ];
-   const need = rows.filter((r) => r.state !== 'not_needed');
+   const need = rows.filter((r) => r.state !== 'not_needed' && r.key !== 'family');
    const weakMusts = card.weakMusts.filter((m) => m !== 'ambition');
    return {
       rows,

@@ -419,7 +419,6 @@ describe('LoanRequestModal borrowing gate', () => {
          createElement(LoanRequestModal, {
             ...sharedProps,
             showVerify: true,
-            canUseReferralBoost: false,
             user: approvedUnverifiedUser
          })
       );
@@ -431,17 +430,18 @@ describe('LoanRequestModal borrowing gate', () => {
       expect(markup).not.toContain('inert=""');
    });
 
-   it('offers the referral card before the ID check — the only place a new borrower can enter a code', () => {
+   it('before the ID check too the form opens on its first real card, and asks for no code', () => {
       const markup = renderToStaticMarkup(
          createElement(LoanRequestModal, {
             ...sharedProps,
             showVerify: true,
-            canUseReferralBoost: true,
             user: approvedUnverifiedUser
          })
       );
 
-      expect(markup).toContain('Have a referral code?');
+      expect(markup).not.toContain('Have an invite code?');
+      expect(markup).toContain('Set your loan terms');
+      expect(markup).not.toContain('Have a referral code?');
    });
 
    describe('borrower flow split (call/approval gate)', () => {
@@ -451,7 +451,6 @@ describe('LoanRequestModal borrowing gate', () => {
                ...sharedProps,
                showVerify: false,
                availableCreditLimit: 15,
-               startOnReferralStep: false,
                loanFlow,
                user
             })
@@ -478,13 +477,12 @@ describe('LoanRequestModal borrowing gate', () => {
                ...sharedProps,
                showVerify: false,
                availableCreditLimit: 15,
-               canUseReferralBoost: true,
-               startOnReferralStep: true,
                loanFlow: 'call',
                user: { ...baseUser, loanAccessStatus: 'pending' }
             })
          );
          expect(markup).not.toContain('Have a referral code?');
+         expect(markup).not.toContain('Have an invite code?');
          expect(markup).toContain('See you on the call');
       });
 
@@ -556,7 +554,6 @@ describe('LoanRequestModal borrowing gate', () => {
                ...sharedProps,
                showVerify: false,
                availableCreditLimit: 15,
-               startOnReferralStep: false,
                loanFlow: 'open',
                user: repeatBorrower,
                ...(whyNowCard === undefined ? {} : { whyNowCard })
@@ -586,7 +583,6 @@ describe('LoanRequestModal borrowing gate', () => {
                ...sharedProps,
                showVerify: false,
                availableCreditLimit: 15,
-               startOnReferralStep: false,
                loanFlow: 'open',
                user: repeatBorrower,
                whyNowCard: true,
@@ -609,7 +605,6 @@ describe('LoanRequestModal borrowing gate', () => {
             showVerify: false,
             user: { ...baseUser, cs: 40 },
             availableCreditLimit: 40,
-            startOnReferralStep: false
          })
       );
 
@@ -623,7 +618,6 @@ describe('LoanRequestModal borrowing gate', () => {
             showVerify: false,
             user: { ...baseUser, cs: 20 },
             availableCreditLimit: 0,
-            startOnReferralStep: false
          })
       );
 

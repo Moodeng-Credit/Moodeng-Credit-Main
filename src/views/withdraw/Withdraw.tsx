@@ -40,6 +40,7 @@ import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { isFlying, SEND_FILM_NAMES, SEND_LATER_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
+import { useWalletMadeAtSend } from '@/hooks/useWalletMadeAtSend';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
 import { useMyApp } from '@/hooks/useMyApp';
@@ -70,6 +71,7 @@ import WaltCashoutFlow from '@/views/indonesia/walt/WaltCashoutFlow';
 import { WaltIcon } from '@/views/indonesia/walt/waltUi';
 import CashOutVideo from '@/views/withdraw/CashOutVideo';
 import type { VideoApp } from '@/views/withdraw/cashOutVideos';
+import CashOutAbroadCard from '@/views/withdraw/CashOutAbroadCard';
 import MayaCashoutFlow, { MayaIcon, useMayaEnabled } from '@/views/withdraw/MayaCashoutFlow';
 
 import './withdraw-theme.css';
@@ -699,6 +701,7 @@ function CashoutBanner({ balanceLine, title }: { balanceLine: string; title: str
 
 function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) => void; onLater: () => void }) {
    const { spendable, walletConnected, isPreview, userId } = useWithdrawData();
+   const walletAtSend = useWalletMadeAtSend();
    const navigate = useNavigate();
    const isIndo = useIsIndo(isPreview);
    const inEurope = useInEurope(isPreview);
@@ -813,7 +816,9 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
    };
 
    const balanceLine = !walletConnected
-      ? 'Connect your wallet to see your balance'
+      ? walletAtSend.later
+         ? 'Your loan shows here when it arrives'
+         : 'Connect your wallet to see your balance'
       : spendable == null
         ? 'Checking your balance…'
         : `${spendable} USDC available`;
@@ -853,6 +858,9 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                 the recommended default for everyone; a user genuinely abroad can still pick
                 Binance themselves. */}
             <div className="space-y-[10px]">
+               {/* Abroad, with no Philippine app that works there: paid in the money of the country they are in. It shows
+                   only when the server offers it (CashOutAbroadCard.tsx), so nobody in the Philippines ever sees it. */}
+               {!isIndo ? <CashAbroad /> : null}
                {myApp.waiting ? <WaitRow>Loading…</WaitRow> : null}
                {offeredApp ? (
                   <MyAppOffer
@@ -2701,6 +2709,12 @@ const PROVIDER_TITLES: Record<Provider, string> = {
    walt: 'Kirim ke Walt',
    maya: 'Send to Maya'
 };
+
+/* ─── Abroad: paid in local money to their own account (CashOutAbroadCard.tsx) ─── */
+function CashAbroad() {
+   const { isPreview, spendable, send } = useWithdrawData();
+   return <CashOutAbroadCard isPreview={isPreview} spendable={spendable} send={send} />;
+}
 
 /* ─── Philippines: to Maya (USDC on Solana) through Relay ─────────── */
 function MayaFlow({ onDone }: { onDone: () => void }) {

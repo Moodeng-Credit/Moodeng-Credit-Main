@@ -1,5 +1,10 @@
 // Filipino for the "account" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const filAccount: Record<string, string> = {
+   'Invite code': 'Invite code', // FIL: native check
+   'Add who invited you': 'Ilagay kung sino ang nag-invite sa iyo', // FIL: native check
+   'Someone invited you': 'May nag-invite na sa iyo', // FIL: native check
+   'Someone invited you already. There’s nothing to add.': 'May nag-invite na sa iyo. Wala ka nang idadagdag.', // FIL: native check
+   'Type the code first.': 'I-type muna ang code.', // FIL: native check
    'Please wait a minute before asking for another email.': 'Maghintay ng isang minuto bago humingi ulit ng email.',
    'Could not save your email. Try again in a moment.': 'Hindi na-save ang email mo. Subukan ulit maya-maya.',
    'This email is now on your account.': 'Naka-link na ang email na ito sa account mo.',

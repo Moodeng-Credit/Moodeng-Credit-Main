@@ -1,0 +1,105 @@
+{
+  "off": {
+    "p_result": {
+      "said": "b20",
+      "shown": "u10",
+      "shownPhp": 4000,
+      "tier": "u10",
+      "group": "g1",
+      "start": null,
+      "mode": null,
+      "holds": [
+        "incomplete",
+        "unproven",
+        "tier1_not_now"
+      ],
+      "flags": [
+        "Said ₱20–25k, payslip showed ₱4,000"
+      ],
+      "leftOverPhp": 4000,
+      "callLines": [
+        "Your payslip shows about ₱4,000 a month, not ₱20–25k — right?",
+        "You don’t pay any loan, lending app or pay-later right now — right?",
+        "You pay no rent, and someone else pays the bills — right?",
+        "Payday is the 15th and 30th — right?",
+        "This loan is for food, paid back from your next payday — right?"
+      ],
+      "outcome": "held",
+      "notYetReason": null,
+      "appCard": null,
+      "mismatch": null,
+      "tier1": {
+        "pass": false,
+        "reasons": [
+          "No bill was read",
+          "No e-wallet history was read",
+          "Some answers are missing for the income the proof shows",
+          "Said at least twice what the proof shows",
+          "Flag: Said ₱20–25k, payslip showed ₱4,000"
+        ]
+      }
+    },
+    "p_profile": {
+      "monthly_income": "under_10k",
+      "income_type": "full-time",
+      "monthly_expenses": "under_50"
+    }
+  },
+  "on": {
+    "p_result": {
+      "said": "b20",
+      "shown": "u10",
+      "shownPhp": 4000,
+      "tier": null,
+      "group": null,
+      "start": null,
+      "mode": null,
+      "holds": [
+        "incomplete",
+        "unproven",
+        "pay_paper"
+      ],
+      "flags": [
+        "Said ₱20–25k, payslip showed ₱4,000"
+      ],
+      "leftOverPhp": 4000,
+      "callLines": [
+        "Your payslip shows about ₱4,000 a month, not ₱20–25k — right?",
+        "You don’t pay any loan, lending app or pay-later right now — right?",
+        "You pay no rent, and someone else pays the bills — right?",
+        "Payday is the 15th and 30th — right?",
+        "This loan is for food, paid back from your next payday — right?"
+      ],
+      "outcome": "held",
+      "notYetReason": null,
+      "appCard": null,
+      "mismatch": null,
+      "tier1": {
+        "pass": false,
+        "reasons": [
+          "No bill was read",
+          "No e-wallet history was read",
+          "Some answers are missing for the income the proof shows",
+          "Said at least twice what the proof shows",
+          "Flag: Said ₱20–25k, payslip showed ₱4,000"
+        ]
+      },
+      "pay_wait": {
+        "wait": "papers_pay_lands",
+        "answer": "other_account",
+        "kind": "gcash_history",
+        "shown": 4000,
+        "line": "💼 Pay account: said ₱20–25k, their GCash shows ₱4,000 a month; says the rest is in another account; we wait for that account’s history, it is on their list.",
+        "not_final": {
+          "tier": "u10",
+          "group": "g1"
+        }
+      }
+    },
+    "p_profile": {
+      "monthly_income": "under_10k",
+      "income_type": "full-time",
+      "monthly_expenses": "under_50"
+    }
+  }
+}

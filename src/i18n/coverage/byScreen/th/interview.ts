@@ -212,7 +212,8 @@ export const thInterview: Record<string, string> = {
    'One week': 'หนึ่งสัปดาห์',
    '15 days (kinsenas)': '15 วัน (kinsenas)',
    'One month': 'หนึ่งเดือน',
-   'About how much money do you keep each month?': 'แต่ละเดือนคุณได้รับเงินจริงประมาณเท่าไหร่?',
+   'In a normal month, how much money reaches you, after deductions and costs?':
+      'ในเดือนปกติ มีเงินถึงมือคุณเท่าไหร่ หลังหักรายการต่าง ๆ และค่าใช้จ่ายแล้ว',
    'No need to be exact. In one month, how many pesos come to you? Example: 12000':
       'ไม่ต้องเป๊ะ ในหนึ่งเดือนมีเงินเข้ามาถึงคุณกี่เปโซ? ตัวอย่าง: 12000',
    'Tap the one closest to what you keep in a month.': 'แตะข้อที่ใกล้เคียงกับเงินที่คุณได้รับจริงในหนึ่งเดือนที่สุด',

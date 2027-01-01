@@ -19,7 +19,8 @@ import { oldLoanLeft, PAGE_INBOX_URL, SITE_URL } from './loanAccess.ts';
 import { DAY_MIN, HOUR_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { lastOutgoingMessengerAt, type MessengerCard, sendMessengerMessage, sendTikTokText, TIKTOK_INBOX_URL } from './sendpulse.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
-import { alertTeam, pingTeam, postToTicket } from './supportTickets.ts';
+import { pingReplyWait } from './replyWaitCard.ts';
+import { alertTeam, postToTicket } from './supportTickets.ts';
 import { smartAckText } from './messengerSmartAck.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -292,7 +293,9 @@ export const buildMessengerPing = (opts: {
    const keyboard: TelegramInlineKeyboard = [[{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]];
    if (opts.borrower) keyboard.push([{ text: '👤 Borrower in admin', url: adminUserUrl(opts.borrower.id, opts.borrower.username) }]);
    if (opts.incomeDoc) keyboard.push([{ text: '📄 Income docs', url: INCOME_DOCS_ADMIN_URL }]);
-   return { text, keyboard };
+   /** What stands under the message, for the card with more than one (replyWaitCard.ts). */
+   const under = [opts.incomeDoc, opts.closed ? CLOSED_LINES[opts.closed] : null, 'Reply in the Page inbox.'].filter((l): l is string => Boolean(l));
+   return { text, keyboard, under };
 };
 
 // "It's not working" in English or Filipino/Taglish: the person is stuck somewhere in the app.
@@ -528,7 +531,16 @@ export const openMessengerTicket = async (
       );
    } else {
       const ping = buildMessengerPing({ facebookName: input.facebookName, borrower, body, startsConversation, incomeDoc, closed: closed.state });
-      await pingTeam(svc, ping.text, ping.keyboard, 'messenger_alert_chat_id');
+      await pingReplyWait(svc, {
+         contactId: input.contactId,
+         userId: borrower?.id ?? null,
+         name: borrower?.display_name?.trim() || input.facebookName || borrower?.username || null,
+         text: input.text,
+         hasFile: input.hasAttachment,
+         at: input.at,
+         ping,
+         under: ping.under
+      });
    }
    if (borrower && !input.hidden && looksStuck(input.text)) await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
 

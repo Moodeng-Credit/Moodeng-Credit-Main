@@ -15,6 +15,7 @@ import { formatRp, ID_GUIDE_KEYS, type IdGuideKey, idCallback, idUsdLeft, isIdMe
 import { idLocaleOf, type IdLocale, loadIdStatus } from './idTrack.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { withToday } from './aiToday.ts';
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch } from './mainAi.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -108,6 +109,7 @@ const ask = async (system: string, user: string): Promise<{ data: unknown; ms: n
       });
       if (!res.ok) return { data: null, ms: Date.now() - t0, error: `${aiName(res)} ${res.status}` };
       const reply = await res.json();
+      logAiUsage('id_helper', MODEL, chatTokens(reply));
       return { data: JSON.parse(reply?.choices?.[0]?.message?.content ?? '{}'), ms: Date.now() - t0 };
    } catch (err) {
       return { data: null, ms: Date.now() - t0, error: err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'unreachable' };

@@ -5,10 +5,11 @@ import posthog from 'posthog-js';
 
 import { chipClass as chip, CountChips, FAMILY_COPY, labelClass as label } from '@/components/aboutYou/familyParts';
 import FamilyStage from '@/components/aboutYou/FamilyStage';
+import type { FirstQuestionsPlace } from '@/components/aboutYou/FirstQuestions';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
-import { type AboutGender, MAX_AGE, MIN_AGE, parkAboutYou, saveAboutYou } from '@/lib/aboutYou';
+import { type AboutGender, MAX_AGE, MIN_AGE, saveAboutYou } from '@/lib/aboutYou';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 const ART = {
@@ -74,20 +75,29 @@ const COPY = {
    }
 } satisfies Record<LocaleCode, Record<string, string>>;
 
-const track = (action: 'shown' | 'answered' | 'save_failed', source: string, extra?: Record<string, unknown>) => {
+/** Only for someone with kids, in place under that row. NEEDS A NATIVE SPEAKER CHECK for fil / id / th / vi. */
+const IN_SCHOOL: Record<LocaleCode, string> = {
+   en: 'How many are in school?',
+   fil: 'Ilan ang nag-aaral?',
+   id: 'Berapa yang masih sekolah?',
+   th: 'กำลังเรียนอยู่กี่คน',
+   vi: 'Bao nhiêu bé đang đi học?'
+};
+
+const track = (action: 'shown' | 'answered' | 'save_failed', where: FirstQuestionsPlace, extra?: Record<string, unknown>) => {
    try {
-      posthog.capture('about_you_step', { action, source, ...extra });
+      // source as it always was. With has_account the counts from before 2027-01-02, when sign-up asked this first, stay apart.
+      posthog.capture('about_you_step', { action, source: where === 'screen' ? 'screen' : 'signup', where, has_account: true, ...extra });
    } catch {
       // Analytics must never block the step.
    }
 };
 
 /**
- * "About you" — one card after "Who invited you?" on sign-up and pre-screening: Woman / Man (hippo
- * tiles), age (number), kids (0–5+), other people who live on their money (0–5+). Signed out the answers are parked and saved after sign-up;
- * signed in they're saved now — a failed save never blocks them (they can go on).
+ * "About you": Woman / Man (hippo tiles), age (number), kids (0–5+), other people who live on their money (0–5+). Shown once, right after the
+ * account (FirstQuestions.tsx). With kids, one more row in place: how many are in school; it may stay empty. A failed save never blocks them (they can go on).
  */
-export default function AboutYouStep({ source, signedIn, onDone }: { source: 'signup' | 'screen'; signedIn: boolean; onDone: () => void }) {
+export default function AboutYouStep({ where, onDone }: { where: FirstQuestionsPlace; onDone: () => void }) {
    const { locale } = useLocalization();
    const copy = COPY[locale] ?? COPY.en;
    const family = FAMILY_COPY[locale] ?? FAMILY_COPY.en;
@@ -95,11 +105,12 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
    const [ageText, setAgeText] = useState('');
    const [kids, setKids] = useState<number | null>(null);
    const [others, setOthers] = useState<number | null>(null);
+   const [inSchool, setInSchool] = useState<number | null>(null);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
 
-   useEffect(() => track('shown', source), [source]);
+   useEffect(() => track('shown', where), [where]);
 
    const age = Number(ageText);
    const tooYoung = ageText.length === 2 && age < MIN_AGE;
@@ -120,6 +131,12 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
    /** The open one gets a line around it, where the tap brought them. */
    const mark = (word: string) => (asked && missing === word ? ' rounded-[16px] outline outline-2 outline-offset-4 outline-[#c2410c]' : '');
 
+   const pickKids = (n: number) => {
+      setKids(n);
+      // Fewer kids than they said are in school: asked again.
+      if (inSchool !== null && inSchool > n) setInSchool(null);
+   };
+
    const finish = async () => {
       if (busy) return;
       if (!ready) {
@@ -130,22 +147,19 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
          });
          return;
       }
-      const answers = { gender, age, kids, others };
-      if (!signedIn) {
-         parkAboutYou(answers);
-      } else {
-         setBusy(true);
-         const ok = await saveAboutYou(answers);
-         setBusy(false);
-         // One retry shown; a second failure lets them go on (the card isn't worth losing a borrower).
-         if (!ok && !failedOnce) {
-            setFailedOnce(true);
-            setError(copy.error);
-            track('save_failed', source);
-            return;
-         }
+      const answers = { gender, age, kids, others, ...(kids > 0 && inSchool !== null ? { kidsInSchool: inSchool } : {}) };
+      setBusy(true);
+      const ok = await saveAboutYou(answers);
+      setBusy(false);
+      // One retry shown; a second failure lets them go on (the card isn't worth losing a borrower).
+      if (!ok && !failedOnce) {
+         setFailedOnce(true);
+         setError(copy.error);
+         track('save_failed', where);
+         return;
       }
-      track('answered', source, { gender, age, kids, others });
+      // That it was answered, never the number.
+      track('answered', where, { gender, age, kids, others, ...(kids > 0 ? { school_answered: inSchool !== null } : {}) });
       onDone();
    };
 
@@ -217,8 +231,17 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
                      spots.current.kids = el;
                   }}
                >
-                  <CountChips label={family.kids} onPick={setKids} testId="about-kids" value={kids} />
+                  <CountChips label={family.kids} onPick={pickKids} testId="about-kids" value={kids} />
                </div>
+               {kids ? (
+                  <CountChips
+                     label={IN_SCHOOL[locale] ?? IN_SCHOOL.en}
+                     onPick={setInSchool}
+                     testId="about-in-school"
+                     upTo={kids}
+                     value={inSchool}
+                  />
+               ) : null}
                <div
                   className={mark(family.others) || undefined}
                   ref={(el) => {
