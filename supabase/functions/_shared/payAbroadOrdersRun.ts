@@ -359,6 +359,14 @@ export const borrowerSent = async (
       .select('id')
       .maybeSingle();
    if (!saved) return { ok: false, why: 'changed' };
+   // A payment on its way must not make the loan late: when the deadline is near, the loan's due day moves one day (the
+   // database decides, 20270102230000_pay_abroad_on_time.sql; an hourly job does the same while the order runs).
+   try {
+      const { error: keepError } = await svc.rpc('pay_abroad_keep_on_time', { p_order: order.id });
+      if (keepError) console.warn('payAbroad keep on time', keepError.message ?? keepError);
+   } catch (err) {
+      console.warn('payAbroad keep on time', err instanceof Error ? err.message : err);
+   }
    try {
       const [chat, { data: who }] = await Promise.all([
          getSetting(svc, 'team_group_chat_id'),
