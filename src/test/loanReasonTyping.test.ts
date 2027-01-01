@@ -44,7 +44,7 @@ function Board() {
       isSubmitting: false,
       availableCreditLimit: 20,
       requireBorrowerContextStep: false,
-      startOnReferralStep: false
+      offersInviteCode: false
    });
    // Told of every time the form, or anything in it, was drawn.
    return createElement(Profiler, { id: 'form', onRender: () => void (draws += 1) }, form);

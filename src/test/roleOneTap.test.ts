@@ -11,6 +11,7 @@ const world = vi.hoisted(() => ({
    track: { isLoading: false, isIndo: false },
    invite: null as string | null,
    save: vi.fn(),
+   next: vi.fn(),
    toast: vi.fn()
 }));
 vi.mock('react-redux', async (real) => ({
@@ -20,9 +21,10 @@ vi.mock('react-redux', async (real) => ({
 }));
 vi.mock('@/store/slices/authSlice', async (real) => ({ ...(await real<object>()), updateUserRole: (role: string) => world.save(role) }));
 vi.mock('@/views/indonesia/idFlow', async (real) => ({ ...(await real<object>()), useIdTrackStatus: () => world.track }));
+vi.mock('@/lib/setupPath', () => ({ WALLET_SETUP_PATH: '/onboarding/wallet', setupPath: () => world.next() }));
 vi.mock('@/components/ToastSystem/hooks/useToast', () => ({ useToast: () => ({ showToast: world.toast }) }));
 vi.mock('@/lib/affiliateInvite', async (real) => ({ ...(await real<object>()), readParkedAffiliateInvite: () => world.invite }));
-vi.mock('@/i18n/LocalizationProvider', async (real) => ({ ...(await real<object>()), useLocalization: () => ({ locale: 'en' }) }));
+vi.mock('@/i18n/LocalizationProvider', async (real) => ({ ...(await real<object>()), useLocalization: () => ({ locale: 'en', locales: [], chooseLocale: () => undefined }) }));
 
 const { default: RolePage } = await import('@/app/role-selection/page');
 
@@ -48,6 +50,7 @@ beforeEach(() => {
    Object.assign(world, { user: { id: 'u1' }, checked: true, track: { isLoading: false, isIndo: false }, invite: null });
    world.save.mockReset().mockResolvedValue({});
    world.toast.mockReset();
+   world.next.mockReset().mockResolvedValue('/onboarding/connect');
    host = document.createElement('div');
    document.body.append(host);
    root = createRoot(host);
@@ -59,7 +62,7 @@ afterEach(() => {
 
 describe('borrow or lend', () => {
    it.each([
-      ['I want to borrow', 'borrower', '/onboarding/welcome'],
+      ['I want to borrow', 'borrower', '/onboarding/connect'],
       ['I want to lend', 'lender', '/onboarding/wallet']
    ])('"%s": one tap saves %s and goes to %s', async (words, role, next) => {
       await show();
@@ -79,6 +82,14 @@ describe('borrow or lend', () => {
       expect(world.save).toHaveBeenCalledTimes(1);
    });
 
+   it('saved, and where she goes is not known yet: the card keeps working, nothing else shows', async () => {
+      world.next.mockReturnValue(new Promise(() => undefined));
+      await show();
+      await tap('I want to borrow');
+      expect(where()).toBe('role page');
+      expect(cards()[0].getAttribute('aria-busy')).toBe('true');
+   });
+
    it('the save fails: the error shows and both cards work again', async () => {
       const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       world.save.mockRejectedValueOnce(new Error('down'));
@@ -87,7 +98,7 @@ describe('borrow or lend', () => {
       expect(world.toast).toHaveBeenCalledTimes(1);
       expect(cards().every((b) => !b.disabled)).toBe(true);
       await tap('I want to borrow');
-      expect(where()).toBe('/onboarding/welcome');
+      expect(where()).toBe('/onboarding/connect');
       quiet.mockRestore();
    });
 
@@ -100,7 +111,7 @@ describe('borrow or lend', () => {
       world.track = { isLoading: false, isIndo: false };
       await show();
       expect(world.save.mock.calls).toEqual([['borrower']]);
-      expect(where()).toBe('/onboarding/welcome');
+      expect(where()).toBe('/onboarding/connect');
    });
 
    it('on the Indonesia track after all: that track, and no role is saved', async () => {

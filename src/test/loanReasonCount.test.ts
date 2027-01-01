@@ -49,7 +49,7 @@ function Board() {
       isSubmitting: false,
       availableCreditLimit: 20,
       requireBorrowerContextStep: false,
-      startOnReferralStep: false
+      offersInviteCode: false
    });
 }
 

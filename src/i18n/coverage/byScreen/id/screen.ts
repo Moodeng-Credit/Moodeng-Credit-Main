@@ -1253,5 +1253,20 @@ export const idScreen: Record<string, string> = {
       'Ada beberapa pembayaran ke aplikasi dan situs. Kira-kira berapa sebulan?',
    // The slide that sends a video answer.
    'Slide to send your video': 'Geser untuk kirim videomu',
-   'Send my video': 'Kirim videoku'
+   'Send my video': 'Kirim videoku',
+   // The start card and "Before you record" (2027-01-01): one small step first, Emma's line, what is done already.
+   'Start with your name. We go one small step at a time.': 'Mulai dengan namamu. Kita jalan selangkah demi selangkah.',
+   'Hi, I’m Emma from Moodeng. This helps me and the team get to know you before you apply.':
+      'Hai, aku Emma dari Moodeng. Ini membantu aku dan tim mengenalmu sebelum kamu mengajukan.',
+   'Account made': 'Akun sudah dibuat',
+   'We can message you': 'Kami bisa mengirimimu pesan',
+   'Then a few questions, a short video, your job and your income.': 'Lalu beberapa pertanyaan, video singkat, pekerjaanmu, dan penghasilanmu.',
+   'Then a few questions and a short video.': 'Lalu beberapa pertanyaan dan video singkat.',
+   'Then a few questions.': 'Lalu beberapa pertanyaan.',
+   'About 30 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.':
+      'Sekitar 30 menit semuanya, sedikit demi sedikit. Berhenti kapan saja: jawabanmu kami simpan selama 20 jam.',
+   'About 15 minutes in all, in small parts. Stop any time: we keep your answers for 20 hours.':
+      'Sekitar 15 menit semuanya, sedikit demi sedikit. Berhenti kapan saja: jawabanmu kami simpan selama 20 jam.',
+   'Just be yourself. It doesn’t have to be perfect.': 'Jadi dirimu sendiri saja. Tidak harus sempurna.',
+   'Emma, co-founder of Moodeng Credit': 'Emma, salah satu pendiri Moodeng Credit'
 };

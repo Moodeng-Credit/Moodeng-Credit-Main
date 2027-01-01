@@ -6,6 +6,7 @@
 // Switch: telegram_bot_settings 'video_hear_gate' = on, read through public.video_hear_gate_on() once when the
 // page loads. Off, not loaded yet, or any error = no test, straight to the video as before.
 // Never a wall: after MAX_SOUND_TRIES, or when our side can't say, they go on; the team sees what the test said.
+// From the first miss the screen also offers "Go on to the video" under "Try again" (owner, 2027-01-01).
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export const MAX_SOUND_TRIES = 3;

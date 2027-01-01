@@ -161,7 +161,9 @@ export function SoundTest({
             </PrimaryButton>
          ) : null}
          {phase === 'checking' ? <PrimaryButton disabled>{L('checking')}</PrimaryButton> : null}
-         {phase === 'idle' && failed && !usedUp && tries >= 2 ? <GhostButton onClick={onDone}>{L('goOn')}</GhostButton> : null}
+         {/* From the first miss (owner, 2027-01-01; it was the second): 33 of 83 people were told their sound was bad,
+             and the video after this has its own check. "Try again" stays the main button. */}
+         {phase === 'idle' && failed && !usedUp && tries >= 1 ? <GhostButton onClick={onDone}>{L('goOn')}</GhostButton> : null}
       </div>
    );
 }
