@@ -66,3 +66,4 @@
 [data-testid=limit-spin] .purse-near,[data-testid=today-card] .purse-near{color:#40344f}
 .dark [data-testid=limit-spin] .purse-near,.dark [data-testid=today-card] .purse-near{color:#d9cfea}
 .dark [data-testid=limit-spin] .purse-near button,.dark [data-testid=today-card] .purse-near button{color:#c4b8ff!important}
+.wyg-mine .wyg-see{display:block;min-height:44px;margin-left:auto;padding:4px 0;border:0;background:none;color:#4a35c9!important;font:inherit;font-weight:800;text-align:right;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

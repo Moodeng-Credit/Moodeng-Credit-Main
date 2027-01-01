@@ -10,10 +10,14 @@
 // The whole list comes once a day, at 6 AM. At 12 PM, 6 PM and 12 AM it only comes when "your move" is not what the last
 // list said (somebody new, somebody done), and then says that first (2027-01-01: four times a day the same people).
 //
+// With telegram_bot_settings.queue_ready_part = 'on' a third part names who is ready and has no loan yet (queueReady.ts). Those people
+// stand there and in no other part, and it never makes one of the later posts go out by itself.
+//
 // Switch: telegram_bot_settings.queue_post. Chat: queue_post_chat_id, else the pre-screening group, where the 09:10 post is.
 import { adminProfileUrl } from './adminProfile.ts';
 import { onBoard, type StuckPerson } from './closeBoard.ts';
 import { type PathFacts, personPath } from './personPath.ts';
+import { readReadyFacts, readyIds, readyPart, type ReadyFacts } from './queueReady.ts';
 import { type Gaps, missingOf, type OpenItem, openItems } from './stuckItems.ts';
 import { looksLikeNo, onList, quietAtBottom, warningsOf } from './stuckList.ts';
 import { short } from './teamCard.ts';
@@ -126,8 +130,8 @@ export const changeLines = (change: QueueChange, name: (id: string) => string | 
       })
       .join('');
 
-/** The post. null = nobody got stuck in the last 48 hours and nobody waits for us. Pure. */
-export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<string, PathFacts>, now: number, changed = ''): QueuePost | null {
+/** The post. null = nobody got stuck in the last 48 hours and nobody waits for us (and, with `facts`, nobody is ready). Pure. */
+export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<string, PathFacts>, now: number, changed = '', facts: readonly ReadyFacts[] = []): QueuePost | null {
    const recent = (p: QueuePerson) => at(p) > 0 && now - at(p) <= QUEUE_HOURS * HOUR;
    const cardOf = (p: QueuePerson) => {
       const facts = pathBy.get(p.user_id) ?? p.path;
@@ -138,24 +142,30 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
       // Who looks like a no gets no card on Home, but still waits for our yes or no: never missing here.
       .filter((p) => (onBoard(p, now) && (p.whose === 'us' || recent(p))) || (p.whose === 'us' && looksLikeNo(p) && onList(p, now)))
       .map(cardOf);
-   if (!cards.length) return null;
    type Card = (typeof cards)[number];
    // No day known = at the end.
    const longest = (a: Card, b: Card) => (at(a.p) || now) - (at(b.p) || now);
 
    // Ours, also when it is their move but something of theirs waits for our look. Everybody else is in one group only.
    const mine = (c: Card) => c.p.whose === 'us' || c.us.length > 0;
-   const ours = cards.filter(mine).sort(longest);
-   const rest = cards.filter((c) => !mine(c));
+   // Something of theirs waits for our look: that is our move, and they stay there. The money for a request on the board is not that.
+   const held = new Set(cards.filter((c) => (c.p.stage === 'board' ? c.us.some((i) => i.key !== 'funded') : mine(c))).map((c) => c.p.user_id));
+   const ready = facts.length ? readyPart(all.filter((p) => !held.has(p.user_id)), facts, now) : null;
+   if (!cards.length && !ready) return null;
+   const there = (p: QueuePerson) => ready?.ids.has(p.user_id) ?? false;
+   const waiting = cards.filter(mine).sort(longest);
+   // A request on the board for over a day is said in the ready part. It stays in `mine`: it has not been done.
+   const ours = waiting.filter((c) => !there(c.p));
+   const rest = cards.filter((c) => !mine(c) && !there(c.p));
    const theirs = rest.filter((c) => c.p.whose === 'them');
    // The fewest left first: one more thing and they are through.
    const past = theirs.filter((c) => !EARLY_STAGES.includes(c.p.stage)).sort((a, b) => a.missing - b.missing || longest(a, b));
    // Their move for longer than that: on Stuck people, not by name here. Without this line nobody knew they were there.
    const older = all.filter(
-      (p) => p.whose === 'them' && at(p) > 0 && !recent(p) && onBoard(p, now) && !EARLY_STAGES.includes(p.stage) && !mine(cardOf(p))
+      (p) => p.whose === 'them' && at(p) > 0 && !recent(p) && onBoard(p, now) && !EARLY_STAGES.includes(p.stage) && !there(p) && !mine(cardOf(p))
    ).length;
    const early = (stages: readonly string[]) => theirs.filter((c) => stages.includes(c.p.stage)).length;
-   const quiet = all.filter((p) => recent(p) && !looksLikeNo(p) && quietAtBottom(p, now)).length;
+   const quiet = all.filter((p) => recent(p) && !looksLikeNo(p) && quietAtBottom(p, now) && !there(p)).length;
    const system = rest.filter((c) => c.p.whose === 'system').length;
    const booked = rest.filter((c) => c.p.whose !== 'them' && c.p.whose !== 'system' && c.p.stage === 'call').length;
    const other = rest.length - theirs.length - system - booked;
@@ -195,6 +205,7 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
       parts.push(more(past.length, THEIRS_MAX));
       if (older) parts.push(`\n${older}${past.length ? ' more' : ''} ${older === 1 ? 'waits' : 'wait'} on them for over 2 days: Admin → Stuck people`);
    }
+   if (ready) parts.push(...ready.parts);
    if (nothing.length) parts.push(`\n\n💤 Nothing to do: ${nothing.map(([n, words]) => `${n} ${words}`).join(' · ')}`);
 
    const buttons = ours.slice(0, BUTTONS_MAX).map(({ p }, i) => ({ text: `${i + 1}. ${short(nameOf(p), 24)}`, url: adminProfileUrl(p.user_id) }));
@@ -204,7 +215,7 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
       people: cards.length,
       ours: ours.length,
       missing: past.length,
-      mine: ours.map((c) => c.p.user_id)
+      mine: waiting.map((c) => c.p.user_id)
    };
 }
 
@@ -283,7 +294,7 @@ const namesOf = async (svc: any, ids: string[], all: readonly QueuePerson[]): Pr
    return known;
 };
 
-const KEYS = ['queue_post', 'queue_post_chat_id', 'stuck_post_chat_id', 'prescreen_chat_id', 'queue_post_last', 'queue_post_ours'];
+const KEYS = ['queue_post', 'queue_post_chat_id', 'stuck_post_chat_id', 'prescreen_chat_id', 'queue_post_last', 'queue_post_ours', 'queue_ready_part'];
 /**
  * Sends it, once per slot: everybody at 6 AM, at the other three only when "your move" changed since the last list.
  * Never throws: the cards on Home are made after it.
@@ -308,20 +319,23 @@ export async function postQueue(
       if (setting('queue_post').toLowerCase() !== 'on') return 'switched off';
       const slot = queueSlot(now);
       if (setting('queue_post_last') >= slot) return 'already sent';
-      const plain = queuePost(all, pathBy, now);
-      if (!plain) return 'nobody in the queue';
+      const full = isFullSlot(slot);
+      const facts = setting('queue_ready_part').toLowerCase() === 'on' ? await readReadyFacts(svc, readyIds(all)) : [];
+      const plain = queuePost(all, pathBy, now, '', facts);
+      // Somebody who is ready is no reason for a later post.
+      if (!plain || (!full && facts.length && !queuePost(all, pathBy, now))) return 'nobody in the queue';
       const chat = setting('queue_post_chat_id') || setting('stuck_post_chat_id') || setting('prescreen_chat_id');
       if (!chat) return 'no chat set';
       const last = readLastList(setting('queue_post_ours'));
-      const change = last && !isFullSlot(slot) ? oursChange(last.ids, plain.mine) : null;
-      if (last && !isFullSlot(slot) && !change) {
+      const change = last && !full ? oursChange(last.ids, plain.mine) : null;
+      if (last && !full && !change) {
          await save('queue_post_last', slot);
          return 'nothing changed';
       }
       let found = plain;
       if (change) {
          const names = await namesOf(svc, [...change.fresh, ...change.done], all);
-         found = queuePost(all, pathBy, now, changeLines(change, (id) => names.get(id))) ?? plain;
+         found = queuePost(all, pathBy, now, changeLines(change, (id) => names.get(id)), facts) ?? plain;
       }
       const post = withKeptQuiet(found, await readKeptQuiet(svc, now, last?.at));
       // Saved first: a run that comes twice never posts twice.

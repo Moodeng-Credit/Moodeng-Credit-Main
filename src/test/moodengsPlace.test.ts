@@ -240,6 +240,9 @@ describe('her place, mounted', () => {
       await tap('[data-testid=room-yes]');
       expect(w.spend).toBe(34);
       expect(pieces()).toEqual(['mat']);
+      // (it waits for the room to be in view, then drops into its place)
+      for (let i = 0; i < 60 && !host.querySelector('[data-piece=mat].in'); i++)
+         await act(async () => void (await new Promise((ok) => setTimeout(ok, 50))));
       expect(host.querySelector('[data-room]')?.textContent).toContain('Thank you! Look at my room.');
       expect(host.querySelector('[data-roomrow=mat]')?.getAttribute('data-state')).toBe('owned');
       expect(host.querySelector('[data-roomspend]')?.textContent).toBe('Pandesal to spend: 34');

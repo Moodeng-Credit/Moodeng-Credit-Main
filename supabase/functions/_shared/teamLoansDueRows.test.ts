@@ -74,3 +74,18 @@ Deno.test('a row carries the account id for the link, and which part of a loan i
    );
    assertEquals(rows.map((r) => [r.userId, r.part, r.owedUsd, r.loanLeftUsd]), [['u1', 'part 1 of 2', 10, 20]]);
 });
+
+Deno.test('what they promised: asked only when the switch is on, and unreadable leaves the list as it is', async () => {
+   const asked: unknown[] = [];
+   const at = (answer: unknown) => ({
+      ...db({ loans: [lent('l1', 'u1', '2026-10-20'), lent('l2', 'u2', '2026-10-21')], users: people, loan_not_counted: [] }),
+      rpc: (fn: string, args: unknown) => (asked.push([fn, args]), Promise.resolve(answer))
+   });
+   const good = { data: [{ loan_id: 'l2', promised_on: '2026-10-30', extended_to: null, asked_days: false, no_answer: false }], error: null };
+   const off = await loadTeamDueRows(at(good), now);
+   assertEquals([asked.length, off.some((r) => 'said' in r)], [0, false]);
+   const on = await loadTeamDueRows(at(good), now, { said: true });
+   assertEquals(asked, [['loans_due_said', { p_loans: ['l1', 'l2'] }]]);
+   assertEquals(on.map((r) => r.said?.promised_on ?? null), [null, '2026-10-30']);
+   assertEquals((await loadTeamDueRows(at({ data: null, error: { message: 'no such function' } }), now, { said: true })).length, 2);
+});

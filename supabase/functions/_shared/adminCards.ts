@@ -75,6 +75,7 @@ export type AskingKind =
    | 'in_call' // ref = user id, extra.starts
    | 'help' // ref = user id
    | 'cashout_help' // ref = user id
+   | 'reply_wait' // ref = messenger_contacts.contact_id (_shared/replyWaitCard.ts)
    | 'person_decide' // ref = user id
    | 'bets' // ref = proof_requests id or receipt_bets id
    | 'file_find' // ref = the file's etag
