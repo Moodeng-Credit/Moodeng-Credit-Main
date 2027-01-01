@@ -29,7 +29,7 @@ export type Sellers = { fiat: string; side: Side; usdt: number; bankRate: number
 const WHY: Record<string, string> = {
    bad_currency: 'Type the currency as three letters, like MOP or HKD.',
    bad_amount: 'Type an amount between $1 and $2,000.',
-   no_rate: 'No bank rate for this currency today, so the cost can’t be worked out. Try again in a few minutes.',
+   no_rate: 'No market rate for this currency today, so the cost can’t be worked out. Try again in a few minutes.',
    binance_down: 'Binance did not answer. Try again in a minute.'
 };
 
@@ -149,7 +149,7 @@ const ORDER_WHY: Record<string, string> = {
    seller_gone: 'That seller is no longer on the list for this amount. Find sellers again.',
    seller_refuses: 'That seller’s terms refuse a payment from another person’s account.',
    binance_down: 'Binance did not answer. Try again in a minute.',
-   no_rate: 'No bank rate for this currency today. Try again in a few minutes.',
+   no_rate: 'No market rate for this currency today. Try again in a few minutes.',
    no_order: 'That order was not found.',
    order_over: 'That order is over. Start a new one.',
    no_yes: 'Tick that the seller said yes first.',

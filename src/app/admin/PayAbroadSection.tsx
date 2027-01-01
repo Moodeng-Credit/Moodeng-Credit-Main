@@ -105,7 +105,7 @@ function SellerRow({ choice, fiat, side, showTerms }: { choice: Choice; fiat: st
          <div className="money-row-amount">
             <span className="money-num">{localMoney(choice.local, fiat)}</span>
             <small>
-               {usd(choice.extraUsd)} {side === 'pay_in' ? 'over' : 'under'} the bank rate
+               {usd(choice.extraUsd)} {side === 'pay_in' ? 'over' : 'under'} the market rate
             </small>
          </div>
          {showTerms ? (
@@ -406,11 +406,13 @@ export default function PayAbroadSection() {
                               </dd>
                            </div>
                            <div>
-                              <dt>Bank rate today</dt>
+                              {/* George, 2027-01-01: nobody gets "the bank rate". This is the market's middle rate, a yardstick only; what matters is
+                                  the comparison with GCrypto and PDAX, which have no public price (not built yet). */}
+                              <dt>Market rate today</dt>
                               <dd>{sellers.bankRate.toFixed(3)}</dd>
                            </div>
                            <div>
-                              <dt>{payingIn ? 'Seller takes over the bank rate' : 'Seller pays under the bank rate'}</dt>
+                              <dt>{payingIn ? 'Seller takes over the market rate' : 'Seller pays under the market rate'}</dt>
                               <dd>
                                  {usd(best.extraUsd)} ({percent(best.extraShare)})
                               </dd>
