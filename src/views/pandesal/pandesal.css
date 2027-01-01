@@ -364,6 +364,9 @@
 .pdl-hub .tile[data-tile=rush]{min-height:84px}
 .pdl-hub .tile[data-tile=rush] .art{height:78px;bottom:0;right:34px}
 .pdl-hub .tile[data-tile=rush] p{padding-right:110px}
+.pdl-hub .tile[data-tile=dress]{min-height:112px}
+.pdl-hub .tile[data-tile=dress] p{padding-right:112px}
+.pdl-hub .tile[data-tile=dress] .art{position:absolute!important;height:106px;right:26px;bottom:-2px}
 .pdl-hub .tile.stall{background:#fbe9c9 url(/pandesal/bg-stall.webp) center 30%/cover;min-height:112px}
 .pdl-hub .tile.stall h3,.pdl-hub .tile.stall p{position:relative;z-index:2}
 .pdl-hub .tile.stall::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,250,238,.97) 0,rgba(255,250,238,.93) 52%,rgba(255,250,238,0) 84%)}
