@@ -12,6 +12,7 @@ import {
    type PrevRun,
    WINDOWS
 } from '../_shared/clarityDigest.ts';
+import { loadWalletLast } from '../_shared/walletLast.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
@@ -285,14 +286,15 @@ async function clarityDigest(supabase: any, body: any): Promise<Response> {
       }
    }
 
-   const digest = composeDigest({ now, days: window.days, people: window.people, clarity, prev });
+   const walletLast = await loadWalletLast(supabase);
+   const digest = composeDigest({ now, days: window.days, people: window.people, clarity, prev, walletLast });
    const lines = [...digest.lines];
 
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
    if (window.people.length < MIN_PEOPLE_FOR_AI) {
       lines.push('', `🤖 No AI summary: ${window.people.length} new borrower${window.people.length === 1 ? '' : 's'} is too few to read patterns.`);
    } else if (apiKey) {
-      const findings = await askDeepSeek(apiKey, digest.aiInput).catch((err) => {
+      const findings = await askDeepSeek(apiKey, digest.aiInput, walletLast).catch((err) => {
          problems.push(`AI summary: ${err instanceof Error ? err.message : err}`);
          return [] as string[];
       });

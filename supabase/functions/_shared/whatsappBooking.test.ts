@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { bookedText, formatCallTime, inWindow, nearestText, pickSlot, toBookingWindow } from './whatsappBooking.ts';
+import { bookedText, formatCallTime, inWindow, nearestText, pickSlot, toBookingWindow, whoCanBook } from './whatsappBooking.ts';
+import { fakeBotDb } from './testBotDb.ts';
 
 // Now: Monday 26 Oct 2026, 09:00 in Jakarta (02:00 UTC).
 const NOW = Date.parse('2026-10-26T02:00:00Z');
@@ -64,4 +65,18 @@ Deno.test('English list rows map too, and the confirmation asks for an English r
    assertEquals(toBookingWindow('Other time'), 'other');
    assert(bookedText(tomorrow10, null, 'en').includes('write your loan request in English'));
    assert(bookedText(tomorrow10, null, 'id').includes('bahasa Inggris'));
+});
+
+Deno.test('JADWAL without a wallet: held up only while "wallet last" is off', async () => {
+   const user = { id: 'u', user_role: 'borrower', wallet_address: null, messenger_verified_at: 'x', income_type: 'full-time', whatsapp_number: '6281200000000', is_test: false };
+   const reason = async (settings: Record<string, string>, over = {}, gated = true) =>
+      (await whoCanBook(fakeBotDb({ user: { ...user, ...over }, gated, settings }).svc, 'c')).reason;
+   const on = { wallet_last: 'on' };
+   assertEquals(await reason({}), 'walletFirst');
+   assertEquals(await reason(on), null);
+   assertEquals(await reason(on, { messenger_verified_at: null }), 'facebookFirst');
+   assertEquals(await reason(on, { income_type: null }), 'aboutFirst');
+   assertEquals(await reason(on, {}, false), 'noCallNeeded');
+   // The Indonesia track, lenders and people we turned down: the same either way.
+   for (const over of [{ market: 'ID' }, { user_role: 'lender' }, { loan_access_status: 'rejected' }]) assertEquals(await reason(on, over), await reason({}, over));
 });
