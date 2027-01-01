@@ -811,6 +811,7 @@ export function HistoryCard({
    const L = useL(lang);
    const [pages, setPages] = useState<File[]>([]);
    const n = pages.length;
+   const lostPages = useLostFile('iv-pages', n > 0).lost;
    useEffect(() => {
       if (n === 1) stage({ lines: [{ text: L('hL1') }] });
       else if (n >= 4) stage({ lines: [{ text: L('hL4') }] });
@@ -821,6 +822,11 @@ export function HistoryCard({
    return (
       <>
          <Body>
+            {lostPages && !n ? (
+               <p className="cap rise" data-testid="lost-pages" role="status">
+                  {L('lostPages')}
+               </p>
+            ) : null}
             <div className="howto rise">
                <span>{L('hS1')}</span>
                <em>›</em>

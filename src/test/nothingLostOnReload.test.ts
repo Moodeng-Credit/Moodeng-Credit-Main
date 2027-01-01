@@ -14,7 +14,7 @@ import { PendingPaymentLine } from '@/components/PendingPaymentLine';
 import { TOAST_CONFIGS } from '@/components/ToastSystem/config/toastConfig';
 import { isToastActionAvailable } from '@/components/ToastSystem/config/utils';
 
-import { TypeBox } from '@/app/screen/intake/interviewCards/cards';
+import { HistoryCard, TypeBox } from '@/app/screen/intake/interviewCards/cards';
 import { AnswerRecorder } from '@/app/screen/page';
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
 import { clearPendingBasePayment, markPendingBasePaymentHeld, registerPendingBasePayment } from '@/lib/basePayReconciliation';
@@ -152,6 +152,11 @@ describe('the interview', () => {
       await type('input', 'I sell fish');
       await reload(box);
       expect(valueOf('input')).toBe('I sell fish');
+   });
+   it('pages that were picked and not sent are said', async () => {
+      writeKept('iv-pages', true);
+      await show(h(HistoryCard, { lang: 'en', said: true, busy: false, max: 8, stage: () => undefined, onSend: () => undefined }));
+      expect(at('lost-pages')?.textContent).toBe('The page was loaded again. Please pick your pictures again.');
    });
    it('a recording that was not sent is said, with no blame', async () => {
       const recorder = h(AnswerRecorder, { busy: false, keepKey: 'x:intro', onUse: () => undefined } as never);
