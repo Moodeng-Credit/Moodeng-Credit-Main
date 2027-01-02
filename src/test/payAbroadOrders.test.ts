@@ -109,7 +109,7 @@ describe('the borrower’s card', () => {
          [{ state: 'getting_ready', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'] }, 'Do not send anything yet.'],
          [{ state: 'time_up', id: 'o1' }, 'Do not send money now.'],
          [
-            { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 },
+            { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15, hours: null },
             'Tap only when you are at your phone'
          ],
          [{ state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72, needsTap: false }, 'Do not pay again.'],
@@ -165,7 +165,7 @@ describe('the borrower’s card', () => {
 });
 
 describe('the ready check, the scam guard and a payment that needs a look', () => {
-   const READY: Card = { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 };
+   const READY: Card = { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15, hours: null };
 
    it('asks if they are at their phone before anything is bought, and tells the team on the tap', async () => {
       io.invoke.mockResolvedValue({ data: { ok: true }, error: null });
