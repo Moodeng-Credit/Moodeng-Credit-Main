@@ -11,7 +11,8 @@ import {
    coinTick,
    depositStands,
    moveAmount,
-   moveIn
+   moveIn,
+   testCashIn
 } from './payAbroadCashIn.ts';
 import { type Answer, queryOf } from './payAbroadRefill.ts';
 
@@ -198,4 +199,16 @@ Deno.test('the move is written the one way the database lets through', async () 
    assert(rule.test(query({ type: 'MAIN_FUNDING', asset: 'USDT', amount: '15.009999' })));
    assert(!rule.test(query({ type: 'FUNDING_MAIN', asset: 'USDT', amount: '15' })));
    assert(!rule.test(query({ type: 'MAIN_FUNDING', asset: 'USDT', amount: '15', type2: 'x' })));
+});
+
+Deno.test('the test only reads, and shows no whole address', async () => {
+   const asked: string[] = [];
+   const got = await testCashIn(null, (method, path) => {
+      asked.push(method);
+      if (path.endsWith('/address')) return Promise.resolve(ok({ coin: 'USDC', address: `0x${'a'.repeat(36)}bcde` }));
+      if (path.endsWith('/hisrec')) return Promise.resolve(ok(DEPOSIT));
+      return Promise.resolve({ status: 400, body: { code: -1002, msg: 'no' } });
+   });
+   assertEquals(asked, ['GET', 'GET', 'GET']);
+   assertEquals([got.address, got.deposit?.counts, got.moves?.ok], ['…bcde', 'in', false]);
 });
