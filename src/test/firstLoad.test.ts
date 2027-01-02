@@ -98,11 +98,12 @@ describe('the first script', () => {
 
    // 2027-01-02: 31 KB of it was for some people only, and the next addition by anybody would have stopped the build check.
    it.each([
-      ['what lies over the pages of somebody signed in', /\/(SignedInExtras|GuestAccountGate|AccountMergeGate|DuplicateAccountGate|OtherAccountCard|NewUserPauseGate)\.tsx$/],
+      ['what lies over the pages of somebody signed in', /\/(SignedInExtras|GuestAccountGate|AccountMergeGate|DuplicateAccountGate|OtherAccountCard|NewUserPause\w+)\.tsx$/],
       ['the notices for somebody signed in', /\/(ExpiredLoanRequestNotifier|SocialContactRequiredNotifier|VerifiedCelebrationNotifier|KycDeclinedNotifier)\.tsx$/],
-      ['what only a lender sees', /\/(LenderFundingPrompt|LenderHomeScreenPushPrompt|LenderPopupShell)\.tsx$|loanNote\/fundingPopup\.ts$/],
+      ['what only a lender sees', /\/(LenderFundingPrompt|LenderHomeScreenPushPrompt|LenderPopupShell)\.tsx$|views\/lender\//],
       ['the screens for Facebook\u2019s browser', /\/(InAppBrowserNotice|OpenInBrowserScreen|MenuGuide|BrowserBadge|LateFilm)\.tsx$/],
       ['the contact card, the Indonesian pages and the friend rewards', /\/ContactLinesCard\.tsx$|views\/indonesia\/|hooks\/useFriendReferrals\.ts$/],
+      ['the header and footer of the public pages', /\/(MarketingPageShell|SiteLayout|Footer|Header|UserAvatar)\.tsx$/],
       ['the made-up answers of the preview pages', /previewPages\.tsx$|creditRecordSample\.ts$|lib\/spinWheel\.ts$/]
    ])('leaves out %s', (_what, files) => {
       const seen = reach('src/main.tsx');
@@ -111,7 +112,7 @@ describe('the first script', () => {
 
    it('asks for them at the start when this visit can need them, not after the page', () => {
       const app = readFileSync('src/App.tsx', 'utf8');
-      const start = app.slice(app.indexOf('if (hasStoredSession()) {'), app.indexOf('function Layout('));
+      const start = app.slice(app.indexOf('if (hasStoredSession()) {'), app.indexOf('const MarketingPageShell'));
       for (const part of ['SignedInExtras', 'InAppBrowserNotice', 'OpenInBrowserScreen']) expect(start).toContain(`void ${part}.preload()`);
    });
 

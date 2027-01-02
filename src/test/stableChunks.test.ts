@@ -1,12 +1,12 @@
 // Which built file each part of the first load goes into (scripts/stableChunks.ts). The built files themselves are checked by
 // scripts/check-first-load.mjs, in CI after the build.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { wrongTies } from '../../scripts/check-first-load.mjs';
-import { firstLoadGroups, type ModuleFacts, withWordsFromPage, WORDS_LOADER } from '../../scripts/stableChunks';
+import { firstLoadGroups, type ModuleFacts, MORE, withWordsFromPage, WORDS_LOADER } from '../../scripts/stableChunks';
 
 const NPM = '/repo/node_modules/.pnpm/x/node_modules';
 /** A made-up app: file → [what it imports, what it loads later, its code]. */
@@ -42,9 +42,10 @@ const FILES: Record<string, [string[], string[]?, string?]> = {
       `export { default as Check, default as CheckIcon } from './icons/check.js';\nexport { default as X } from './icons/x.js';\nexport { default as Zap } from './icons/zap.js';`
    ],
    [`${LUCIDE}/icons/check.js`]: [[`${LUCIDE}/createLucideIcon.js`]],
-   '/src/page.tsx': [['/src/words.ts', '/src/only-page.ts', `${NPM}/axios/index.js`]]
+   '/src/page.tsx': [['/src/words.ts', '/src/only-page.ts', '/src/views/indonesia/ui.tsx', `${NPM}/axios/index.js`]],
+   '/src/views/indonesia/ui.tsx': [['/src/words.ts', '/src/only-ui.ts', '/src/ui.css', `${NPM}/axios/index.js`]]
 };
-const groups = firstLoadGroups('index.html', app(FILES));
+const groups = firstLoadGroups('index.html', app(FILES), Object.keys(FILES));
 
 describe('the files of the first load', () => {
    it('packages by themselves, shared code by itself, and the start with what only it needs', () => {
@@ -57,6 +58,9 @@ describe('the files of the first load', () => {
          '/src/loads-later.ts': 'app-loaders',
          '/src/needs-loader.ts': 'app-loaders',
          '/src/words.ts': 'app-loaders',
+         // What most pages use and the start does not, with what it needs of ours.
+         '/src/views/indonesia/ui.tsx': 'app-more',
+         '/src/only-ui.ts': 'app-more',
          // The two icons it shows and what every icon needs. Not the third, which only the list names.
          [`${LUCIDE}/icons/check.js`]: 'app-shared',
          [`${LUCIDE}/icons/x.js`]: 'app-shared',
@@ -65,10 +69,19 @@ describe('the files of the first load', () => {
    });
 
    it('never an import the wrong way: shared code needs no loader, a library needs neither', () => {
-      const level = ['lib-helpers', 'lib-react', 'lib-supabase', 'lib-posthog', 'styles', 'app-shared', 'app-loaders', 'index'];
+      const level = ['lib-helpers', 'lib-react', 'lib-supabase', 'lib-posthog', 'styles', 'app-shared', 'app-loaders', 'app-more', 'index'];
       const at = (id: string) => level.indexOf(groups.get(id) ?? 'index');
       for (const [id, [now]] of Object.entries(FILES))
          for (const next of now) if (groups.has(id) && groups.has(next)) expect(at(next), `${id} > ${next}`).toBeLessThanOrEqual(at(id));
+   });
+});
+
+describe('app-more', () => {
+   it('starts from files that are there, and the first load needs none of it', () => {
+      for (const file of MORE) expect(existsSync(`.${file}`), file).toBe(true);
+      const inFirst = { ...FILES, '/src/only-start.ts': [['/src/deep.ts', '/src/views/indonesia/ui.tsx']] as [string[]] };
+      // Somebody imports it at the start again: then it belongs to the first load, and the size check counts it.
+      expect(firstLoadGroups('index.html', app(inFirst), Object.keys(inFirst)).get('/src/views/indonesia/ui.tsx')).not.toBe('app-more');
    });
 });
 

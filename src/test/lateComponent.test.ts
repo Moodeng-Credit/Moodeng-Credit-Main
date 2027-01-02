@@ -1,5 +1,5 @@
 // Cards and windows over the page that come from a file of their own (src/lib/lateComponent.tsx, App.tsx).
-import { act, createElement as h } from 'react';
+import { act, createElement as h, type ReactNode, Suspense } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SafariHelpSheet from '@/components/SafariHelpSheet';
 import { SAFARI_HELP_EVENT } from '@/lib/inAppBrowser';
 import { lateComponent } from '@/lib/lateComponent';
+import { lazyPage, lazyShell } from '@/lib/lazyPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('posthog-js', () => ({ default: { capture: vi.fn() } }));
@@ -65,5 +66,20 @@ describe('something over the page that is loaded later', () => {
       await show(h(SafariHelpSheet));
       await act(async () => void window.dispatchEvent(new CustomEvent(SAFARI_HELP_EVENT, { detail: { copied: true } })));
       await vi.waitFor(() => expect(host.textContent).toContain('Open in external browser'));
+   });
+});
+
+describe('the header and footer around a public page', () => {
+   it('the page is asked for together with them, not after them', async () => {
+      let comes: (m: { default: (p: { children: ReactNode }) => ReactNode }) => void = () => undefined;
+      const Shell = lazyShell(() => new Promise((done) => (comes = done)));
+      const load = vi.fn(async () => ({ default: () => h('p', null, 'The blog') }));
+      const Page = lazyPage(load);
+      await show(h(Suspense, { fallback: 'wait' }, h(Shell, null, h(Page))));
+      expect(host.textContent).toBe('wait');
+      expect(load).toHaveBeenCalledTimes(1);
+      await act(async () => comes({ default: ({ children }) => h('main', null, 'Header', children) }));
+      await vi.waitFor(() => expect(host.textContent).toBe('HeaderThe blog'));
+      expect(load).toHaveBeenCalledTimes(1);
    });
 });

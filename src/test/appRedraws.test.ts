@@ -61,16 +61,14 @@ vi.mock('@/components/auth/PendingCodeBanner', () => ({ PendingCodeBanner: nothi
 vi.mock('@/components/BottomNav', () => ({ default: nothing }));
 vi.mock('@/components/DuplicateAccountGate', () => ({ DuplicateAccountGate: nothing }));
 vi.mock('@/components/ExpiredLoanRequestNotifier', () => ({ ExpiredLoanRequestNotifier: nothing }));
-vi.mock('@/components/Footer', () => ({ default: nothing }));
 vi.mock('@/components/funding/LenderFundingPrompt', () => ({ LenderFundingPrompt: nothing }));
 vi.mock('@/components/funding/LenderHomeScreenPushPrompt', () => ({ default: nothing }));
 vi.mock('@/components/GuestAccountGate', () => ({ GuestAccountGate: nothing }));
-vi.mock('@/components/Header/Header', () => ({ default: nothing }));
 vi.mock('@/components/InAppBrowserNotice', () => ({ default: nothing }));
 vi.mock('@/components/landing/LandingSessionCookie', () => ({ LandingSessionCookie: nothing }));
 vi.mock('@/components/Loading', () => ({ default: nothing }));
 vi.mock('@/components/marketing/MarketingPageShell', () => ({ default: nothing }));
-vi.mock('@/components/NewUserPauseGate', () => ({ NewUserPauseGate: nothing, NewUserPauseScreen: nothing }));
+vi.mock('@/components/NewUserPauseGate', () => ({ NewUserPauseGate: nothing }));
 vi.mock('@/components/onboarding/JourneyNudgeHost', () => ({ JourneyNudgeHost: nothing }));
 vi.mock('@/components/OpenInBrowserPrompt', () => ({ default: nothing, OpenInBrowserScreen: { preload: async () => undefined } }));
 vi.mock('@/components/SafariHelpSheet', () => ({ default: nothing }));

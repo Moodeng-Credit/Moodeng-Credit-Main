@@ -9,12 +9,9 @@ import { AdminGuard } from '@/components/AdminGuard';
 import { PendingCodeBanner } from '@/components/auth/PendingCodeBanner';
 import BottomNav from '@/components/BottomNav';
 import { BottomNavActionProvider } from '@/components/BottomNavActionContext';
-import Footer from '@/components/Footer';
-import Header from '@/components/Header/Header';
 import { LandingSessionCookie } from '@/components/landing/LandingSessionCookie';
 import Loading from '@/components/Loading';
 import LoanFormLink from '@/components/LoanFormLink';
-import MarketingPageShell from '@/components/marketing/MarketingPageShell';
 import { JourneyNudgeHost } from '@/components/onboarding/JourneyNudgeHost';
 import OpenInBrowserPrompt, { OpenInBrowserScreen } from '@/components/OpenInBrowserPrompt';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
@@ -46,7 +43,7 @@ import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { hasStoredSession } from '@/lib/inAppHandoff';
 import { lateComponent } from '@/lib/lateComponent';
-import { lazyPage, PageLoadBoundary } from '@/lib/lazyPage';
+import { lazyPage, lazyShell, PageLoadBoundary } from '@/lib/lazyPage';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
@@ -238,15 +235,9 @@ const AgenciesPreview = lazy(() => import('@/views/dashboard-v2/AgenciesPreview'
 const StuckPreview = lazy(() => import('@/views/dashboard-v2/StuckPreview'));
 const AdminHomePreview = lazy(() => import('@/views/dashboard-v2/AdminHomePreview'));
 
-function Layout({ children }: { children: React.ReactNode }) {
-   return (
-      <div className="flex flex-col min-h-screen">
-         <Header />
-         <main className="flex-grow">{children}</main>
-         <Footer />
-      </div>
-   );
-}
+// Around the public pages. Each brings its page with it (lazyShell).
+const MarketingPageShell = /* @__PURE__ */ lazyShell(() => import('@/components/marketing/MarketingPageShell'));
+const Layout = /* @__PURE__ */ lazyShell(() => import('@/components/SiteLayout'));
 
 // Tansan hook: caps + fiesta games (/play, /play/cap) load as their own chunk.
 const TansanPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/TansanPage'));

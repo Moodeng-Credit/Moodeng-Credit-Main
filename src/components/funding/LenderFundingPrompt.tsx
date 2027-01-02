@@ -5,7 +5,7 @@ import { useLocation } from 'react-router-dom';
 
 import { walletPage } from '@/lib/walletPage';
 import type { RootState } from '@/store/store';
-import { clearPendingFundLoanId, getPendingFundLoanId } from '@/views/lender/loanNote/fundingPopup';
+import { clearPendingFundLoanId, getPendingFundLoanId } from '@/views/lender/loanNote/pendingFundLoan';
 
 // Only for a lender who came from a loan link: everyone else never downloads it.
 const LenderFundLoanModal = walletPage(() => import('@/views/lender/loanNote/LenderFundLoanModal'));

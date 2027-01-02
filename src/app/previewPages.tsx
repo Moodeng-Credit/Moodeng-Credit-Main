@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import CreditRecordPage from '@/app/r/page';
 import MyRecordPage from '@/app/record/page';
 import SpinPage from '@/app/spin/page';
-import { NewUserPauseScreen } from '@/components/NewUserPauseGate';
+import { NewUserPauseScreen } from '@/components/NewUserPauseScreen';
 
 import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';

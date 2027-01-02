@@ -10,7 +10,7 @@ import type { RootState } from '@/store/store';
 // while WhatsApp reminders are switched on (the same switch the database check reads).
 // `known`: the WhatsApp switch has answered (or isn't needed), so `any` can be acted on (the /connect gate waits for it).
 export const useMissingContactLines = (): { messenger: boolean; whatsapp: boolean; any: boolean; known: boolean } => {
-   const user = useSelector((state: RootState) => state.auth.user);
+   const user = useSelector((state: RootState) => state.auth?.user);
    // One question for every card and gate that needs it (each used to ask on its own, on every page).
    const { data: whatsappSwitch, isFetching } = useQuery({
       queryKey: ['whatsapp-reminders-switch', user?.id ?? ''],

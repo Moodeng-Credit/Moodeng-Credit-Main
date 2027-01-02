@@ -59,33 +59,74 @@ const withImports = (start: string, bundle: Record<string, Chunk>, seen = new Se
    return seen;
 };
 
-/** Address → the files its page needs beyond the ones every page loads. */
-export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Record<string, string[]> => {
-   const sources = pageSources(appSource);
+/**
+ * What lies over the pages for some people only (src/lib/lateComponent.tsx), and who they are: a test the small script can do before the app runs.
+ * It was in the main file for everybody until 2027-01-02. Asked for together with the main file, it is there as early as it was.
+ */
+export const PRELOADED_EXTRAS: Array<{ sources: string[]; when: string }> = [
+   // Somebody is signed in: the same question as hasStoredSession (src/lib/inAppHandoff.ts).
+   {
+      sources: [
+         'src/components/SignedInExtras',
+         // In app-more (scripts/stableChunks.ts), which most pages of a signed-in person need.
+         'src/views/indonesia/ui'
+      ],
+      when: '/(?:^|;\\s*)sb-[a-z0-9]+-auth-token(?:\\.0)?=/i.test(document.cookie)'
+   },
+   // app-more again, for the first pages of somebody who is not signed in: they use it too.
+   { sources: ['src/views/indonesia/ui'], when: '/^\\/(sign-in|sign-up|screen)(\\/|$)/.test(p)' },
+   // "Open Moodeng in Chrome / Safari": only on these two pages and in these browsers (src/lib/openInBrowserPrompt.ts).
+   {
+      sources: ['src/components/OpenInBrowserScreen'],
+      when: "(p==='/sign-in'||p==='/sign-up')&&/FBA[NV]|FB_IAB|FB4A|FBIOS|Instagram|Messenger/i.test(navigator.userAgent)"
+   }
+];
+
+const finder = (bundle: Record<string, Chunk>) => {
    const names = Object.keys(bundle);
    const everyPage = new Set(names.filter((name) => isStart(bundle[name])).flatMap((name) => [...withImports(name, bundle)]));
-   const fileHolding = (source: string, route: string) => {
+   const fileHolding = (source: string, whose: string) => {
       const isIt = (id?: string | null) =>
          (id ?? '')
             .replace(/\\/g, '/')
             .replace(/\.(tsx|ts)$/, '')
             .endsWith(`/${source}`);
       const chunk = names.find((name) => isIt(bundle[name].facadeModuleId)) ?? names.find((name) => (bundle[name].moduleIds ?? []).some(isIt));
-      if (!chunk) throw new Error(`routePreloads: no built file holds ${source} (for ${route})`);
+      if (!chunk) throw new Error(`routePreloads: no built file holds ${source} (for ${whose})`);
       return chunk;
    };
    const everyPageStyles = new Set([...everyPage].flatMap((name) => [...(bundle[name].viteMetadata?.importedCss ?? [])]));
+   /** The files these need beyond the ones every page loads. */
+   return (sourcesWanted: string[], whose: string): string[] => {
+      const scripts = [...new Set(sourcesWanted.flatMap((file) => [...withImports(fileHolding(file, whose), bundle)]))].filter((name) => !everyPage.has(name));
+      // Their style files too: the page is not shown before those are in, and the app would only ask for them once it runs.
+      const styles = new Set(scripts.flatMap((name) => [...(bundle[name].viteMetadata?.importedCss ?? [])]).filter((name) => !everyPageStyles.has(name)));
+      return [...styles, ...scripts];
+   };
+};
+
+/** Address → the files its page needs beyond the ones every page loads. */
+export const routeFiles = (bundle: Record<string, Chunk>, appSource: string): Record<string, string[]> => {
+   const sources = pageSources(appSource);
+   const filesFor = finder(bundle);
    const out: Record<string, string[]> = {};
    for (const [route, page] of Object.entries(PRELOADED_ROUTES)) {
       const source = sources[page];
       if (!source) throw new Error(`routePreloads: App.tsx has no lazyPage called ${page} (for ${route})`);
-      const wanted = [source, ...(usesWallet(appSource, page) ? [WALLET_STACK] : [])];
-      const scripts = [...new Set(wanted.flatMap((file) => [...withImports(fileHolding(file, route), bundle)]))].filter((name) => !everyPage.has(name));
-      // Their style files too: the page is not shown before those are in, and the app would only ask for them once it runs.
-      const styles = new Set(scripts.flatMap((name) => [...(bundle[name].viteMetadata?.importedCss ?? [])]).filter((name) => !everyPageStyles.has(name)));
-      out[route] = [...styles, ...scripts];
+      out[route] = filesFor([source, ...(usesWallet(appSource, page) ? [WALLET_STACK] : [])], route);
    }
    return out;
+};
+
+type Extra = { when: string; files: string[] };
+/** The files of PRELOADED_EXTRAS, each with its question. */
+export const extraFiles = (bundle: Record<string, Chunk>): Extra[] => {
+   const filesFor = finder(bundle);
+   // Their style files, if they ever get one, come with them as always.
+   return PRELOADED_EXTRAS.map(({ sources, when }) => ({
+      when,
+      files: filesFor(sources, 'PRELOADED_EXTRAS').filter((name) => name.endsWith('.js'))
+   }));
 };
 
 /** The script for index.html. Files are listed once and pointed at by number, to keep it small. */
@@ -95,6 +136,12 @@ export const preloadScript = (routes: Record<string, string[]>, base = '/'): str
    return `(function(){var f=${JSON.stringify(files)},r=${JSON.stringify(byNumber)},p=location.pathname.replace(/\\/+$/,'').replace(/^\\/screen\\/[^/]+$/,'/screen');(r.hasOwnProperty(p)?r[p]:[]).forEach(function(i){var l=document.createElement('link');if(/\\.css$/.test(f[i])){l.rel='preload';l.as='style'}else l.rel='modulepreload';l.crossOrigin='';l.href=${JSON.stringify(base)}+f[i];document.head.appendChild(l)})})();`;
 };
 
+/** The one for PRELOADED_EXTRAS. */
+export const extrasScript = (extras: Extra[], base = '/'): string =>
+   `(function(){var p=location.pathname.replace(/\\/+$/,'');function g(f){f.forEach(function(u){var l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=${JSON.stringify(base)}+u;document.head.appendChild(l)})}${extras
+      .map(({ when, files }) => `if(${when})g(${JSON.stringify(files)});`)
+      .join('')}})();`;
+
 export const routePreloadsPlugin = (readApp: () => string): Plugin => ({
    name: 'route-preloads',
    apply: 'build',
@@ -102,11 +149,17 @@ export const routePreloadsPlugin = (readApp: () => string): Plugin => ({
       order: 'post',
       handler(html, ctx) {
          if (!ctx.bundle) return html;
-         const script = preloadScript(routeFiles(ctx.bundle as unknown as Record<string, Chunk>, readApp()));
+         const bundle = ctx.bundle as unknown as Record<string, Chunk>;
+         const script = preloadScript(routeFiles(bundle, readApp()));
          // After the stylesheet, on purpose: a script there can't run until the stylesheet is in, so these files never
          // compete with it for a slow line. (The browser's "first paint" number reads later on these pages than what
          // people see: it misses the hippo fading in and waits for the font. Filmed: hippo at 2.8 s, 3.0 s before.)
-         return { html, tags: [{ tag: 'script', children: script, injectTo: 'head' }] };
+         // The other one before it, on purpose: it is some 12 KB that used to be in the main file, and a card that lies over the page (confirm your
+         // email) came while the page itself was still loading. After the stylesheet it came 2 seconds later.
+         const start = html.search(/<script[^>]*type="module"/);
+         if (start < 0) throw new Error('routePreloads: index.html has no main file to put the small script in front of');
+         const extras = `<script>${extrasScript(extraFiles(bundle))}</script>\n      `;
+         return { html: html.slice(0, start) + extras + html.slice(start), tags: [{ tag: 'script', children: script, injectTo: 'head' }] };
       }
    }
 });

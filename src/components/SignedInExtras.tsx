@@ -2,12 +2,15 @@ import { AccountMergeGate } from '@/components/AccountMergeGate';
 import { DuplicateAccountGate } from '@/components/DuplicateAccountGate';
 import { ExpiredLoanRequestNotifier } from '@/components/ExpiredLoanRequestNotifier';
 import { LenderFundingPrompt } from '@/components/funding/LenderFundingPrompt';
-import LenderHomeScreenPushPrompt from '@/components/funding/LenderHomeScreenPushPrompt';
 import { GuestAccountGate } from '@/components/GuestAccountGate';
 import { NewUserPauseGate } from '@/components/NewUserPauseGate';
 import { SocialContactRequiredNotifier } from '@/components/SocialContactRequiredNotifier';
 import { KycDeclinedNotifier } from '@/components/verification/KycDeclinedNotifier';
 import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedCelebrationNotifier';
+
+import { lateComponent } from '@/lib/lateComponent';
+
+const LenderHomeScreenPushPrompt = lateComponent(() => import('@/components/funding/LenderHomeScreenPushPrompt').then((m) => m.default));
 
 // What lies over the pages of somebody who is signed in, each with its own rule for who sees it. App.tsx loads it as one file, only for them
 // (lateComponent): somebody who opens the first screen or signs up never downloads it. Nothing in here may be needed before there is a user.

@@ -20,7 +20,8 @@ import type { LoanNotePageData } from '@/lib/loanNotes/types';
 import { VISITOR_BORROWER_NAME } from '@/lib/visitor';
 import type { RootState } from '@/store/store';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
-import { setPendingFundLoanId, useFundingSentences } from '@/views/lender/loanNote/fundingPopup';
+import { useFundingSentences } from '@/views/lender/loanNote/fundingPopup';
+import { setPendingFundLoanId } from '@/views/lender/loanNote/pendingFundLoan';
 import { type BuyResult, buyStepToPaymentStage, useBuyLoanNote } from '@/views/lender/loanNote/useBuyLoanNote';
 
 const usd = (n: number) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} USDC`;

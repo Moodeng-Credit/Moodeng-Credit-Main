@@ -15,7 +15,7 @@ import type { Plugin } from 'vite';
 
 /** Groups of scripts/stableChunks.ts: the first style file, and our own code that many pages name. */
 const STYLES = 'styles';
-const SHARED = ['app-shared', 'app-loaders'];
+const SHARED = ['app-shared', 'app-loaders', 'app-more'];
 
 type Chunk = {
    name: string;
