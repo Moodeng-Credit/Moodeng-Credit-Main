@@ -21,8 +21,8 @@ const SAVED = JSON.stringify({
 
 const open = async () => {
    vi.resetModules();
-   const { config } = await import('@/config/wagmiConfig');
-   await vi.waitFor(() => expect(config._internal.store.persist.hasHydrated()).toBe(true));
+   const { config, savedWallet } = await import('@/config/wagmiConfig');
+   await vi.waitFor(() => expect(savedWallet.hasHydrated()).toBe(true));
    return config;
 };
 type Config = Awaited<ReturnType<typeof open>>;

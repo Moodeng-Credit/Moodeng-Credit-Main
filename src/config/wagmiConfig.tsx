@@ -308,7 +308,10 @@ export const config = createConfig({
 // It is only a name without the wallet behind it, and paying with it says "connector.getChainId is not a function". `current` goes too: with it left,
 // wagmi calls a cancelled connect "connected".
 const dropSavedWallet = () => config.setState((state) => ({ ...state, connections: new Map(), current: null, status: 'disconnected' }));
-const savedWallet = config._internal.store.persist;
+// wagmi's own type for this is `never` here: it needs zustand's persist types, which we do not install.
+export const savedWallet = (
+   config._internal.store as unknown as { persist: { hasHydrated: () => boolean; onFinishHydration: (done: () => void) => () => void } }
+).persist;
 if (savedWallet.hasHydrated()) dropSavedWallet();
 else savedWallet.onFinishHydration(dropSavedWallet);
 
