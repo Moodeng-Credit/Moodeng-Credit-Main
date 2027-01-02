@@ -74,6 +74,7 @@ import { safeCard, type TeamCard, toDiscord, toTelegram } from './teamCard.ts';
 import { askToUnlockPdf, isLockedPdf, withOwnNames } from './lockedPdfAsk.ts';
 import type { GamblingBackup } from './gamblingBackup.ts';
 import { GAMBLING_CAP, gamblingLines, gamblingMerchantsFrom, keepEarlierGambling, listedGamblingNames, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { type GradeLoad, isTooBig, measureGradeLoad, tooBigLine } from './gradeSize.ts';
 import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos } from './leftOutRead.ts';
 import { keptAnswers, keptNotes, type LatePapers, latePapersOf } from './latePapers.ts';
@@ -250,6 +251,8 @@ export type PreScreenGrade = {
    gambling_backup?: GamblingBackup | null;
    /** Goals, evidence, answer (goalCheck.ts): what each question came to, and what did not fit. Only with the switch on. */
    goal_check?: GoalCheck | GoalCheckFailed | null;
+   /** The files were too big to load together: nothing was read and there is no score (gradeSize.ts). */
+   too_big?: GradeLoad | null;
 };
 
 /**
@@ -954,9 +957,14 @@ export async function gradePreScreening(
    const row = data as Row | null;
    if (error || !row) return { ok: false, error: 'not found' };
    if (row.status === 'open') return { ok: false, error: 'not sent yet' };
+   // Too big to load together: the worker runs out of memory and the whole call dies (546), so nothing is loaded and no AI is asked (gradeSize.ts).
+   const load = await measureGradeLoad(svc, BUCKET, row);
+   const tooBig = isTooBig(load);
+   // A score that is there stays, and a try-out, a second read or papers sent later save nothing without a read.
+   if (tooBig && (late || trial || opts.mainOnly || row.grade?.overall != null)) return { ok: false, error: 'files too big for the AI', too_big: load, problems: [tooBigLine(load)] };
 
    const transcripts: Record<string, string | null> = {};
-   const problems: string[] = [];
+   const problems: string[] = tooBig ? [tooBigLine(load)] : [];
    // Income questions also upload a bill (kind bill: costs, never income) and their GCash / bank history (kind
    // gcash). The history IS proof of income for the grader (2026-12-02: 9 of 11 income-question applicants were
    // graded "no proof of income uploaded" because only unlabelled files were read). Proof first, history after,
@@ -990,8 +998,8 @@ export async function gradePreScreening(
    // Papers sent after Send: checked for gambling apart from the rest, so a find there never turns anyone down by itself.
    const latePapers = latePapersOf(allFiles);
    const latePaths = new Set(latePapers.map((f) => f.path));
-   /** Papers the AI was not given: they did not fit next to the videos. */
-   let notRead: string[] = [];
+   /** Papers the AI was not given: they did not fit next to the videos, or nothing was loaded at all. */
+   let notRead: string[] = tooBig ? latePapers.map((f) => f.path) : [];
    // The answers as they were graded (null = all is graded again, as before).
    const kept = late ? keptAnswers(row.grade, row.questions) : null;
 
@@ -1051,7 +1059,7 @@ export async function gradePreScreening(
    /** Not a failure: nothing is saved, posted or counted, and it is asked again after the batch (preScreenCatchUp.wakeSignups). */
    const waiting = () => ({ ok: false, waits: true as const, error: 'waits for Claude', problems });
    // Photos they sent during the questions and then replaced or left out: read next to the grade, on their own.
-   const leftOutRead = trial ? Promise.resolve(row.grade?.left_out_photos ?? null) : merchants.then((list) =>
+   const leftOutRead = trial || tooBig ? Promise.resolve(row.grade?.left_out_photos ?? null) : merchants.then((list) =>
       checkLeftOutPhotos(svc, {
          id: row.id,
          token: row.token,
@@ -1065,7 +1073,7 @@ export async function gradePreScreening(
    );
    const lateRead = late
       ? Promise.resolve(late.marks)
-      : trial
+      : trial || tooBig
       ? Promise.resolve(row.grade?.late_papers?.files ?? [])
       : merchants.then((list) =>
            checkLatePapers(svc, {
@@ -1079,7 +1087,7 @@ export async function gradePreScreening(
               ...line
            })
         );
-   if (geminiKey) {
+   if (geminiKey && !tooBig) {
       try {
          const download = async (path: string) => {
             const file = await svc.storage.from(BUCKET).download(path);
@@ -1299,8 +1307,9 @@ export async function gradePreScreening(
    // Gemini is the only AI (mainAi.ts): no backup score. Nothing is saved, so the sign-up stays as it was and the
    // 30-min sweep grades it again (preScreenCatchUp.ts). Out of tries = it goes to the team as failed, to open by hand.
    const onlyGemini = !gemini && (await geminiOnly());
-   if (onlyGemini && !geminiKey) problems.push('gemini: no key');
-   if (onlyGemini && (row.ai_retries ?? 0) < MAX_TRIES) {
+   if (onlyGemini && !geminiKey && !tooBig) problems.push('gemini: no key');
+   // Too big is the same at every try: saved at once.
+   if (onlyGemini && !tooBig && (row.ai_retries ?? 0) < MAX_TRIES) {
       console.warn(`pre-screening ${id} waits for Gemini: ${problems.join(' | ').slice(0, 300)}`);
       return { ok: false, error: 'waiting for Gemini', problems };
    }
@@ -1312,7 +1321,7 @@ export async function gradePreScreening(
    }
    if (gemini) {
       // Graded by Gemini above.
-   } else if (onlyGemini) {
+   } else if (onlyGemini || tooBig) {
       // No score: saved as failed below.
    } else if (!apiKey) problems.push('DEEPSEEK_API_KEY not set');
    else {
@@ -1531,13 +1540,15 @@ export async function gradePreScreening(
          : [];
    const betting = gamblingLines({ gambling: gamblingNow, late_papers: lateNow, left_out_photos: leftOut, gambling_backup: backupNow });
    if (openedPaths.length) pdfUnlock ??= await howOpened(svc, BUCKET, openedPaths);
+   // Too big: the first line says it all, and nobody "looks again by ourselves" at a sign-up without a score (lateCopies.signDue). The mark itself stays.
+   const notLookedLine = tooBig ? null : notLookedNow?.line;
    const grade: PreScreenGrade = {
       ...built,
       overall,
       verdict: verdictFor(overall),
       answers,
       flags: [
-         ...[betting.history, betting.backup, betting.late, betting.leftOut, sampleLine, madeUpLine, garbledLine, notLookedNow?.line].filter((f): f is string => !!f),
+         ...[betting.history, betting.backup, betting.late, betting.leftOut, sampleLine, madeUpLine, garbledLine, notLookedLine].filter((f): f is string => !!f),
          ...(lying ? [LYING_NOTE] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
@@ -1546,7 +1557,7 @@ export async function gradePreScreening(
          ...(built.flags ?? []),
          ...earlierNotes
       ].slice(0, 12).concat(goalLines),
-      graded_by: gemini?.by ?? (gemini || onlyGemini ? GEMINI_MODEL : 'deepseek'),
+      graded_by: gemini?.by ?? (gemini || onlyGemini || tooBig ? GEMINI_MODEL : 'deepseek'),
       ...(gemini ? { setting_cut: cut.points ? cut : null, lying_down: lying } : {}),
       urgency: urgency ? { urgent: urgency.urgent, caps: urgency.caps } : null,
       ...(medQ ? { medical } : {}),
@@ -1570,7 +1581,8 @@ export async function gradePreScreening(
       ...(leftOut ? { left_out_photos: leftOut } : {}),
       ...(lateNow ? { late_papers: lateNow } : {}),
       ...(backupNow ? { gambling_backup: backupNow } : {}),
-      ...(goalNow ? { goal_check: goalNow } : {})
+      ...(goalNow ? { goal_check: goalNow } : {}),
+      ...(tooBig ? { too_big: load } : {})
    };
    const failed = grade.overall == null;
    if (failed && opts.mainOnly) return { ok: false, error: 'main AI gave no score', problems };
@@ -1644,7 +1656,7 @@ export async function gradePreScreening(
          buttons
       };
       const post = safeCard(() => preScreenCard(input), { title: `🎥 Pre-screening: ${row.name}`, url: cardUrl(id), buttons });
-      await tellTeam(svc, post, id, true, await jobFiles(svc, row), Boolean(intakeResult), row.user_id);
+      await tellTeam(svc, post, id, true, tooBig ? [] : await jobFiles(svc, row), Boolean(intakeResult), row.user_id);
       // Locked PDF: ask them for the password or the unlocked file (once; under the card just posted).
       if (pdfLocked) await askToUnlockPdf(svc, id);
    }
@@ -1652,9 +1664,9 @@ export async function gradePreScreening(
    // card on purpose: it never delays or breaks the grade; a miss is caught up by {"coe_read": "all"}.
    // Their payslips added up to a month, in its own run (prescreenPayslip.ts; switch off = nothing).
    if (grade.income?.read?.readable && grade.income.read.doc_type === 'payslip') await startPayslipRead(svc, id);
-   if (geminiKey) await readCoeFor(svc, id, geminiKey, { definitions: (await settings).definitions });
+   if (geminiKey && !tooBig) await readCoeFor(svc, id, geminiKey, { definitions: (await settings).definitions });
    await removeOldFiles(svc).catch((err) => console.error('pre-screening cleanup failed', err));
-   return { ok: !failed, score: grade.overall, verdict: grade.verdict, problems };
+   return { ok: !failed, score: grade.overall, verdict: grade.verdict, problems, ...(tooBig ? { too_big: load } : {}) };
 }
 
 export async function notifyPreScreeningClaimed(svc: SupabaseClient, id: string) {
