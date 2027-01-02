@@ -67,7 +67,7 @@ describe('/base-games gate', () => {
       expect(container.textContent).toContain('Back to home');
       expect(container.querySelector('.bl-plist')).toBeNull();
       expect(container.querySelector('[data-go]')).toBeNull();
-      expect(container.textContent).not.toContain('Wrong network');
+      expect(container.textContent).not.toContain('wrong network');
       expect(rpcNames()).toEqual(['my_base_lessons']);
       expect(rpcNames()).not.toContain('base_lesson_event');
    });

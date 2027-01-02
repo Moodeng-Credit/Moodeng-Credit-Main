@@ -29,11 +29,14 @@ export const BASE_STRINGS = {
    whichNetwork: { en: 'Which network?', fil: 'Aling network?' },
    tapJeepThatStops: { en: 'Tap the jeep that stops at your Moodeng app.', fil: 'I-tap ang jeep na humihinto sa Moodeng app mo.' },
    yesBase: { en: 'Yes! Base.', fil: 'Tama! Base.' },
-   thisScreenIs: { en: 'This screen is…', fil: 'Ang screen na ito ay…' },
+   // 2027-01-02: was "This screen is…" with "OK to use", and a picture of PDAX looks OK to someone who uses PDAX.
+   isThisBase: { en: 'Is this Base?', fil: 'Base ba ito?' },
    lookNameNextToCoin: { en: 'Look at the name next to the coin.', fil: 'Tingnan ang pangalan sa tabi ng coin.' },
    lookCoinName: { en: 'Look at the coin name.', fil: 'Tingnan ang pangalan ng coin.' },
-   wrongNetwork: { en: 'Wrong network', fil: 'Maling network' },
-   okToUse: { en: 'OK to use', fil: 'Puwedeng gamitin' },
+   noWrongNetwork: { en: 'No, wrong network', fil: 'Hindi, maling network' },
+   yesOkToUse: { en: 'Yes, OK to use', fil: 'Oo, puwedeng gamitin' },
+   // Under the reason, after a wrong tap. Native check.
+   tapTheArrow: { en: 'Now tap the one with the arrow.', fil: 'I-tap ngayon ang may arrow.' },
    zoomedIn: { en: 'Zoomed in', fil: 'Naka-zoom' },
    altPdaxWorldchain: { en: 'A PDAX screen that says USDC Worldchain', fil: 'PDAX screen na may nakasulat na USDC Worldchain' },
    lookAgainWorldchain: { en: 'Look again. It says Worldchain, not Base.', fil: 'Tingnan ulit. Worldchain ang nakasulat, hindi Base.' },

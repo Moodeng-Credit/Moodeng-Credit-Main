@@ -92,7 +92,7 @@ describe('the page is hidden in the middle', () => {
    it('on a question: which one, with the answers and wrong picks so far', async () => {
       saveLessonSpot('repay', { app: 'GCrypto', cards: 2, question: 1 });
       await open();
-      await tap('Wrong network');
+      await tap('No, wrong network');
       await act(async () => show(true));
       expect(left[0]).toMatchObject({ left_card: 2, left_question: 1, answers: [{ q: 2, pick: 'wrong', ok: false }] });
       expect(left[0].wrong).toHaveLength(1);

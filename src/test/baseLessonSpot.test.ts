@@ -75,13 +75,28 @@ describe('reload inside the lesson', () => {
       saveLessonSpot('repay', { app: 'GCrypto', cards: 2, question: 1 });
       await reload();
       expect(question()).toBe('2');
-      await tap('Wrong network');
+      await tap('No, wrong network');
       await wait(3000);
       expect(question()).toBe('2');
-      await tap('OK to use');
+      await tap('Yes, OK to use');
       await wait(1200);
       expect(question()).toBe('3');
       await reload();
+      expect(question()).toBe('3');
+   });
+   it('no arrow before an answer; after a wrong one it is inside the right button, and a tap on it counts as theirs', async () => {
+      saveLessonSpot('repay', { app: 'PDAX', cards: 3, question: 1 });
+      await open('PDAX');
+      const arrow = () => box.querySelector<HTMLElement>('[data-testid="bl-arrow"]');
+      expect(arrow()).toBeNull();
+      await tap('Yes, OK to use');
+      await wait(3000);
+      expect(question()).toBe('2');
+      expect(box.textContent).toContain('Now tap the one with the arrow.');
+      expect(arrow()?.closest('button')?.textContent).toBe('No, wrong network');
+      await act(async () => arrow()!.click());
+      expect(arrow()).toBeNull();
+      await wait(1200);
       expect(question()).toBe('3');
    });
    it('"Read again" is their own choice: the questions start from the first one, as before', async () => {

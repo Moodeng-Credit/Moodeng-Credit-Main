@@ -41,6 +41,7 @@ function Ask({ app, onReveal }: { app: BaseApp | null; onReveal: () => void }) {
          <div style={{ marginTop: 10 }}>
             <Picker
                pickKey="rp"
+               pointAfterWrong
                items={signItems(nets)}
                onRight={() => {
                   pop();
@@ -58,6 +59,7 @@ function Ask({ app, onReveal }: { app: BaseApp | null; onReveal: () => void }) {
          {fb.t ? (
             <p className={`bl-fb ${fb.k}`} aria-live="polite">
                {fb.t}
+               {fb.k === 'bad' ? <span className="bl-next">{c.tapTheArrow}</span> : null}
             </p>
          ) : null}
          <div className="bl-addr lock" aria-hidden="true">
