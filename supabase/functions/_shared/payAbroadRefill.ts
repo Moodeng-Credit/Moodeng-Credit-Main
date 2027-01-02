@@ -691,8 +691,11 @@ export const openfortBridge = async (svc: SupabaseClient): Promise<Bridge | null
             to?.chain !== 'eip155:8453' ||
             String(to?.currency).toLowerCase() !== BASE_USDC.toLowerCase() ||
             String(to?.address).toLowerCase() !== target.toLowerCase()
-         )
+         ) {
+            // Said out loud: on the first real order the BNB Chain way was skipped and nothing told us why.
+            console.warn('payAbroad bridge: no session for this wallet', externalId);
             return null;
+         }
          const units = (BigInt(Math.round(usdt * 100)) * 10n ** 16n).toString();
          const set = await ask(`${OPENFORT}/${id}/payment_methods`, {
             clientSecret: secret,
@@ -706,8 +709,10 @@ export const openfortBridge = async (svc: SupabaseClient): Promise<Bridge | null
             !/^0x[0-9a-fA-F]{40}$/.test(address) ||
             method?.source?.chain !== 'eip155:56' ||
             String(method?.source?.currency).toLowerCase() !== BSC_USDT.toLowerCase()
-         )
+         ) {
+            console.warn('payAbroad bridge: no BNB Chain address for the session', externalId);
             return null;
+         }
          // Never our own wallets: a bridge address is the bridge's.
          if (address.toLowerCase() === target.toLowerCase() || address.toLowerCase() === refundTo.toLowerCase()) return null;
          return { session: id, secret, address, feeUsd: bridgeFeeUsd(method?.fees) };

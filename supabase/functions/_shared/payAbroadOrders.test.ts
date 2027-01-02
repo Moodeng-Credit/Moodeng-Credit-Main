@@ -28,7 +28,8 @@ import {
    readyButtons,
    readyPost,
    receiptLines,
-   receiptPost
+   receiptPost,
+   tellHeaders
 } from './payAbroadOrdersRun.ts';
 
 const NOW = Date.parse('2027-02-10T10:00:00Z');
@@ -127,7 +128,19 @@ Deno.test('the card shows the seller only while the order is open, the seller sa
    assertEquals(cardFor(null, NOW), { state: 'none' });
    // Picked, and they have not said they are at their phone: the card asks. Nothing is bought before that.
    const picked = order({ status: 'picked', pay_to_name: null, pay_to_number: null, pay_by: null });
-   assertEquals(cardFor(picked, NOW), { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 });
+   // 10:00 UTC is 18:00 in Macau: daytime there.
+   assertEquals(cardFor(picked, NOW), {
+      state: 'ready_check',
+      id: 'o1',
+      fiat: 'MOP',
+      local: 281.72,
+      apps: ['M Pay'],
+      minutes: 15,
+      hours: { open: true, from: 9, to: 21, time: 'Macau' }
+   });
+   // 18:00 UTC is 02:00 in Macau: the card says so, and the ready tap is not offered.
+   const night = cardFor(picked, NOW + 8 * 3600_000);
+   assertEquals(night.state === 'ready_check' && night.hours?.open, false);
    // They said so: now the team buys, and the card says to keep the page open.
    assertEquals(cardFor({ ...picked, ready_at: new Date(NOW - 60_000).toISOString() }, NOW), {
       state: 'getting_ready',
@@ -339,19 +352,32 @@ Deno.test('the team is told what the receipt shows, each fact once, and never th
    assertEquals(receiptPost(o, 'Maria Santos').split('\n').at(-1)?.startsWith('Look at the receipt below.'), true);
 });
 
-Deno.test('the buttons under "ready": the ad, the amount to paste, and the question only for a seller not on file', () => {
+Deno.test('the buttons under "ready": numbered in the order they are used, the amount first', () => {
    const o = order({ status: 'picked' });
    const plain = readyButtons(o, false);
-   assertEquals(plain[0][0], { text: 'Buy from wallet-one in Binance', url: 'https://c2c.binance.com/en/adv?code=33333333333333333333' });
-   assertEquals(plain[1][0], { text: 'Copy the amount: 281.72', copy_text: { text: '281.72' } });
-   assertEquals((plain[2][0] as { text: string }).text, 'Copy the question for the seller');
+   assertEquals(plain[0][0], { text: 'Step 1: Copy the amount: 281.72', copy_text: { text: '281.72' } });
+   assertEquals(plain[1][0], {
+      text: 'Step 2: Buy from wallet-one in Binance',
+      url: 'https://c2c.binance.com/en/adv?code=33333333333333333333'
+   });
+   assertEquals((plain[2][0] as { text: string }).text, 'Step 3: Copy the question for the seller');
+   assertEquals((plain[3][0] as { text: string }).text, 'Step 4: Add the seller’s details on our page');
    assertEquals(plain.length, 4);
+   // A seller whose account is on file: two steps, and the page is only a place to look.
    const known = readyButtons(o, true);
-   assertEquals(known.length, 3);
    assertEquals(
-      known.some((row) => (row[0] as { text: string }).text.includes('question')),
-      false
+      known.map((row) => (row[0] as { text: string }).text),
+      ['Step 1: Copy the amount: 281.72', 'Step 2: Buy from wallet-one in Binance', 'Open Repay from abroad']
    );
+});
+
+Deno.test('our own functions reach the Messenger door with the gateway bearer and the server token', () => {
+   assertEquals(tellHeaders('team-token', 'service-key'), {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer service-key',
+      apikey: 'service-key',
+      'X-Admin-Token': 'team-token'
+   });
 });
 
 Deno.test('the button to the order in Binance is there once Binance showed which order it is', () => {
