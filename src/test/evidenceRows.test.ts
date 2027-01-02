@@ -288,6 +288,20 @@ describe('how they get paid, and the payday', () => {
       // Nothing landed, or only before the payday the check looked at: the check's own words stay.
       for (const r of [row(null), row({ status: 'not_landed' }), row({ landed_on: '2026-10-30' })]) expect(r.word).toBe('Not seen');
    });
+   it('the payday it looked for was paid weeks early: the row says when, never "not seen"', () => {
+      const check = { status: 'not_found', payday: '2026-12-30', day_ok: null, amount_ok: null, sender_ok: null };
+      const came = { net: 8000, period: '2026-12-31', date: '2026-12-15', early: true, named: true };
+      const row = (over: Partial<typeof came>, papers: unknown = null) =>
+         view({ income: income({ landed: [{ ...came, ...over }] }), user: { ...routed(check), screening_papers: papers } as never }).row(
+            'route'
+         );
+      expect(row({})).toMatchObject({ state: 'partly', word: 'Partly' });
+      expect(row({}).more).toBe('The 31 Dec payslip’s pay came early: ₱8,000 on 15 Dec. The line says payroll');
+      expect(row({ named: false }).more).toContain('Who sent it is not checked');
+      // Another payday's pay, or money they sent themselves: the check's own words stay.
+      expect(row({ period: '2026-12-15', early: false }).word).toBe('Not seen');
+      expect(row({}, { landing: { status: 'landed', from_self: true } }).word).toBe('Not seen');
+   });
    it('said, and not checked yet', () => {
       const v = view({ user: routed(null) });
       expect(v.row('route')).toMatchObject({ state: 'partly', word: 'Said only' });

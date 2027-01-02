@@ -214,6 +214,11 @@ export function PayBoxView({
                   <Peso>{`${about}${peso(box.lands)}`}</Peso>
                </span>
                {box.landsFrom ? <span className="pb-small">{upFirst(box.landsFrom)}</span> : null}
+               {box.landsSeen ? (
+                  <span className="pb-small" data-testid="pay-box-seen">
+                     <Peso>{box.landsSeen}</Peso>
+                  </span>
+               ) : null}
                {box.landsSaid ? (
                   <span className="pb-small pb-stated" data-testid="pay-box-stated">
                      <span>

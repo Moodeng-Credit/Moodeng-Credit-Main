@@ -2,13 +2,14 @@ import { type BillKind, billMonthOf, type BillPhoto, utilityBills } from '@/app/
 import { expectedGov } from '@/app/admin/scorecard/govDeductions';
 import { type BarKey, type IncomePicture, type PayslipsMonth, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
-import { payPickOf, type PayPickView, type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
-import { FAMILY_WHO, type FamilyPeople, familyPeopleFrom, familyTotals, type FamilyWho, type HelperShare } from '@/lib/familyPeople';
+import { payLandingOf, payPickOf, type PayPickView, type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
 import { type StatedPay, statedPayOf } from '@/app/admin/scorecard/statedPay';
+import { FAMILY_WHO, type FamilyPeople, familyPeopleFrom, familyTotals, type FamilyWho, type HelperShare } from '@/lib/familyPeople';
 import { isRentHome, type RentHome } from '@/lib/intake/cards';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
 import { familyChangeLine } from '../../../../supabase/functions/_shared/familyChange';
+import { payLandedOf } from '../../../../supabase/functions/_shared/payLanded';
 
 // The scorecard's household line (Jimmy 2026-12-14): how many people live on this person's money, what their basics
 // cost, and what the pay leaves after that. Rent, water and electricity and the debts they pay each month come off
@@ -252,6 +253,8 @@ export type HouseholdBudget = {
    payFrom: 'payslip' | 'seen' | 'said' | null;
    /** The same in a few words, for the team: how sure the figure is. null = no pay. */
    paySource: string | null;
+   /** Where that pay is in their own history: "Seen arriving: ₱9,000 and ₱8,500 on 15 Dec"; null = not seen, or not from payslips. */
+   paySeen: string | null;
    /** What they said they earn, when a paper gives payMonth and the two are not the same; null = they agree, or there is no paper. */
    statedPay: StatedPay | null;
    /** payMonth is one half-month or weekly payslip multiplied up: every figure made from it is "about". */
@@ -430,6 +433,36 @@ const spareSentence = (
    return `After ${taken ? `${taken} and ` : ''}${basics}, about ${peso(sparePhp)} of the pay is not explained. ${notAsked ? `${notAsked.charAt(0).toUpperCase()}${notAsked.slice(1)} not asked yet. ` : ''}`;
 };
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayText = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+const MONTH_MS = 31 * 86_400_000;
+
+/**
+ * The pay of this month's payslips on the lines of their history, as it came in: with the 13th month still in it, which the month
+ * of pay leaves out. Said, so the two figures never look like a mistake. `landing` = the server's own look (pay_landings): it also
+ * reads histories this page does not hold. Money under their own name is not called pay arriving. Pure.
+ */
+export function paySeenOf(income: IncomePicture | null | undefined, landing: unknown = null): string | null {
+   const month = income?.payslipsMonth;
+   const to = month?.to ?? income?.payslip?.period;
+   if (!income || !to || (landing as { from_self?: unknown } | null)?.from_self === true) return null;
+   const held = month?.count ?? 1;
+   const ofMonth = (period: string | null) =>
+      period != null && (month ? period <= to && Date.parse(to) - Date.parse(period) < MONTH_MS : period === to);
+   const here = (income.landed ?? []).filter((l) => ofMonth(l.period)).slice(0, held);
+   const server = here.length ? null : payLandedOf(landing);
+   const theirs = server && income.payslips.some((p) => ofMonth(p.period) && Math.abs(p.net - server.net) <= 1);
+   const seen = (server && theirs ? [{ net: server.net, date: server.on }] : here).sort(
+      (a, b) => a.date.localeCompare(b.date) || b.net - a.net
+   );
+   if (!seen.length) return null;
+   const days = [...new Set(seen.map((l) => l.date))].map(
+      (d) => `${andList(seen.filter((l) => l.date === d).map((l) => peso(l.net)))} on ${dayText(d)}`
+   );
+   const extra = (month ?? income.payslip)?.oneTime?.php;
+   return `Seen arriving${seen.length < held ? ` (${seen.length} of ${held})` : ''}: ${andList(days)}${extra ? `. ${peso(extra)} of the pay was a 13th month or bonus, left out here` : ''}`;
+}
+
 const monthSource = (n: number) => (n === 1 ? 'one monthly payslip' : `from ${n} payslips of one month`);
 
 /**
@@ -572,9 +605,15 @@ export function buildHouseholdBudget(input: {
       payMonth,
       payFrom,
       paySource,
+      paySeen: payFrom === 'payslip' ? paySeenOf(input.income, payLandingOf(input.user)) : null,
       statedPay:
          payMonth != null && payFrom !== 'said'
-            ? statedPayOf(payMonth, { intake: input.intake, checkin: input.user?.loan_checkin, gap: input.user?.income_gap, typedPhp: pay?.net })
+            ? statedPayOf(payMonth, {
+                 intake: input.intake,
+                 checkin: input.user?.loan_checkin,
+                 gap: input.user?.income_gap,
+                 typedPhp: pay?.net
+              })
             : null,
       payAbout,
       route,

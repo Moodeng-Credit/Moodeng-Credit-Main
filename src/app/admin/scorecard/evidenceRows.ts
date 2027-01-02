@@ -311,10 +311,21 @@ function landingRow(card: Scorecard, user: DossierUser | null | undefined, lande
    return row('landing', LABEL.landing, 'missing', income?.history ? 'No pay seen in the history' : 'No history to look in');
 }
 
+/** "The 31 Dec payslip’s pay came early: ₱9,000 on 15 Dec": for the payday the "How do you get paid?" check did not find. */
+function cameEarly(income: IncomePicture | null, user: DossierUser | null | undefined): string | null {
+   const payday = Date.parse(str(obj(user?.pay_route_check)?.payday)?.slice(0, 10) ?? '');
+   const l = income?.landed?.find((x) => x.early && Math.abs(Date.parse(x.period) - payday) <= 4 * 86_400_000);
+   if (!l) return null;
+   return `The ${dayMonth(l.period)} payslip’s pay came early: ${moneyText(income?.currency ?? 'PHP', l.net)} on ${dayMonth(l.date)}. ${l.named ? 'The line says payroll' : 'Who sent it is not checked'}`;
+}
+
 function routeRow(card: Scorecard, user: DossierUser | null | undefined, landed: LandedPay[]): EvidenceRow {
    const route = card.household?.route ?? null;
    if (!route) return row('route', LABEL.route, 'not_asked', 'Which account the pay goes into, and who sends it');
    const parts = payRoutePartsOf(user);
+   const early = parts?.status === 'not_found' && !serverLanding(user).fromSelf ? cameEarly(card.income, user) : null;
+   // That payday's pay is in the history, only weeks before the day the server's check looks at: not a pay that never came.
+   if (early) return row('route', LABEL.route, 'partly', route.said, { word: WORD.partly, more: early });
    const quote = paidOn(parts?.seenOn, card.income, landed);
    if (route.tone === 'good') return row('route', LABEL.route, 'covered', route.said, { more: route.seen, quote });
    if (route.tone === 'ask')

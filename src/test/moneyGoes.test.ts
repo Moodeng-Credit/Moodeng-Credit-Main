@@ -70,6 +70,9 @@ describe('sortLine', () => {
       expect(sortLine('Transfer to Testa Sample', own).kind).toBe('own');
       expect(sortLine('Transfer to GoalSave').kind).toBe('own');
       expect(sortLine('Off-us ATM withdrawal').kind).toBe('cash');
+      // BDO: a card used in a shop is "POS W/D", cash from a machine is "W/D FR SAV".
+      expect(sortLine('POS W/D SV SAMPLE STORE POS').kind).toBe('shops');
+      expect(sortLine('W/D FR SAV SAMPLE CITY ML').kind).toBe('cash');
       expect(sortLine('Bills Payment to Meralco').kind).toBe('bills');
       expect(sortLine('Payment to Corner Store Trading').kind).toBe('shops');
       expect(sortLine('Card payment at Grab, Makati').kind).toBe('shops');
