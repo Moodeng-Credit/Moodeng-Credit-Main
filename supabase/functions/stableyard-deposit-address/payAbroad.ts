@@ -50,6 +50,7 @@ import {
    myCashCard,
    teamCashOuts,
    nextInLine,
+   post as postCashOut,
    watchCashOuts,
    watchCoins
 } from '../_shared/payAbroadCashOutRun.ts';
@@ -70,6 +71,7 @@ import {
 } from '../_shared/payAbroadOrdersRun.ts';
 import { refillLinked, refillTick, serverAddress, testRefill } from '../_shared/payAbroadRefill.ts';
 import { findSellers, peopleAbroad } from '../_shared/payAbroadRun.ts';
+import { tryChange } from '../_shared/payAbroadTryChange.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { stableyardProbe } from '../_shared/stableyardProbe.ts';
 
@@ -160,6 +162,12 @@ export const handlePayAbroad = async (svc: SupabaseClient, token: string, body: 
       await watchCashOuts(svc, { gentle: true });
       const link = await binanceState(svc);
       return json({ cashOuts: await teamCashOuts(svc), binance: { linked: link.linked, ok: link.ok } });
+   }
+   // The owner's own few cents, changed the way a borrower's are (../_shared/payAbroadTryChange.ts). Only on his press.
+   if (body.payAbroad === 'try_change') {
+      const owner = who.user.id;
+      if (!(await isOwner(svc, owner))) return json({ ok: false, why: 'not_owner' });
+      return json(await tryChange(svc, owner, { post: (text) => postCashOut(svc, text, owner) }));
    }
    if (body.payAbroad === 'cash_move')
       return json(await moveCashOut(svc, body.id, body.to, { problem: body.problem, backTx: body.backTx }));

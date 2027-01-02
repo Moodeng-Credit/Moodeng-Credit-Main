@@ -182,7 +182,7 @@ const oneCashOut = async (svc: Svc, id: unknown): Promise<CashRow | null> => {
    return (data as CashRow | null) ?? null;
 };
 
-const post = async (
+export const post = async (
    svc: Svc,
    text: string,
    userId: string,

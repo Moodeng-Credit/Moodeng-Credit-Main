@@ -14,6 +14,7 @@ import { useAccount } from 'wagmi';
 
 import { BentoState } from '@/app/admin/bento/Bento';
 import { MoneyNote } from '@/app/admin/moneyLook';
+import PayAbroadTryChange from '@/app/admin/PayAbroadTryChange';
 import { USDC_ADDRESS } from '@/config/loanFundingConfig';
 import { ALLOWED_CHAIN_ID, config } from '@/config/wagmiConfig';
 import { type Float, floatLine, loadFloat, usd } from '@/lib/payAbroad';
@@ -240,6 +241,7 @@ export default function PayAbroadFloat() {
             ) : (
                <p className="bento-dim">Only the owner can set up or change the float.</p>
             )}
+            {float.owner ? <PayAbroadTryChange /> : null}
             {note ? <MoneyNote tone="good">{note}</MoneyNote> : null}
             {error ? <MoneyNote tone="bad">{error}</MoneyNote> : null}
          </div>
