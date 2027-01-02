@@ -1,4 +1,4 @@
-import { Component, type ComponentProps, type ComponentType, lazy, type ReactNode, useState } from 'react';
+import { Component, type ComponentProps, type ComponentType, lazy, type ReactElement, type ReactNode, useState } from 'react';
 
 import { isStaleChunkError, reloadIfNewBuild, trackPageLoad } from '@/lib/staleChunkReload';
 
@@ -69,6 +69,18 @@ export function lazyPage<T extends AnyPage>(load: () => Promise<{ default: T }>)
          () => undefined
       );
    return Page;
+}
+
+/**
+ * What stands around some pages (the header and footer of the public ones), from a file of its own. The page inside it is asked for at the same
+ * moment: otherwise it would be asked for only once the shell is in.
+ */
+export function lazyShell(load: () => Promise<{ default: ComponentType<{ children: ReactNode }> }>) {
+   const Shell: ComponentType<{ children: ReactNode }> = lazyPage(load);
+   return function ShellWithPage({ children }: { children: ReactElement }) {
+      void (children.type as Partial<LazyPage<AnyPage>>).preload?.();
+      return <Shell>{children}</Shell>;
+   };
 }
 
 type BoundaryProps = { children: ReactNode; address?: string };

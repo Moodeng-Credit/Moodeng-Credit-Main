@@ -5,39 +5,25 @@ import posthog from 'posthog-js';
 import { useSelector, useStore } from 'react-redux';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
-import { AccountMergeGate } from '@/components/AccountMergeGate';
 import { AdminGuard } from '@/components/AdminGuard';
 import { PendingCodeBanner } from '@/components/auth/PendingCodeBanner';
 import BottomNav from '@/components/BottomNav';
 import { BottomNavActionProvider } from '@/components/BottomNavActionContext';
-import { DuplicateAccountGate } from '@/components/DuplicateAccountGate';
-import { ExpiredLoanRequestNotifier } from '@/components/ExpiredLoanRequestNotifier';
-import Footer from '@/components/Footer';
-import { LenderFundingPrompt } from '@/components/funding/LenderFundingPrompt';
-import LenderHomeScreenPushPrompt from '@/components/funding/LenderHomeScreenPushPrompt';
-import { GuestAccountGate } from '@/components/GuestAccountGate';
-import Header from '@/components/Header/Header';
-import InAppBrowserNotice from '@/components/InAppBrowserNotice';
 import { LandingSessionCookie } from '@/components/landing/LandingSessionCookie';
 import Loading from '@/components/Loading';
 import LoanFormLink from '@/components/LoanFormLink';
-import MarketingPageShell from '@/components/marketing/MarketingPageShell';
-import { NewUserPauseGate, NewUserPauseScreen } from '@/components/NewUserPauseGate';
 import { JourneyNudgeHost } from '@/components/onboarding/JourneyNudgeHost';
-import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
+import OpenInBrowserPrompt, { OpenInBrowserScreen } from '@/components/OpenInBrowserPrompt';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { RoleGuard } from '@/components/RoleGuard';
 import SafariHelpSheet from '@/components/SafariHelpSheet';
-import { SocialContactRequiredNotifier } from '@/components/SocialContactRequiredNotifier';
-import { KycDeclinedNotifier } from '@/components/verification/KycDeclinedNotifier';
 import { VerificationUnsuccessfulModal } from '@/components/verification/VerificationUnsuccessfulModal';
-import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedCelebrationNotifier';
 
 import { useCardSwitchesLoader } from '@/hooks/useCardSwitches';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
 import { useEvidenceSwitchesLoader } from '@/hooks/useEvidenceSwitches';
-import { usePendingInviteRedemption } from '@/hooks/useFriendReferrals';
 import { useMustConnect } from '@/hooks/useMustConnect';
+import { usePendingInviteRedemption } from '@/hooks/usePendingInviteRedemption';
 import { usePostLoginReturn } from '@/hooks/usePostLoginReturn';
 import { usePreloadNextPages } from '@/hooks/usePreloadNextPages';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -51,16 +37,16 @@ import { adminFileFor } from '@/lib/adminStart';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
-import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
 import { overdueFromMyLoans } from '@/lib/defaultedBorrowerSupport';
 import { isGoodbye, showsGoodbye } from '@/lib/goodbyeGate';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
+import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { hasStoredSession } from '@/lib/inAppHandoff';
-import { lazyPage, PageLoadBoundary } from '@/lib/lazyPage';
+import { lateComponent } from '@/lib/lateComponent';
+import { lazyPage, lazyShell, PageLoadBoundary } from '@/lib/lazyPage';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
-import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { walletPage, withWalletStack } from '@/lib/walletPage';
 import { type RootState } from '@/store/store';
@@ -205,6 +191,13 @@ const Withdraw = /* @__PURE__ */ walletPage(() => import('@/views/withdraw/Withd
 const WithdrawRoute = /* @__PURE__ */ walletPage(() => import('@/views/withdraw/WithdrawRoute'));
 const WorldIdVerification = /* @__PURE__ */ lazyPage(() => import('@/app/verify-world-id/page'));
 
+// Pages with made-up answers, on preview hosts only.
+const previewPage = (name: keyof typeof import('@/app/previewPages')) =>
+   lazyPage(() => import('@/app/previewPages').then((m) => ({ default: m[name] })));
+const SpinPreview = /* @__PURE__ */ previewPage('SpinPreview');
+const MyRecordPreview = /* @__PURE__ */ previewPage('MyRecordPreview');
+const CreditRecordPreview = /* @__PURE__ */ previewPage('CreditRecordPreview');
+const NewUserPausePreview = /* @__PURE__ */ previewPage('NewUserPausePreview');
 // Base lessons hook: the Play list loads as its own chunk.
 const BasePlayPage = /* @__PURE__ */ lazyPage(() => import('@/views/baseLessons/BasePlayPage'));
 // Pandesal hook: Moodeng's Panaderya and "While you wait" load as their own chunks.
@@ -228,20 +221,23 @@ const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
 const adminFile = adminFileFor(typeof window === 'undefined' ? '' : window.location.pathname, hasStoredSession());
 if (adminFile === 'panel') void loadAdminPanel().catch(() => undefined);
 if (adminFile === 'person') void loadPersonPage().catch(() => undefined);
+// Over the pages, for some people only: each comes from its own file (src/lib/lateComponent.tsx). Asked for right here when this visit can need it,
+// so it is on its way together with the page, not after it.
+const SignedInExtras = lateComponent(() => import('@/components/SignedInExtras').then((m) => m.default));
+const InAppBrowserNotice = lateComponent(() => import('@/components/InAppBrowserNotice').then((m) => m.default));
+const inApp = typeof window !== 'undefined' && detectInAppBrowser().isInApp;
+if (hasStoredSession()) {
+   void SignedInExtras.preload();
+   if (inApp) void InAppBrowserNotice.preload();
+} else if (inApp) void OpenInBrowserScreen.preload();
 const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
 const AgenciesPreview = lazy(() => import('@/views/dashboard-v2/AgenciesPreview'));
 const StuckPreview = lazy(() => import('@/views/dashboard-v2/StuckPreview'));
 const AdminHomePreview = lazy(() => import('@/views/dashboard-v2/AdminHomePreview'));
 
-function Layout({ children }: { children: React.ReactNode }) {
-   return (
-      <div className="flex flex-col min-h-screen">
-         <Header />
-         <main className="flex-grow">{children}</main>
-         <Footer />
-      </div>
-   );
-}
+// Around the public pages. Each brings its page with it (lazyShell).
+const MarketingPageShell = /* @__PURE__ */ lazyShell(() => import('@/components/marketing/MarketingPageShell'));
+const Layout = /* @__PURE__ */ lazyShell(() => import('@/components/SiteLayout'));
 
 // Tansan hook: caps + fiesta games (/play, /play/cap) load as their own chunk.
 const TansanPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/TansanPage'));
@@ -250,9 +246,9 @@ const RushPage = /* @__PURE__ */ lazyPage(() => import('@/views/tansan/rush/Rush
 /** <Routes> whose pages load from their own files: the loading screen while one is on its way, one button if it fails. */
 // Page → the pages people usually open from it. Their files are fetched once the first one has settled.
 const PRELOAD_NEXT = {
-   '/sign-in': [AuthVerifyCode, DashboardV2],
-   '/sign-up': [AuthVerifyCode, ConnectBeforeKycPage],
-   '/auth/verify-code': [DashboardV2, RoleSelection],
+   '/sign-in': [AuthVerifyCode, SignedInExtras, DashboardV2],
+   '/sign-up': [AuthVerifyCode, SignedInExtras, ConnectBeforeKycPage],
+   '/auth/verify-code': [SignedInExtras, DashboardV2, RoleSelection],
    '/auth/messenger': [DashboardV2],
    '/auth-success': [RoleSelection],
    '/onboarding/role': [ConnectBeforeKycPage],
@@ -524,30 +520,17 @@ export default function App() {
 
    return (
       <BottomNavActionProvider key={location.pathname}>
-         <InAppBrowserNotice />
+         {inApp ? <InAppBrowserNotice /> : null}
          {/* Inside Facebook's / Messenger's browser, before sign-up: open in Chrome / Safari, or continue. */}
          <OpenInBrowserPrompt />
          {/* "Open in Safari" inside Facebook's iPhone browser: the ⋯ steps (the Safari link is dropped there). */}
          <SafariHelpSheet />
-         {/* Guests (email-first sign-up) confirm their email + set a password after connecting Facebook. */}
-         <GuestAccountGate />
-         {/* Two accounts, one person: "You already have a Moodeng account" (switch duplicate_account_help). */}
-         <DuplicateAccountGate />
-         {/* New sign-ups paused until NEW_USER_PAUSE_UNTIL: Moodeng's maintenance screen for anyone not approved yet. */}
-         <NewUserPauseGate />
-         {/* Approved on another account? Move this Facebook there (switch account_merge). */}
-         <AccountMergeGate />
+         {/* Everything that lies over the pages of somebody who is signed in. */}
+         {user?.id ? <SignedInExtras lenderId={shouldCheckDefaultedBorrower && user.userRole === 'lender' ? user.id : null} /> : null}
          {/* Back after Facebook killed the page mid-sign-in: one tap to the code screen. */}
          <PendingCodeBanner />
          {/* Tells the static home page whether to show "Continue where you left off" or "Sign out". */}
          <LandingSessionCookie />
-         <ExpiredLoanRequestNotifier />
-         <SocialContactRequiredNotifier />
-         <VerifiedCelebrationNotifier />
-         <KycDeclinedNotifier />
-         <LenderFundingPrompt />
-         {/* iPhone lenders who followed the Add to Home Screen guide: one tap to turn push on. */}
-         {shouldCheckDefaultedBorrower && user.userRole === 'lender' ? <LenderHomeScreenPushPrompt userId={user.id} /> : null}
          <PageRoutes key={location.pathname}>
             <Route path="/" element={<Home />} />
 
@@ -651,12 +634,7 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/goodbye-preview" element={<GoodbyePreview />} /> : null}
-            {showPreviewRoutes ? (
-               <Route
-                  path="/new-user-pause-preview"
-                  element={<NewUserPauseScreen lang={new URLSearchParams(window.location.search).get('lang') === 'fil' ? 'fil' : 'en'} />}
-               />
-            ) : null}
+            {showPreviewRoutes ? <Route path="/new-user-pause-preview" element={<NewUserPausePreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-preview" element={<WalletConnect />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-connected-preview" element={<WalletConnected />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-blocked-preview" element={<WalletBlocked />} /> : null}
@@ -940,7 +918,7 @@ export default function App() {
                   </ProtectedRoute>
                }
             />
-            {showPreviewRoutes ? <Route path="/spin-preview" element={<SpinPage sample={SPIN_PREVIEW_STATE} />} /> : null}
+            {showPreviewRoutes ? <Route path="/spin-preview" element={<SpinPreview />} /> : null}
             {/* Public: add papers with no sign-in, from Chrome / Safari or the Messenger chat's link (moodeng.app/send/TOKEN). */}
             <Route path="/send/:token" element={<SendPage />} />
             {showPreviewRoutes ? <Route path="/send-preview/:name" element={<SendPreview />} /> : null}
@@ -954,29 +932,8 @@ export default function App() {
                   </Suspense>
                }
             />
-            {showPreviewRoutes
-               ? Object.entries(RECORD_PAGE_SAMPLES).map(([name, sample]) => (
-                    <Route
-                       element={
-                          <Suspense fallback={null}>
-                             <CreditRecordPage key={name} preview={sample} />
-                          </Suspense>
-                       }
-                       key={name}
-                       path={`/r-preview/${name}`}
-                    />
-                 ))
-               : null}
-            {showPreviewRoutes ? (
-               <Route
-                  path="/record-preview"
-                  element={
-                     <Suspense fallback={null}>
-                        <MyRecordPage preview={MY_RECORD_SAMPLES.shared} />
-                     </Suspense>
-                  }
-               />
-            ) : null}
+            {showPreviewRoutes ? <Route path="/r-preview/:name" element={<CreditRecordPreview />} /> : null}
+            {showPreviewRoutes ? <Route path="/record-preview" element={<MyRecordPreview />} /> : null}
             {/* Her own record as others see it ("See all" on the home card). */}
             <Route
                path="/record"

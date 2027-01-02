@@ -9,6 +9,8 @@ import { libraryModules } from './libraryFiles';
 //   lib-…         packages, whole. They change when we update one, and only then (scripts/libraryFiles.ts).
 //   app-shared    our own code that pages use too and that loads nothing later: it names no page.
 //   app-loaders   the same, for code that does load something later (the wallet, the "funded" window): it names that file.
+//   app-more      small parts that most pages use and the start does not (MORE): not in the first load, but one file and not twenty. On a cheap phone
+//                 every file costs time of its own. It names the two above it.
 //   index         the start of the app and what only the start needs (App.tsx with the address of every page). A new name in nearly every release,
 //                 and no other file names it.
 //   styles        the first style file: one file, in the order it always had (src/styles/pageStyles.ts).
@@ -34,6 +36,19 @@ const packageOf = (id: string): string | null => /.*\/node_modules\/((?:@[^/]+\/
 const LEFT_OUT = [
    '/src/components/verification/VerificationUnsuccessfulModal.tsx', // App.tsx: its preview page, in development only
    '/src/components/LanguageSwitcher/LanguageSwitcher.tsx' // next to LanguageMenu in the same index.ts; pages use it
+];
+/** What app-more starts from: with everything of ours these need that is not in the first load. They were in it until 2027-01-02. */
+export const MORE = [
+   '/src/views/indonesia/ui.tsx',
+   '/src/hooks/useFriendReferrals.ts',
+   '/src/components/waiting/MoodengFilm.tsx',
+   '/src/components/waiting/films.ts',
+   '/src/components/waiting/moreFilms.ts',
+   '/src/components/MenuGuide.tsx',
+   '/src/components/UserAvatar.tsx',
+   '/src/config/externalLinks.ts',
+   '/src/lib/otpErrors.ts',
+   '/src/lib/spinWheel.ts'
 ];
 const isLeftOut = (id: string) => LEFT_OUT.some((file) => id.replace(/\\/g, '/').endsWith(file));
 
@@ -67,7 +82,7 @@ const iconsOf = (users: Iterable<string>, all: Iterable<string>, facts: Facts): 
 };
 
 /** Module → its file: the packages, and what of our own code in the first load does not stay with the start of the app. Pure. */
-export const firstLoadGroups = (start: string, facts: Facts): Map<string, string> => {
+export const firstLoadGroups = (start: string, facts: Facts, all: Iterable<string> = []): Map<string, string> => {
    const first = new Set([start]);
    for (const id of first) for (const next of facts(id)?.importedIds ?? []) if (!isLeftOut(next)) first.add(next);
    const isOurs = (id: string) => first.has(id) && !packageOf(id) && !id.startsWith('\0') && !isStyle(id);
@@ -84,6 +99,11 @@ export const firstLoadGroups = (start: string, facts: Facts): Map<string, string
       const group = isStyle(id) ? 'styles' : shared.has(id) ? (loaders.has(id) ? 'app-loaders' : 'app-shared') : null;
       if (group) groups.set(id, group);
    }
+   // Most pages use these: one file.
+   const more = new Set([...all].filter((id) => MORE.some((file) => id.replace(/\\/g, '/').endsWith(file)) && !first.has(id)));
+   for (const id of more)
+      for (const next of facts(id)?.importedIds ?? []) if (!first.has(next) && !packageOf(next) && !next.startsWith('\0') && !isStyle(next)) more.add(next);
+   for (const id of more) groups.set(id, 'app-more');
    // Else an icon the start shows lands in the start file, and every page that shows it too would name that file.
    for (const id of iconsOf([...first].filter(isOurs), first, facts)) groups.set(id, 'app-shared');
    return groups;
@@ -96,7 +116,7 @@ export const stableChunks = () => {
    return (id: string, { getModuleInfo, getModuleIds }: GraphApi): string | undefined => {
       if (!groups) {
          const start = [...getModuleIds()].find((module) => getModuleInfo(module)?.isEntry && module.endsWith('.html'));
-         groups = start ? firstLoadGroups(start, getModuleInfo) : libraryModules((module) => getModuleInfo(module)?.importedIds);
+         groups = start ? firstLoadGroups(start, getModuleInfo, [...getModuleIds()]) : libraryModules((module) => getModuleInfo(module)?.importedIds);
       }
       return groups.get(id);
    };

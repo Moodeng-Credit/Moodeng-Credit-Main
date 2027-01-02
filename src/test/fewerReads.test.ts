@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useMissingContactLines } from '@/components/ContactLinesCard';
+import { useMissingContactLines } from '@/hooks/useMissingContactLines';
 
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
 

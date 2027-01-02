@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { pageSources, PRELOADED_ROUTES, preloadScript, routeFiles } from '../../scripts/routePreloads';
+import { extraFiles, extrasScript, pageSources, PRELOADED_EXTRAS, PRELOADED_ROUTES, preloadScript, routeFiles, routePreloadsPlugin } from '../../scripts/routePreloads';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 const app = read('src/App.tsx');
@@ -63,6 +63,61 @@ describe('pages load as their own files', () => {
       new Function(preloadScript({ '/constructor': ['p.css'] }))();
       const style = document.head.querySelector('link');
       expect([style?.rel, (style as HTMLLinkElement | null)?.as, style?.getAttribute('href')]).toEqual(['preload', 'style', '/p.css']);
+   });
+});
+
+describe('what lies over the pages for some people only', () => {
+   const bundle = {
+      'main.js': { type: 'chunk', isEntry: true, imports: ['shared.js'] },
+      'shared.js': { type: 'chunk', imports: [] },
+      'signed.js': { type: 'chunk', facadeModuleId: '/repo/src/components/SignedInExtras.tsx', imports: ['shared.js', 'card.js'] },
+      'card.js': { type: 'chunk', imports: [] },
+      'more.js': { type: 'chunk', moduleIds: ['/repo/src/views/indonesia/ui.tsx'], imports: ['shared.js'] },
+      'open.js': { type: 'chunk', facadeModuleId: '/repo/src/components/OpenInBrowserScreen.tsx', imports: ['card.js'] }
+   };
+   const script = extrasScript(extraFiles(bundle));
+   const asked = (path: string, { cookie = '', ua = 'Mozilla/5.0 (Linux; Android 13) Chrome/140.0.0.0 Mobile Safari/537.36' } = {}) => {
+      document.head.innerHTML = '';
+      window.history.replaceState(null, '', path);
+      const page = { get cookie() { return cookie; }, createElement: (tag: string) => document.createElement(tag), head: document.head };
+      new Function('document', 'navigator', script)(page, { userAgent: ua });
+      return [...document.head.querySelectorAll('link')].map((link) => link.getAttribute('href'));
+   };
+   const FB = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_6_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/23G83 [FBAN/FBIOS;FBAV/582.0]';
+
+   it('is asked for with the main file, by the people it is for', () => {
+      expect(asked('/dashboard', { cookie: 'a=1; sb-abc123-auth-token.0=x' })).toEqual(['/signed.js', '/card.js', '/more.js']);
+      expect(asked('/sign-up', { ua: FB })).toEqual(['/more.js', '/open.js', '/card.js']);
+      expect(asked('/screen/ABC')).toEqual(['/more.js']);
+   });
+   it('and by nobody else', () => {
+      expect(asked('/')).toEqual([]);
+      expect(asked('/dashboard')).toEqual([]);
+      expect(asked('/sign-up')).toEqual(['/more.js']);
+      expect(asked('/dashboard', { ua: FB })).toEqual([]);
+   });
+   it('before the main file, so it is there as early as when it was in it', () => {
+      const pages = Object.values(PRELOADED_ROUTES)
+         .map((page) => `const ${page} = /* @__PURE__ */ lazyPage(() => import('@/app/x/page'));`)
+         .join('\n');
+      const html = '<head><meta charset="UTF-8"><script type="module" src="/main.js"></script></head>';
+      const plugin = routePreloadsPlugin(() => pages) as unknown as {
+         transformIndexHtml: { handler: (html: string, ctx: { bundle: object }) => { html: string } };
+      };
+      const page = { type: 'chunk', facadeModuleId: '/repo/src/app/x/page.tsx', imports: [] };
+      const wallet = { type: 'chunk', facadeModuleId: '/repo/src/components/WalletStack.tsx', imports: [] };
+      const out = plugin.transformIndexHtml.handler(html, { bundle: { ...bundle, 'page.js': page, 'wallet.js': wallet } }).html;
+      expect(out.indexOf('charset')).toBeLessThan(out.indexOf('signed.js'));
+      expect(out.indexOf('signed.js')).toBeGreaterThan(0);
+      expect(out.indexOf('signed.js')).toBeLessThan(out.indexOf('type="module"'));
+   });
+   it('names files that App.tsx really loads later', () => {
+      const source = app + read('src/components/OpenInBrowserPrompt.tsx');
+      const named = PRELOADED_EXTRAS.flatMap(({ sources }) => sources);
+      for (const file of ['src/components/SignedInExtras', 'src/components/OpenInBrowserScreen']) {
+         expect(named).toContain(file);
+         expect(source).toContain(`import('@/${file.slice(4)}')`);
+      }
    });
 });
 
