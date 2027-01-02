@@ -320,5 +320,12 @@ export const idRepay: Record<string, string> = {
    // A payment the team checks first (confirm-loan-payment `held`)
    'Payment sent': 'Pembayaran terkirim',
    "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
-      'Pembayaranmu sudah kami terima, jangan bayar lagi. Pembayaran ini datang dari dompet yang berbeda dengan dompet tempat kami mengirim pinjamanmu, jadi tim kami akan mengeceknya dan menandai pinjamanmu lunas, biasanya dalam beberapa jam.'
+      'Pembayaranmu sudah kami terima, jangan bayar lagi. Pembayaran ini datang dari dompet yang berbeda dengan dompet tempat kami mengirim pinjamanmu, jadi tim kami akan mengeceknya dan menandai pinjamanmu lunas, biasanya dalam beberapa jam.',
+   // Repay, "I already have USDC" (2027-01-02). NEEDS A NATIVE SPEAKER CHECK.
+   'I already have USDC': 'Saya sudah punya USDC',
+   'Send it to your Moodeng address.': 'Kirim ke alamat Moodeng-mu.',
+   'Send at least': 'Kirim paling sedikit',
+   'to your Moodeng address.': 'ke alamat Moodeng-mu.',
+   'In PDAX and GCrypto it is called USDCBASE.': 'Di PDAX dan GCrypto namanya USDCBASE.',
+   'Then come back here to pay.': 'Setelah itu, kembali ke sini untuk membayar.'
 };

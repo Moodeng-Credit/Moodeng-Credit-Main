@@ -157,6 +157,7 @@ import { getRewardRuleCopy, getRewardWindow } from '@/views/dashboard-v2/dashboa
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
+import HaveUsdc from '@/views/repay/HaveUsdc';
 import PayAbroadCard from '@/views/repay/PayAbroadCard';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
@@ -3558,33 +3559,36 @@ export default function Repay() {
          </GoldButton>
       );
       // Tap-to-copy address with a one-line Base warning.
-      const addressCard = repayWalletAddress ? (
-         <div className="flex flex-col gap-2">
-            <button
-               type="button"
-               onClick={handleCopyAddress}
-               className={`flex min-h-[64px] w-full flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[16px] border-2 px-4 py-2 text-left transition active:scale-[0.99] ${
-                  copiedAddress
-                     ? 'border-[#2f9e44] bg-[#eafbef] dark:bg-[#12301e]'
-                     : 'border-dashed border-[#e0c97a] bg-[#fffaf0] dark:border-[#4a3d1c] dark:bg-[#100d17]'
+      const addressButton = (
+         <button
+            type="button"
+            onClick={handleCopyAddress}
+            className={`flex min-h-[64px] w-full flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[16px] border-2 px-4 py-2 text-left transition active:scale-[0.99] ${
+               copiedAddress
+                  ? 'border-[#2f9e44] bg-[#eafbef] dark:bg-[#12301e]'
+                  : 'border-dashed border-[#e0c97a] bg-[#fffaf0] dark:border-[#4a3d1c] dark:bg-[#100d17]'
+            }`}
+         >
+            <span className="shrink-0 whitespace-nowrap font-mono text-[18px] font-extrabold" data-i18n-skip="">
+               {repayWalletAddress.slice(0, 6)}…{repayWalletAddress.slice(-4)}
+            </span>
+            <span
+               className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[15px] font-extrabold ${
+                  copiedAddress ? 'bg-[#2f9e44] text-white' : 'bg-[#ffd75a] text-[#4a2a00]'
                }`}
             >
-               <span className="shrink-0 whitespace-nowrap font-mono text-[18px] font-extrabold" data-i18n-skip="">
-                  {repayWalletAddress.slice(0, 6)}…{repayWalletAddress.slice(-4)}
-               </span>
-               <span
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[15px] font-extrabold ${
-                     copiedAddress ? 'bg-[#2f9e44] text-white' : 'bg-[#ffd75a] text-[#4a2a00]'
-                  }`}
-               >
-                  {copiedAddress ? (
-                     <Check className="size-4" strokeWidth={3} aria-hidden="true" />
-                  ) : (
-                     <Copy className="size-4" aria-hidden="true" />
-                  )}
-                  {copiedAddress ? 'Copied' : 'Copy'}
-               </span>
-            </button>
+               {copiedAddress ? (
+                  <Check className="size-4" strokeWidth={3} aria-hidden="true" />
+               ) : (
+                  <Copy className="size-4" aria-hidden="true" />
+               )}
+               {copiedAddress ? 'Copied' : 'Copy'}
+            </span>
+         </button>
+      );
+      const addressCard = repayWalletAddress ? (
+         <div className="flex flex-col gap-2">
+            {addressButton}
             <BaseOnlyBox
                appLabel={activeSource.label}
                img={BASE_SCREEN[activeSource.id]?.img}
@@ -3812,6 +3816,21 @@ export default function Repay() {
                      <span className="truncate text-[20px] font-extrabold tracking-[-0.01em]">Repay</span>
                   </div>
                </header>
+
+               {/* Their USDC is bought already: their own address in one tap, before every other way to pay. */}
+               {(wizardStep === 'amount' || wizardStep === 'send') &&
+               repayWalletAddress &&
+               !amountFunded &&
+               !likelyFunded &&
+               !isProcessing ? (
+                  <HaveUsdc
+                     address={repayWalletAddress}
+                     copyButton={addressButton}
+                     missing={amountShortfall !== null && amountShortfall > 0 ? formatCurrency(amountShortfall) : null}
+                     philippineApps={!inIndonesia}
+                     onOpen={() => trackRepay('repay_have_usdc_open', { step: wizardStep })}
+                  />
+               ) : null}
 
                {/* A borrower abroad whose payment the team set up (Admin → Repay from abroad): where to send their own money. Nothing for everyone else. */}
                <ReservedSlot slot="repay-abroad" userId={slotUserId}>
