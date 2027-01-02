@@ -1,6 +1,7 @@
 // After a borrower cashes out, remind them what they owe and when (George, 2026-11-21): the funded
 // notice names the due date, but by cash-out time it's scrolled away. Pure helpers, used by
 // withdrawal-notification for the Messenger message and the repay line on email + Telegram.
+import { isOwnCashOut } from './cashoutCheckin.ts';
 import { effectiveAmountDue, effectiveDueDate } from './repaymentSchedule.ts';
 import { feeDiscountView } from './feeDiscountAmount.ts';
 import { payOnlyLine } from './payOnlyInApp.ts';
@@ -57,7 +58,10 @@ export const REPAY_URL = 'https://moodeng.app/repay';
 
 /** The Messenger text sent when a cash-out goes through. */
 export const buildCashoutMessengerText = (amount: number, exchange: string, repay: NextRepay | null, now = new Date()): string => {
-   const sent = `✅ Cash-out sent! Your ${formatAmount(amount)} USDC is on its way to ${exchange}. It usually arrives in a few minutes.`;
+   // Ours is not at their place in a few minutes: it is with us first, and a person pays them.
+   const sent = isOwnCashOut(exchange)
+      ? `✅ We got your $${formatAmount(amount)}. Next, we send it to your own account.\n\nA person on our team does this by hand, so it can take a while, and at night until morning. We will message you when it is sent.`
+      : `✅ Cash-out sent! Your ${formatAmount(amount)} USDC is on its way to ${exchange}. It usually arrives in a few minutes.`;
    if (!repay) return sent;
    return `${sent}\n\n📅 ${repayLine(repay, now)}\nRepay here 👉 ${REPAY_URL}\n\n${payOnlyLine()}`;
 };

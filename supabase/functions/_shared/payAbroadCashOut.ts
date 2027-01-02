@@ -256,7 +256,7 @@ const usdText = (n: number | string) => `$${Number(n).toFixed(2)}`;
 /** The three posts, and the loud one. The first line of each is its rule in team_post_rules. */
 export const cashAskedPost = (name: string, row: Pick<CashRow, 'usd' | 'fiat' | 'app' | 'local_amount' | 'coin_state'>): string =>
    [
-      `💵 Wants to cash out abroad · ${name}`,
+      `💵 Wants to cash out · ${name}`,
       `${name} asks to turn ${usdText(row.usd)} into about ${cashLocal(row.fiat, row.local_amount)}, paid to their ${row.app}.`,
       row.coin_state
          ? 'Nothing to do yet: their USDC goes to your Binance and is changed to USDT by itself. You get a post when you can sell.'

@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { isOwnCashOut } from '../_shared/cashoutCheckin.ts';
 import { buildCashoutMessengerText, type NextRepay, pickNextRepay, REPAY_URL, repayLine } from '../_shared/cashoutRepayReminder.ts';
 import { sendEmail } from '../_shared/email.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
@@ -190,7 +191,20 @@ const buildEmail = (
    return { subject, text, html };
 };
 
+/** Our own cash-out: there is no exchange whose support they could ask, only us. The same words as on Messenger. */
+const buildOwnEmail = (amount: number, exchange: string, repay: NextRepay | null) => {
+   const text = buildCashoutMessengerText(amount, exchange, repay);
+   return {
+      subject: 'We got your money: next we send it to your account',
+      text,
+      html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:24px;color:#100733;">${escapeHtml(text).replace(/\n/g, '<br>')}</div>`
+   };
+};
+
 const buildTelegram = (amount: number, exchange: string, txHash: string, repay: NextRepay | null) =>
+   isOwnCashOut(exchange) ? buildCashoutMessengerText(amount, exchange, repay) : buildExchangeTelegram(amount, exchange, txHash, repay);
+
+const buildExchangeTelegram = (amount: number, exchange: string, txHash: string, repay: NextRepay | null) =>
    `✅ Your ${formatAmount(amount)} USDC withdrawal to ${exchange} is on its way — it usually arrives within a few minutes.\n\n` +
    (repay ? `📅 ${repayLine(repay)}\nRepay here: ${REPAY_URL}\n${payOnlyLine()}\n\n` : '') +
    `Reference: ${shortRef(txHash)}`;
@@ -309,14 +323,9 @@ serve(async (req) => {
    // up with email, Telegram if they connected it (most borrowers have one).
    if (borrower.email) {
       try {
-         const { subject, text, html } = buildEmail(
-            amount,
-            withdrawal.exchange,
-            withdrawal.tx_hash,
-            borrower.username,
-            withdrawal.destination_address,
-            repay
-         );
+         const { subject, text, html } = isOwnCashOut(withdrawal.exchange)
+            ? buildOwnEmail(amount, withdrawal.exchange, repay)
+            : buildEmail(amount, withdrawal.exchange, withdrawal.tx_hash, borrower.username, withdrawal.destination_address, repay);
          await sendEmail(borrower.email, subject, text, html);
          emailSent = true;
       } catch (err) {

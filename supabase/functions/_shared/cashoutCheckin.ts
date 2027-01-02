@@ -21,10 +21,16 @@ export const checkinFirstName = (u: { display_name?: string | null; facebook_nam
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const usdc = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} USDC`;
 
+/**
+ * Our own cash-out, paid to the account they gave us ("To your bank account or GCash" in the app). It is recorded as
+ * "Cash out"; on its first day it was "Cash out abroad". Neither is a place, so neither is ever said as one.
+ */
+export const isOwnCashOut = (exchange: string | null | undefined): boolean => /^cash[ -]?out( abroad)?$/i.test((exchange ?? '').trim());
+
 /** Where the money went, in borrower words: "GCrypto", "PDAX", "your bank" (Stableyard payouts). */
 export const checkinPlace = (exchange: string | null | undefined, lang: CheckinLang) => {
    const e = (exchange ?? '').trim();
-   if (!e) return lang === 'fil' ? 'account mo' : 'your account';
+   if (!e || isOwnCashOut(e)) return lang === 'fil' ? 'account mo' : 'your account';
    if (/stableyard/i.test(e)) return lang === 'fil' ? 'bank mo' : 'your bank';
    return e;
 };

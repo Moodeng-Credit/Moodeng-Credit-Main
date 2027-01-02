@@ -188,7 +188,7 @@ Deno.test('the posts say which step it is, and their account is never in a post'
    assertEquals(
       all.map((p) => p.split('\n')[0]),
       [
-         '💵 Wants to cash out abroad · Maria Santos',
+         '💵 Wants to cash out · Maria Santos',
          '🔒 Cash-out ready to sell · Maria Santos',
          '🧾 Cash-out received · Maria Santos',
          '🚨 Cash-out released before they confirmed · Maria Santos'
