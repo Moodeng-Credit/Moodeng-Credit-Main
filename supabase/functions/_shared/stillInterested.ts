@@ -69,8 +69,9 @@ export const timeToAsk = (lastWroteAt: number, now: number): boolean => {
 
 /** Beside a link to our app: Messenger may open a browser they are not signed in on. */
 export const SIGN_IN_HINT: Record<Lang, string> = {
-   en: 'Asked to sign in? Use the number or email you signed up with, we text you a code.',
-   fil: 'Pinapa-sign in ka? Gamitin ang number o email na ginamit mo, ite-text namin ang code.'
+   // No text codes since 2027-01-02: with a number, the link comes to this chat (messengerSignin.ts).
+   en: 'Asked to sign in? Use the Facebook, email or number you signed up with. With a number, your link comes to this chat.',
+   fil: 'Pinapa-sign in ka? Gamitin ang Facebook, email o number na ginamit mo. Kung number, dito sa chat darating ang link mo.'
 };
 
 const QUESTION: Record<Lang, string> = {
