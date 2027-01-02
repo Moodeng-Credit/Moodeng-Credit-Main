@@ -1,4 +1,5 @@
 import { sharedDossier, sharedIncomeDocs, sharedProofRequests } from '@/app/admin/sharedLoads';
+import { answersToShow } from '@/app/admin/unfinishedAnswers';
 import { evidenceFileUrl, type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import type { CardPhoto, FilesInput, LabelCheck, PrescreenFiles, SentFile } from '@/app/admin/user/files/filesModel';
 import type { MessengerFile } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
@@ -25,12 +26,13 @@ async function loadScanLabels(userId: string): Promise<ScanRow[]> {
 async function loadPrescreenFiles(userId: string): Promise<PrescreenFiles[]> {
    const { data, error } = await db()
       .from('pre_screenings')
-      .select('id, created_at, files_removed_at, income_files, answers, questions, intake_reads, left_out:grade->left_out_photos')
+      .select('id, created_at, status, files_removed_at, income_files, answers, draft_answers, questions, intake_reads, left_out:grade->left_out_photos')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(10);
    if (error) throw new Error(error.message);
-   return (data ?? []) as unknown as PrescreenFiles[];
+   // Not sent yet: their photos are in the answers saved so far.
+   return ((data ?? []) as unknown as Array<PrescreenFiles & { status: string }>).map((p) => ({ ...p, answers: answersToShow(p) }));
 }
 
 async function loadMessengerFiles(userId: string): Promise<MessengerFile[]> {
