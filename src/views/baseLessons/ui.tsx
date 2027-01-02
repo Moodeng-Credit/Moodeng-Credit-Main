@@ -6,7 +6,7 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, use
 import { useReplayClass } from '@/components/motion/TapDelight';
 
 import { useLocalization } from '@/i18n';
-import { type BaseApp, coinLabel, jeep, NET, type Net, randInt, type Rng, shuffle, wrongNets } from '@/views/baseLessons/networks';
+import { ASSET, type BaseApp, coinLabel, jeep, NET, type Net, randInt, type Rng, shuffle, wrongNets } from '@/views/baseLessons/networks';
 import { buzz, isSoundOn, setSoundOn, subscribeSound } from '@/views/baseLessons/sound';
 import { baseCopy, type BaseCopy, baseLangOf } from '@/views/baseLessons/strings';
 
@@ -60,6 +60,7 @@ export function Picker({
    round = 0,
    cols = 3,
    cls = '',
+   pointAfterWrong = false,
    onRight,
    onWrong
 }: {
@@ -68,6 +69,8 @@ export function Picker({
    round?: number;
    cols?: 1 | 2 | 3;
    cls?: string;
+   /** After a wrong tap an arrow points at the right one and the others step back. They still tap it themselves. */
+   pointAfterWrong?: boolean;
    onRight: (it: PickItem) => void;
    onWrong: (it: PickItem) => void;
 }) {
@@ -79,14 +82,17 @@ export function Picker({
       setYes(null);
       setNo(null);
    }, [round]);
+   const pointing = pointAfterWrong && Boolean(no) && !yes;
+   // The arrow hangs under its button: with no answers below it, the row keeps room for it.
+   const rightIsLast = order.findIndex((it) => it.ok) >= order.length - cols;
    return (
-      <div className={`bl-opts c${cols}`} data-testid="bl-picker">
+      <div className={`bl-opts c${cols} ${pointing ? `pointing ${rightIsLast ? 'room' : ''}` : ''}`} data-testid="bl-picker">
          {order.map((it) => (
             <button
                key={`${round}-${it.id}`}
                type="button"
                data-id={it.id}
-               className={`bl-opt ${cls} ${yes === it.id ? 'yes' : ''} ${no?.id === it.id ? `no no${no.n % 2}` : ''}`}
+               className={`bl-opt ${cls} ${yes === it.id ? 'yes' : ''} ${no?.id === it.id ? `no no${no.n % 2}` : ''} ${pointing && it.ok ? 'this' : ''}`}
                onClick={() => {
                   if (yes) return;
                   if (it.ok) {
@@ -100,6 +106,8 @@ export function Picker({
                }}
             >
                {it.node}
+               {/* Inside the button, so a tap on the arrow is a tap on the right answer. */}
+               {pointing && it.ok ? <img key={no?.n} className="bl-arrow" src={ASSET('arrow-up.webp')} alt="" data-testid="bl-arrow" /> : null}
             </button>
          ))}
       </div>
