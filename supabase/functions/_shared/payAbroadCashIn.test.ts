@@ -192,7 +192,7 @@ Deno.test('what the answers mean', () => {
 });
 
 Deno.test('the move is written the one way the database lets through', async () => {
-   const sql = await Deno.readTextFile(new URL('../../migrations/20270104020000_pay_abroad_cash_in.sql', import.meta.url));
+   const sql = await Deno.readTextFile(new URL('../../migrations/20270104024500_pay_abroad_cash_in.sql', import.meta.url));
    const rule = new RegExp(/p_query, ''\) !~ '(\^type=MAIN_FUNDING[^']+)'/.exec(sql)![1]);
    const query = (p: Record<string, string>) => `${queryOf(p, T0)}&signature=${'0a'.repeat(32)}`;
    assert(rule.test(query({ type: 'MAIN_FUNDING', asset: 'USDT', amount: '15.009999' })));
