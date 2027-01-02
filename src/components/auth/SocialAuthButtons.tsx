@@ -30,6 +30,8 @@ interface SocialAuthButtonsProps {
    philippines?: boolean;
    /** Sign-in's short look: the small tiles sit centered under the Facebook button / number box. */
    centered?: boolean;
+   /** Their account is known to be with Google: one full Google button and nothing else. Not for in-app browsers. */
+   onlyGoogle?: boolean;
 }
 
 const btnBase =
@@ -177,7 +179,13 @@ export function FacebookAuthButton({ isSignUp, variant, bold = false }: { isSign
    );
 }
 
-export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines = false, centered = false }: SocialAuthButtonsProps) {
+export function SocialAuthButtons({
+   isSignUp,
+   hideFacebook = false,
+   philippines = false,
+   centered = false,
+   onlyGoogle = false
+}: SocialAuthButtonsProps) {
    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
    const [isGoogleLoading, setIsGoogleLoading] = useState(false);
    const [googleError, setGoogleError] = useState('');
@@ -196,7 +204,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
    const facebookEnabled = useMemo(() => isFacebookLoginEnabled(), []);
    const facebookPrimary = useMemo(() => isFacebookPrimaryHere(inApp), [inApp]);
    // Facebook first: where Facebook leads, Google is a small tile under it instead of a full-width button.
-   const googleAsTile = facebookPrimary && !googleInApp;
+   const googleAsTile = facebookPrimary && !googleInApp && !onlyGoogle;
    // TikTok's own browser: the person is already signed in to TikTok, so its tile stays (Telegram/LINE don't).
    const tiktokInApp = useTikTokPrimary();
 
@@ -271,7 +279,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
    return (
       <div className="flex w-full max-w-[400px] min-w-0 flex-col gap-4">
          {/* Facebook first: one person rarely has two Facebook accounts (anyone can make a new Gmail) */}
-         {facebookPrimary && !hideFacebook ? <FacebookAuthButton isSignUp={isSignUp} variant="full" /> : null}
+         {facebookPrimary && !hideFacebook && !onlyGoogle ? <FacebookAuthButton isSignUp={isSignUp} variant="full" /> : null}
 
          {/* Google inside an app's browser: hand off to Chrome/Safari, where Google sign-in works */}
          {clientId && googleInApp && !googleAsLine ? (
@@ -294,11 +302,13 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                   {handOffSteps ? (
                      inApp.os === 'ios' ? (
                         <>
-                           Tap <b>•••</b> at the top, choose <b data-i18n-skip="">Open in Browser</b>, then tap Google there. Or use email below.
+                           Tap <b>•••</b> at the top, choose <b data-i18n-skip="">Open in Browser</b>, then tap Google there. Or use email
+                           below.
                         </>
                      ) : (
                         <>
-                           Tap <b>⋮</b> at the top right, choose <b data-i18n-skip="">Open in Chrome</b>, then tap Google there. Or use email below.
+                           Tap <b>⋮</b> at the top right, choose <b data-i18n-skip="">Open in Chrome</b>, then tap Google there. Or use
+                           email below.
                         </>
                      )
                   ) : (
@@ -345,7 +355,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
              Exception: inside TikTok's browser the TikTok tile still shows, on its own. */}
          <div
             className={
-               inApp.isInApp && !tiktokInApp
+               onlyGoogle || (inApp.isInApp && !tiktokInApp)
                   ? 'hidden'
                   : `flex w-full min-w-0 items-center gap-3 ${centered ? 'justify-center' : 'justify-start'}`
             }

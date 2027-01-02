@@ -46,4 +46,9 @@ export const notYetReplyText = (reason: NotYetReason): string => {
 };
 
 // Connected without a code: they came in through our button within the minute (timing match).
-export const CONNECTED_BY_TIMING_TEXT = `✅ You're connected! Go back to Moodeng to continue, it's already updated.\n\n👉 Back to Moodeng: ${CONTINUE_URL}`;
+// `how`: how their account signs in (account_sign_in_method). Messenger opens the link in its own browser, signed
+// out, and the page led with "Continue with Facebook": a Google person got a second, empty account from it
+// (2027-01-03). With ?how= the page leads with their own way in.
+const SIGN_IN_WAYS = new Set(['google', 'phone', 'email', 'facebook']);
+export const connectedText = (how?: string | null): string =>
+   `✅ You're connected! Go back to Moodeng to continue, it's already updated.\n\n👉 Back to Moodeng: ${CONTINUE_URL}${how && SIGN_IN_WAYS.has(how) ? `&how=${how}` : ''}`;
