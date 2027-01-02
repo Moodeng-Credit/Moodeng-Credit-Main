@@ -1,7 +1,7 @@
-// "Get it in your own money": cash out abroad, on the Withdraw screen.
+// "To your bank account or GCash": our own cash-out, first on the Withdraw screen and the recommended one wherever it is
+// offered (the owner, 2027-01-02). It began as the way for people abroad; at home in the Philippines it pays pesos.
 //
-// A borrower who is abroad has USDC in their Moodeng wallet and no Philippine app that works where they are. Here they
-// choose an amount and the app they use in that country, and give the name and number of THEIR account. Their USDC goes to
+// They choose an amount and the app or bank they use, and give the name and number of THEIR account. Their USDC goes to
 // Moodeng first; then someone pays their account in local money; they tap "I got it" with a screenshot. The card is one
 // component that fills itself from the server at every step (supabase/functions/_shared/payAbroadCashOut.ts, cashCard), so
 // closing the app in the middle loses nothing.
@@ -12,7 +12,17 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 
 import { Banknote, ChevronRight, ImageUp } from 'lucide-react';
 
-import { askCashOut, type CashCard, loadCashCard, reportSent, sendProof } from '@/lib/payAbroadCashOut';
+import { GCashTile } from '@/components/brand/ProviderLogos';
+import {
+   ASK_WHY,
+   askCashOut,
+   type CashCard,
+   cashNumberProblem,
+   loadCashCard,
+   paidByPhone,
+   reportSent,
+   sendProof
+} from '@/lib/payAbroadCashOut';
 import { payAppLogo, payAppName } from '@/lib/payAppNames';
 import { GoldButton } from '@/views/indonesia/walt/waltUi';
 
@@ -27,7 +37,20 @@ type Props = {
    ) => Promise<{ hash: string; confirmed: boolean } | null>;
    /** A card to show as it is, with no server behind it (tests, pictures). */
    preview?: CashCard;
+   /** Tells the list whether this way is there, so only ONE way carries "Recommended". */
+   onShown?: (shown: CashShown) => void;
 };
+
+/** asking = not known yet (nobody is called recommended); open = on the screen; none = not offered to this person now. */
+export type CashShown = 'asking' | 'open' | 'none';
+
+/** What they get, in the name: never the program's own word for it. GCash only where somebody pays into GCash. */
+export const cashTitle = (fiat: string, apps: { app: string }[]): string =>
+   fiat !== 'PHP'
+      ? 'To your bank account or e-wallet'
+      : apps.some((a) => payAppName(a.app) === 'GCash')
+        ? 'To your bank account or GCash'
+        : 'To your bank account';
 
 const POLL_MS = 8000;
 // Approved in the wallet for this cash-out, and Base has not shown it to the server yet. It survives a reload, so the
@@ -155,27 +178,50 @@ function Ask({
    // The offer was worked out for `card.usd` dollars: another amount gets the same price, as an estimate.
    const share = Number.isFinite(typed) && typed > 0 && card.usd > 0 ? typed / card.usd : 0;
    const most = Math.min(100, spendable ?? card.balance, card.balance);
+   const least = card.least ?? 5;
+   const pesos = card.fiat === 'PHP';
+   const byPhone = paidByPhone(card.fiat, app);
+   const title = cashTitle(card.fiat, card.apps);
+   const numberLabel = !pesos
+      ? 'Number of your account'
+      : !byPhone
+        ? 'Bank account number'
+        : payAppName(app) === 'GCash'
+          ? 'Your GCash number'
+          : 'Mobile number of that account';
 
    if (!open) {
       return (
-         <button className="w-full text-left outline-none" data-testid="cash-abroad-offer" onClick={() => setOpen(true)} type="button">
+         <button
+            className="relative w-full rounded-[18px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            data-testid="cash-abroad-offer"
+            onClick={() => setOpen(true)}
+            type="button"
+         >
+            <span className="absolute -top-[11px] left-[14px] z-10 rounded-full bg-[var(--primary)] px-[9px] py-[4px] text-[12px] font-bold leading-none text-white">
+               Recommended
+            </span>
             <div
-               className="flex items-center gap-[14px] rounded-[18px] border-2 border-[var(--border-card)] bg-[var(--surface)] p-[14px]"
+               className="flex items-center gap-[14px] rounded-[18px] border-2 border-[var(--primary)] bg-[var(--surface)] p-[14px] pt-[16px]"
                style={{ boxShadow: '0px 1px 3px rgba(27,28,29,0.05)' }}
             >
                <span className="flex size-[46px] shrink-0 items-center justify-center rounded-[12px] bg-[var(--surface-2)] text-[var(--primary)]">
                   <Banknote aria-hidden className="size-[26px]" strokeWidth={2.2} />
                </span>
                <span className="min-w-0 flex-1">
-                  <span className="block text-[16px] leading-[20px] text-[var(--ink)]" style={{ fontWeight: 590 }}>
-                     Get it in your own money
+                  <span className="block text-[17px] leading-[21px] text-[var(--ink)]" style={{ fontWeight: 650 }}>
+                     {title}
                   </span>
-                  <span className="mt-[2px] block text-[13px] leading-[17px] text-[var(--text-muted)]">
-                     Paid straight to your account where you are
+                  <span className="mt-[3px] block text-[14px] leading-[18px] text-[var(--text-muted)]">
+                     {pesos ? 'Pesos straight to your account. No other app needed.' : 'Paid straight to your account where you are'}
                   </span>
-                  <span className="block text-[13px] leading-[17px] text-[var(--text-faint)]">
-                     <span>You get about</span>{' '}
-                     <span data-i18n-skip="">
+                  <span className="mt-[3px] block text-[15px] font-bold leading-[19px] text-[var(--ink)]">
+                     <span>For your</span>{' '}
+                     <span className="tabular-nums" data-i18n-skip="">
+                        {usd(card.usd)}
+                     </span>{' '}
+                     <span>you get about</span>{' '}
+                     <span className="tabular-nums" data-i18n-skip="">
                         {sign(card.fiat)} {money(card.apps[0].local)}
                      </span>
                   </span>
@@ -187,9 +233,15 @@ function Ask({
    }
 
    const submit = async () => {
+      // A wrong number here is money sent to a stranger: said before anything is asked, and checked again by the server.
+      const wrong = cashNumberProblem(card.fiat, app, number);
+      if (wrong) {
+         setProblem(ASK_WHY[wrong]);
+         return;
+      }
       setBusy(true);
       setProblem(null);
-      const got = await askCashOut({ usd: amount.trim(), app, name, number });
+      const got = await askCashOut({ usd: amount.trim(), app, name, number }, least);
       setBusy(false);
       if ('card' in got) onAsked(got.card);
       else setProblem(got.error);
@@ -197,7 +249,12 @@ function Ask({
 
    return (
       <section className={BOX} data-state="form" data-testid="cash-abroad-card">
-         <h2 className="text-[20px] font-extrabold">Get it in your own money</h2>
+         <h2 className="text-[20px] font-extrabold">{title}</h2>
+         <p className="mt-[6px] text-[15px] leading-[21px]">
+            {pesos
+               ? 'You send us your USDC. We turn it into pesos. The pesos go to your account.'
+               : 'You send us your USDC. We turn it into your own money. It goes to your account.'}
+         </p>
 
          <label className="mt-[14px] block text-[15px] font-bold" htmlFor="cash-abroad-amount">
             How much? (USDC)
@@ -212,13 +269,13 @@ function Ask({
             value={amount}
          />
          <p className="mt-[4px] text-[14px] text-[var(--text-muted)]">
-            <span>The least is $5. The most you can cash out now:</span> <span data-i18n-skip="">{usd(Math.max(5, most))}</span>
+            <span>{least === 5 ? 'The least is $5.' : `The least is $${least}.`}</span> <span>The most you can cash out now:</span>{' '}
+            <span data-i18n-skip="">{usd(Math.max(least, most))}</span>
          </p>
 
          <p className="mt-[14px] text-[15px] font-bold">Where do you want to be paid?</p>
          <div className="mt-[6px] grid gap-[8px]" role="radiogroup">
             {card.apps.map((a) => {
-               const logo = payAppLogo(a.app);
                return (
                   <button
                      aria-checked={a.app === app}
@@ -227,18 +284,29 @@ function Ask({
                      }`}
                      data-app={a.app}
                      key={a.app}
-                     onClick={() => setApp(a.app)}
+                     onClick={() => {
+                        setApp(a.app);
+                        setProblem(null);
+                     }}
                      role="radio"
                      type="button"
                   >
-                     {logo ? <img alt="" aria-hidden="true" className="size-[28px] rounded-[7px] object-contain" src={logo} /> : null}
+                     {payAppLogo(a.app) === 'gcash' ? <GCashTile className="size-[28px] shrink-0" /> : null}
                      <span data-i18n-skip="">{payAppName(a.app)}</span>
                   </button>
                );
             })}
          </div>
 
-         <p className="mt-[14px] text-[15px] font-bold">Your account there</p>
+         <p className="mt-[14px] text-[15px] font-bold">
+            {pesos ? (
+               <>
+                  <span>Your account at</span> <span data-i18n-skip="">{payAppName(app)}</span>
+               </>
+            ) : (
+               'Your account there'
+            )}
+         </p>
          <p className="text-[14px] text-[var(--text-muted)]">This is where your money is sent. Check it twice.</p>
          <input
             aria-label="Name on your account"
@@ -250,13 +318,13 @@ function Ask({
             value={name}
          />
          <input
-            aria-label="Number of your account"
+            aria-label={numberLabel}
             autoComplete="off"
             className={FIELD}
             data-testid="cash-abroad-number"
-            inputMode="text"
+            inputMode={pesos ? 'numeric' : 'text'}
             onChange={(e) => setNumber(e.target.value)}
-            placeholder="Number of your account"
+            placeholder={numberLabel}
             value={number}
          />
 
@@ -272,6 +340,9 @@ function Ask({
             </div>
          ) : null}
 
+         <p className="mt-[12px] text-[14px] leading-[20px] text-[var(--text-muted)]">
+            A person on our team does this by hand. At night it can take until morning.
+         </p>
          {problem ? <Problem>{problem}</Problem> : null}
          <button
             className={`${INK_BUTTON} mt-[14px]`}
@@ -286,8 +357,9 @@ function Ask({
    );
 }
 
-export default function CashOutAbroadCard({ isPreview, spendable, send, preview }: Props) {
+export default function CashOutAbroadCard({ isPreview, spendable, send, preview, onShown }: Props) {
    const [card, setCard] = useState<CashCard | null>(preview ?? null);
+   const [asked, setAsked] = useState(Boolean(preview) || isPreview);
    const [busy, setBusy] = useState(false);
    const [problem, setProblem] = useState<string | null>(null);
    /** Sent from the wallet, and Base has not shown it to us yet: the server keeps looking, the card waits. */
@@ -305,6 +377,7 @@ export default function CashOutAbroadCard({ isPreview, spendable, send, preview 
       if (preview || isPreview) return;
       const next = await loadCashCard();
       if (next) setCard(next);
+      setAsked(true);
    }, [preview, isPreview]);
 
    useEffect(() => {
@@ -318,6 +391,20 @@ export default function CashOutAbroadCard({ isPreview, spendable, send, preview 
       return () => clearInterval(timer);
    }, [live, load, preview]);
 
+   const shown: CashShown = card && card.state !== 'none' ? 'open' : asked ? 'none' : 'asking';
+   useEffect(() => onShown?.(shown), [onShown, shown]);
+
+   // The price is read from the market and takes a moment: hold its place, so the list does not jump under a finger.
+   if (shown === 'asking' && (spendable === null || spendable >= 5))
+      return (
+         <div
+            aria-live="polite"
+            className="flex min-h-[98px] items-center rounded-[18px] border-2 border-[var(--border-card)] bg-[var(--surface-1)] px-[16px] text-[15px] font-semibold text-[var(--text-muted)]"
+            data-testid="cash-abroad-asking"
+         >
+            Checking today’s price…
+         </div>
+      );
    if (!card || card.state === 'none') return null;
 
    if (card.state === 'offer') return <Ask card={card} onAsked={setCard} spendable={spendable} />;
@@ -356,7 +443,11 @@ export default function CashOutAbroadCard({ isPreview, spendable, send, preview 
                <p className="mt-[8px] text-[16px]">This takes a minute. Keep this page open. Do not send again.</p>
             ) : (
                <>
-                  <p className="mt-[8px] text-[16px]">Your USDC goes to Moodeng first. Then someone pays you in your own money.</p>
+                  <p className="mt-[8px] text-[16px]">
+                     {card.fiat === 'PHP'
+                        ? 'Your USDC goes to Moodeng first. Then the pesos are sent to your account.'
+                        : 'Your USDC goes to Moodeng first. Then someone pays you in your own money.'}
+                  </p>
                   <p className="mt-[12px] text-[15px] text-[var(--text-muted)]">You send</p>
                   <p className="text-[24px] font-extrabold leading-tight tabular-nums" data-i18n-skip="">
                      {usd(card.usd)} USDC

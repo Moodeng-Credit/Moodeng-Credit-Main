@@ -3,9 +3,16 @@
 // the team's boxes on Admin → Repay from abroad both read from here.
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-import type { CashCard, CashProblem, CashState } from '../../supabase/functions/_shared/payAbroadCashOut';
+import {
+   type CashCard,
+   cashNumberProblem,
+   type CashProblem,
+   type CashState,
+   paidByPhone
+} from '../../supabase/functions/_shared/payAbroadCashOut';
 
 export type { CashCard, CashProblem, CashState };
+export { cashNumberProblem, paidByPhone };
 
 const call = async <T>(body: Record<string, unknown>): Promise<T | null> => {
    try {
@@ -31,15 +38,18 @@ export const ASK_WHY: Record<string, string> = {
    no_app: 'Choose where you want to be paid.',
    no_name: 'Type the name on your account.',
    no_number: 'Type the number of your account.',
+   bad_mobile: 'That is not a full mobile number. It has 11 digits and starts with 09.',
+   bad_account: 'That does not look like a bank account number. Copy it from your bank app, not your phone or card number.',
    running: 'You already have a cash-out running.',
    binance_down: 'We could not check the price just now. Try again in a minute.',
    not_offered: 'Nobody can pay into that app right now. Choose another one or try later.'
 };
 
 /** They ask: nothing moves yet. Returns the card to show next, or the reason in words. */
-export const askCashOut = async (input: AskInput): Promise<{ card: CashCard } | { error: string }> => {
+export const askCashOut = async (input: AskInput, least = 5): Promise<{ card: CashCard } | { error: string }> => {
    const got = await call<{ ok?: boolean; card?: CashCard; why?: string }>({ payAbroadMine: 'cash_ask', ...input });
    if (got?.ok && got.card) return { card: got.card };
+   if (got?.why === 'bad_amount' && least !== 5) return { error: `Type an amount between $${least} and $100.` };
    return { error: ASK_WHY[got?.why ?? ''] ?? 'That did not work. Try again.' };
 };
 

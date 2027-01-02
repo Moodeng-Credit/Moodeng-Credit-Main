@@ -65,7 +65,81 @@ afterEach(() => {
    box.remove();
 });
 
-describe('her card: get it in your own money', () => {
+const AT_HOME: CashCard = {
+   state: 'offer',
+   fiat: 'PHP',
+   usd: 20,
+   balance: 20,
+   least: 8,
+   apps: [
+      { app: 'Gcash', local: 1281.8, extraUsd: 0.08 },
+      { app: 'Banco De Oro (BDO)', local: 1265.2, extraUsd: 0.34 }
+   ]
+};
+
+describe('at home in the Philippines: to your bank account or GCash', () => {
+   const openForm = async () => {
+      await show(card(AT_HOME));
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="cash-abroad-offer"]')?.click());
+   };
+   const go = async () => act(async () => box.querySelector<HTMLButtonElement>('[data-testid="cash-abroad-continue"]')?.click());
+
+   it('is the recommended one, says where the money goes and how many pesos', async () => {
+      await show(card(AT_HOME));
+      const row = text('[data-testid="cash-abroad-offer"]');
+      expect(row).toContain('Recommended');
+      expect(row).toContain('To your bank account or GCash');
+      expect(row).toContain('For your $20.00 you get about ₱ 1,281.80');
+   });
+
+   it('never promises GCash when nobody pays into GCash today', async () => {
+      await show(card({ ...AT_HOME, apps: [AT_HOME.apps[1]] } as CashCard));
+      expect(text('[data-testid="cash-abroad-offer"]')).toContain('To your bank account');
+      expect(text('[data-testid="cash-abroad-offer"]')).not.toContain('GCash');
+   });
+
+   it('says the wait before they send anything', async () => {
+      await openForm();
+      expect(box.textContent).toContain('A person on our team does this by hand. At night it can take until morning.');
+      expect(box.textContent).toContain('The least is $8.');
+      // The real GCash mark, not a picture with a wrong address (it was broken until 2027-01-02).
+      expect(box.querySelector('[data-app="Gcash"] img[src="gcash"]')).toBeNull();
+   });
+
+   it('stops a wrong number before anything is asked: a short GCash number, a phone number for a bank', async () => {
+      io.invoke.mockResolvedValue({ data: { ok: true, card: SEND }, error: null });
+      await openForm();
+      await type('cash-abroad-name', 'Maria Santos');
+      await type('cash-abroad-number', '0917 123 456');
+      await go();
+      expect(text('[role="alert"]')).toContain('It has 11 digits and starts with 09.');
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-app="Banco De Oro (BDO)"]')?.click());
+      expect(box.querySelector('[role="alert"]')).toBeNull();
+      await type('cash-abroad-number', '0917 123 4567');
+      await go();
+      expect(text('[role="alert"]')).toContain('Copy it from your bank app');
+      expect(io.invoke).not.toHaveBeenCalled();
+      await type('cash-abroad-number', '0012 3456 7890');
+      await go();
+      expect(io.invoke).toHaveBeenCalledTimes(1);
+   });
+
+   it('tells the list when it is there, so only one way is called recommended', async () => {
+      const onShown = vi.fn();
+      await show(h(CashOutAbroadCard, { isPreview: false, spendable: 20, send: vi.fn(), preview: AT_HOME, onShown, key: 'a' }));
+      expect(onShown).toHaveBeenLastCalledWith('open');
+      io.invoke.mockResolvedValue({ data: { card: { state: 'none' } }, error: null });
+      await show(h(CashOutAbroadCard, { isPreview: false, spendable: 20, send: vi.fn(), onShown, key: 'b' }));
+      expect(onShown).toHaveBeenLastCalledWith('none');
+      // The server does not answer: the other ways lead, nobody waits for ever.
+      io.invoke.mockResolvedValue({ data: null, error: new Error('down') });
+      await show(h(CashOutAbroadCard, { isPreview: false, spendable: 20, send: vi.fn(), onShown, key: 'c' }));
+      expect(onShown).toHaveBeenLastCalledWith('none');
+      expect(box.querySelector('[data-testid="cash-abroad-asking"]')).toBeNull();
+   });
+});
+
+describe('her card: to your bank account or e-wallet', () => {
    it('shows nothing unless the server offers it', async () => {
       await show(card({ state: 'none' }));
       expect(box.querySelector('[data-testid="cash-abroad-card"], [data-testid="cash-abroad-offer"]')).toBeNull();
@@ -74,7 +148,7 @@ describe('her card: get it in your own money', () => {
    it('is one more choice in the list, with about what she gets, and opens into the form', async () => {
       await show(card(OFFER));
       const row = text('[data-testid="cash-abroad-offer"]');
-      expect(row).toContain('Get it in your own money');
+      expect(row).toContain('To your bank account or e-wallet');
       expect(row).toContain('MOP$ 280.00');
       await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="cash-abroad-offer"]')?.click());
       expect(text('[data-testid="cash-abroad-card"]')).toContain('Where do you want to be paid?');
@@ -199,7 +273,7 @@ describe('her card: get it in your own money', () => {
       const known = { ...filRepay, ...filWithdraw };
       expect([...sentences].filter((s) => !(s in known))).toEqual([]);
       // And the whole-app list really carries them.
-      expect(filipinoByScreen['Get it in your own money']).toBe('Kunin ito sa sarili mong pera');
+      expect(filipinoByScreen['To your bank account or GCash']).toBe('Sa bank account o GCash mo');
    });
 });
 

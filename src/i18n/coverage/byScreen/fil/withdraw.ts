@@ -111,11 +111,37 @@ export const filWithdraw: Record<string, string> = {
    'Copy your Coinbase address': 'Kopyahin ang Coinbase address mo',
    'Cash out with Coinbase': 'Mag-cash out gamit ang Coinbase',
    // Cash out abroad (CashOutAbroadCard.tsx), added 2027-01-02. Needs a native check.
-   'Get it in your own money': 'Kunin ito sa sarili mong pera',
+   Recommended: 'Recommended',
+   'To your bank account or GCash': 'Sa bank account o GCash mo',
+   'To your bank account': 'Sa bank account mo',
+   'To your bank account or e-wallet': 'Sa bank account o e-wallet mo',
+   'Pesos straight to your account. No other app needed.': 'Pesos na diretso sa account mo. Hindi kailangan ng ibang app.',
+   'Checking today’s price…': 'Tinitingnan ang presyo ngayon…',
+   'You send us your USDC. We turn it into pesos. The pesos go to your account.':
+      'Ipadala mo sa amin ang USDC mo. Gagawin namin itong pesos. Mapupunta ang pesos sa account mo.',
+   'You send us your USDC. We turn it into your own money. It goes to your account.':
+      'Ipadala mo sa amin ang USDC mo. Papalitan namin ito ng sarili mong pera. Mapupunta ito sa account mo.',
+   'Your account at': 'Ang account mo sa',
+   'Your GCash number': 'GCash number mo',
+   'Mobile number of that account': 'Mobile number ng account na iyon',
+   'Bank account number': 'Bank account number',
+   'A person on our team does this by hand. At night it can take until morning.':
+      'Mano-mano itong ginagawa ng isang tao sa team namin. Kapag gabi, puwedeng abutin hanggang umaga.',
+   'That is not a full mobile number. It has 11 digits and starts with 09.':
+      'Hindi kumpleto ang mobile number na iyan. May 11 digits ito at nagsisimula sa 09.',
+   'That does not look like a bank account number. Copy it from your bank app, not your phone or card number.':
+      'Mukhang hindi iyan bank account number. Kopyahin ito sa bank app mo, hindi ang phone o card number mo.',
+   'Your USDC goes to Moodeng first. Then the pesos are sent to your account.':
+      'Mapupunta muna sa Moodeng ang USDC mo. Pagkatapos, ipapadala ang pesos sa account mo.',
    'Paid straight to your account where you are': 'Diretsong bayad sa account mo sa bansa kung nasaan ka',
+   'For your': 'Para sa iyong',
+   'you get about': 'makukuha mo, mga',
    'You get about': 'Makukuha mo, mga',
    'How much? (USDC)': 'Magkano? (USDC)',
-   'The least is $5. The most you can cash out now:': 'Pinakamababa ay $5. Pinakamalaki na puwede mong i-cash out ngayon:',
+   'The least is $5.': 'Pinakamababa ay $5.',
+   'The least is $8.': 'Pinakamababa ay $8.',
+   'The most you can cash out now:': 'Pinakamalaki na puwede mong i-cash out ngayon:',
+   'Type an amount between $8 and $100.': 'Mag-type ng halaga mula $8 hanggang $100.',
    'Where do you want to be paid?': 'Saan mo gustong mabayaran?',
    'Your account there': 'Ang account mo doon',
    'This is where your money is sent. Check it twice.': 'Dito ipapadala ang pera mo. I-check nang dalawang beses.',
