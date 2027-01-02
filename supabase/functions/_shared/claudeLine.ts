@@ -16,8 +16,9 @@
 //   no wait    where a paper can't wait (the switch paper_retry is off) the line is not asked at all: Gemini, at once.
 //   broken     the line can't be reached: Gemini is asked, as before.
 //   new words  a question that was asked before the newest words in it were there keeps its place and its answer (hashesBefore).
-//   only for   a call that names its line (geminiFetch's last argument). Videos, sound and chat never do, and a
-//              question with a video or a sound in it is never taken.
+//   only for   a call that names its line (geminiFetch's last argument). Chat never does, and a question with a video or a
+//              sound in it is never taken, except the score of a sign-up (SIGNUP_GRADE).
+//   Gemini off nobody else answers, so a question waits for the next batch however long that takes (noBackup).
 //
 // Claude never decides about a person here. It answers the question it is given, which is what Gemini did.
 import { fromBase64 } from './base64.ts';
@@ -47,6 +48,22 @@ export const readerIsClaude = (value: unknown): boolean =>
 export const waitsForClaude = (message: string | null | undefined): boolean => (message ?? '').includes(WAITS_WORDS);
 
 const FILE_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+
+/**
+ * The score of a sign-up has the recorded answers in it. The batch on the Mac makes stills of a clip and writes down the speech
+ * (clips.py), so this one question may hold a video or a sound. The Claude API can't open those: claude_line_late() never hands it over.
+ */
+export const SIGNUP_GRADE = 'prescreen_grade';
+const CLIP_TYPES: Record<string, string> = {
+   'video/mp4': 'mp4',
+   'video/webm': 'webm',
+   'video/quicktime': 'mov',
+   'audio/wav': 'wav',
+   'audio/x-wav': 'wav',
+   'audio/webm': 'webm',
+   'audio/mp4': 'm4a',
+   'audio/x-m4a': 'm4a'
+};
 
 export type LinePart = { text: string } | { file: string; mime: string };
 export type LineTurn = { role: string; parts: LinePart[] };
@@ -83,7 +100,7 @@ type GeminiBody = {
 
 /**
  * A Gemini generateContent body → the question for the line, or null when it is not one for Claude: no JSON asked
- * for, a video or a sound, a file type the batch can't open, or nothing to answer.
+ * for, a video or a sound (only the score of a sign-up may have those), a file type the batch can't open, or nothing to answer.
  */
 export const questionOf = async (feature: string, body: string): Promise<LineQuestion | null> => {
    let b: GeminiBody;
@@ -100,9 +117,10 @@ export const questionOf = async (feature: string, body: string): Promise<LineQue
       for (const p of c.parts ?? []) {
          if (p.fileData || p.file_data) return null;
          if (p.inlineData) {
-            const mime = String(p.inlineData.mimeType ?? '').toLowerCase();
+            // A phone can say "video/webm;codecs=vp8,opus".
+            const mime = String(p.inlineData.mimeType ?? '').toLowerCase().split(';')[0].trim();
             const data = typeof p.inlineData.data === 'string' ? p.inlineData.data : '';
-            const ext = FILE_TYPES[mime];
+            const ext = FILE_TYPES[mime] ?? (feature === SIGNUP_GRADE ? CLIP_TYPES[mime] : undefined);
             if (!ext || !data) return null;
             const sha = await sha256(data);
             files.set(sha, { sha, name: `${sha}.${ext}`, mime, data });
@@ -249,7 +267,9 @@ const tryStore = (): LineStore | null => (globalThis as { paperTryLine?: () => L
 export const claudeInstead = async (
    feature: string,
    body: string,
-   store: LineStore | null = tryStore() ?? testStore ?? realStore()
+   store: LineStore | null = tryStore() ?? testStore ?? realStore(),
+   /** Gemini is switched off: nobody else answers, so the question is never handed on for having waited too long. */
+   noBackup = false
 ): Promise<Response | null> => {
    if (!store) return null;
    try {
@@ -261,7 +281,7 @@ export const claudeInstead = async (
       if (row?.status === 'answered') return answeredAs(row.answer);
       if (row?.status === 'failed') return null;
       // No batch came for it: Gemini reads it now. The question stays in the line, so a late batch can still answer it.
-      if (waitedTooLong(row)) {
+      if (!noBackup && waitedTooLong(row)) {
          console.warn(JSON.stringify({ evt: 'claude_line_waited_too_long', feature, hash: q.hash.slice(0, 12) }));
          return null;
       }

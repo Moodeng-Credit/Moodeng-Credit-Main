@@ -70,7 +70,7 @@ type KeptGrade = { overall?: number | null; graded_by?: string | null; answers?:
  * earlier grade cannot be kept (the backup AI saw no video, no score, a question it does not know): all is graded. Pure.
  */
 export const keptAnswers = (before: KeptGrade, questions: ReadonlyArray<{ id: string }>) => {
-   if (before?.overall == null || !/^gemini/i.test(before.graded_by ?? '')) return null;
+   if (before?.overall == null || !/^(?:gemini|claude)/i.test(before.graded_by ?? '')) return null;
    const byId = new Map((before.answers ?? []).map((a) => [a.q, a]));
    if (questions.some((q) => !byId.has(q.id))) return null;
    const pick = <T>(of: (a: KeptAnswer) => T) => Object.fromEntries(questions.map((q) => [q.id, of(byId.get(q.id)!)]));

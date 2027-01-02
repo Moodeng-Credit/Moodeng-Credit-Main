@@ -19,7 +19,7 @@
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { toBase64 } from './base64.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
-import { askAgain, LOOK_MAX_PHOTOS, LOOK_SIDE_BY_SIDE, type LookTime, sideBySide } from './notLooked.ts';
+import { askAgain, isWaiting, LOOK_MAX_PHOTOS, LOOK_SIDE_BY_SIDE, type LookTime, sideBySide } from './notLooked.ts';
 
 export const GARBLED_WORDS_KEY = 'garbled_words';
 export const garbledWordsOn = (rows: unknown): boolean =>
@@ -201,9 +201,9 @@ const READ_MS = 60_000;
 export type WordsPhoto = { mime: string; bytes: Uint8Array };
 type ReadOne = (photo: WordsPhoto, ms?: number) => Promise<WordsRead | null>;
 
-/** One read by Gemini; null = no answer (AI down, refused, too slow). Never throws. */
+/** One read by Gemini; null = no answer (AI down, refused, too slow). `line` = Claude may answer it (claudeLine.ts): throws only when it waits for that. */
 export const readWith =
-   (key: string): ReadOne =>
+   (key: string, line = false): ReadOne =>
    async (photo, ms = READ_MS) => {
       try {
          // Not through statementGemini.ts: that imports incomeDocs.ts, which imports this file.
@@ -230,7 +230,7 @@ export const readWith =
                   mediaResolution: 'MEDIA_RESOLUTION_HIGH'
                }
             })
-         });
+         }, undefined, undefined, line ? 'garbled_words' : undefined);
          if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 120)}`);
          const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
          logAiUsage('garbled_words', GEMINI_MODEL, geminiTokens(json));
@@ -241,13 +241,14 @@ export const readWith =
          // No answer or one cut off in the middle is not json: it throws, and the photo counts as not read.
          return wordsOf(JSON.parse(answer) as Record<string, unknown>);
       } catch (err) {
+         if (line && isWaiting(err)) throw err;
          console.warn('garbled words: not read', err instanceof Error ? err.message.slice(0, 160) : err);
          return null;
       }
    };
 
 /** What was found, and the photos nobody knows about: no answer, or none to the second read of a find (notLooked.ts). */
-export type GarbledLook = { found: Garbled[]; /** Their places in the list of photos. */ open: number[] };
+export type GarbledLook = { found: Garbled[]; /** Their places in the list of photos. */ open: number[]; /** Some of them wait for Claude's batch. */ waits?: true };
 /** All looks of a send are done by then: incomeDocs.ts waits for them right after the read of the paper. */
 const LOOK_MS = 85_000;
 /** Every photo of a send looked at. Never throws. */
@@ -257,32 +258,50 @@ export const lookForGarbled = async (
    time: LookTime = { until: Date.now() + LOOK_MS }
 ): Promise<GarbledLook> => {
    const open: number[] = photos.flatMap((_p, i) => (i >= LOOK_MAX_PHOTOS ? [i] : []));
+   let waits = false;
    const found = await sideBySide(photos.slice(0, LOOK_MAX_PHOTOS), LOOK_SIDE_BY_SIDE, async (photo, i) => {
       const read = () => askAgain((ms) => readOnce(photo, ms), READ_MS, time);
-      const first = await read();
-      if (first && !readAgain(first)) return null;
-      const second = first && (await read());
-      if (first && second) return agreed(first, second, i + 1);
+      try {
+         const first = await read();
+         if (first && !readAgain(first)) return null;
+         const second = first && (await read());
+         if (first && second) return agreed(first, second, i + 1);
+      } catch (err) {
+         // One photo that waits never stops the others: they must get into the line too.
+         if (!isWaiting(err)) throw err;
+         waits = true;
+      }
       open.push(i);
       return null;
    });
-   return { found: found.filter((g): g is Garbled => g !== null), open: open.sort((a, b) => a - b) };
+   return { found: found.filter((g): g is Garbled => g !== null), open: open.sort((a, b) => a - b), ...(waits ? { waits: true as const } : {}) };
 };
 export const findGarbled = async (photos: readonly WordsPhoto[], read: ReadOne, time?: LookTime): Promise<Garbled[]> =>
    (await lookForGarbled(photos, read, time)).found;
 
 type GarbledFlag = ReturnType<typeof garbledFlag>;
-/** The flag for a send's photos, and which photos got no answer. No key = none did. Never throws. */
+/**
+ * Claude's line answers the second read with the answer of the first, so nothing was seen twice: what would be red is for a person to
+ * look at, never the red flag. Pure.
+ */
+export const seenOnce = (flag: GarbledFlag): GarbledFlag =>
+   flag?.severity === 'red' ? { code: GARBLED_LOOK_FLAG, severity: 'orange', detail: `${flag.detail} Read only once: please look at the photo.` } : flag;
+/**
+ * The flag for a send's photos, and which photos got no answer. No key = none did. Never throws. `line` = Claude may answer
+ * (claudeLine.ts, given only by the grade of a sign-up): then never the red flag; `once` = it would have been red if two reads had seen it.
+ */
 export const garbledLook = async (
    photos: readonly WordsPhoto[],
-   keyOf: () => Promise<string | null>
-): Promise<{ flag: GarbledFlag; open: number[] }> => {
+   keyOf: () => Promise<string | null>,
+   line = false
+): Promise<{ flag: GarbledFlag; open: number[]; waits?: true; once?: true }> => {
    const none = { flag: null, open: photos.map((_p, i) => i) };
    try {
       const key = photos.length ? await keyOf() : null;
       if (!key) return none;
-      const { found, open } = await lookForGarbled(photos, readWith(key));
-      return { flag: garbledFlag(found, photos.length), open };
+      const { found, open, waits } = await lookForGarbled(photos, readWith(key, line));
+      const flag = garbledFlag(found, photos.length);
+      return { flag: line ? seenOnce(flag) : flag, open, ...(waits ? { waits } : {}), ...(line && flag?.severity === 'red' ? { once: true as const } : {}) };
    } catch {
       return none;
    }

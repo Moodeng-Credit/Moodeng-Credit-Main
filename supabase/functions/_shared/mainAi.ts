@@ -10,7 +10,7 @@
 // gambling_backup_reader.
 import { claudeInstead } from './claudeLine.ts';
 import { alertGeminiFailure } from './geminiAlert.ts';
-import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch, geminiIsOff } from './geminiModel.ts';
 
 // The website's type check also reads this file and does not know Deno.
 declare const Deno: { env: { get(name: string): string | undefined } };
@@ -175,7 +175,7 @@ export const chatFetch = async (
    if (!ai.gemini) return fetchImpl(DEEPSEEK_CHAT_URL, init);
    const body = JSON.stringify(toGemini(JSON.parse(init.body)));
    // Before the key: Claude's answer needs no Gemini.
-   const claude = line ? await claudeInstead(line, body) : null;
+   const claude = line ? await claudeInstead(line, body, undefined, geminiIsOff(ai.key)) : null;
    if (!claude && !ai.key) return answer('{"error":"no Gemini key"}', 401);
    const res = claude ?? (await geminiFetch(ai.key as string, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: init.signal, body }, GEMINI_MODEL, fetchImpl));
    if (!res.ok) {

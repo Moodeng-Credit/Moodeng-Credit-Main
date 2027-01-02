@@ -55,7 +55,7 @@ import { loadPersonPapers, personFlags } from './paperFindings.ts';
 import { letBackIn, loadSampleMode, noteSample } from './samplePaperReject.ts';
 import { applyPreScreeningDecision, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
-   aiMadeEvidence,
+   aiMadeForNo,
    answerPhotos,
    answerTexts,
    askedOnPage,
@@ -143,6 +143,7 @@ type Row = {
       sample_paper?: { fake: boolean; line: string; words: string[] };
       made_up_paper?: string;
       not_looked?: { line: string };
+      graded_by?: string;
    } | null;
    score: number | null;
    team_decision: string | null;
@@ -1212,7 +1213,7 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       // Plainly AI-made proof (most AI reads agree, or the file names the AI tool) → ❌ (George 2026-11-29). An AI stamp alone waits for a person.
       // Papers sent after applying never turn anyone down by themselves, and the read covers all papers together: then
       // only their job photos count here, and the proof is a line on the card for a person.
-      const fake = aiMadeEvidence(latePapersOf(row.income_files).length && row.grade ? { ...row.grade, income: null } : row.grade);
+      const fake = aiMadeForNo(latePapersOf(row.income_files).length && row.grade ? { ...row.grade, income: null } : row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
       // The team asked them on their page: a person decides, and nothing more is asked here.

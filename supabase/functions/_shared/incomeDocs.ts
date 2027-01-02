@@ -2048,6 +2048,7 @@ export const readIncomeDoc = async (
          ...(opts.refuseCutOff ? { refuseCutOff: true } : {}),
          ...(opts.refuseUnread ? { refuseUnread: true } : {}),
          ...(opts.onRaw ? { onRaw: opts.onRaw } : {}),
+         ...(opts.line ? { line: true } : {}),
          ...(opts.definitions === true ? { definitions: true } : {})
       });
    } catch (err) {

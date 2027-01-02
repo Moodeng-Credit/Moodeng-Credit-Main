@@ -13,6 +13,7 @@
 // says who was caught up). Each row gets at most MAX_TRIES; after that the daily list asks the team.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { mainAiAnswers } from './mainAi.ts';
+import { claudeScores } from './signupGrader.ts';
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
@@ -81,6 +82,8 @@ const CATCH_UP_FIELDS =
 export async function preScreenCatchUp(svc: SupabaseClient, opts: { dry?: boolean; now?: number; aiUp?: () => Promise<boolean> } = {}) {
    const now = opts.now ?? Date.now();
    const out = { regraded: [] as string[], waiting: 0, error: null as string | null };
+   // Claude's batch scores them while Gemini is off: the ones that wait are asked about again, whatever else is due.
+   await wakeSignups(svc, { dry: opts.dry, now, gap: ASK_AGAIN_MS });
    try {
       const { data, error } = await svc
          .from('pre_screenings')
@@ -120,6 +123,59 @@ export async function preScreenCatchUp(svc: SupabaseClient, opts: { dry?: boolea
       console.error('prescreen catch-up failed', out.error);
    }
    return out;
+}
+
+/** A wake right after the batch: long enough that the run before it is over. Two runs at once would post a card twice. */
+export const WAKE_GAP_MS = 5 * MIN;
+/** The sweep asks too, for a wake that never came. */
+const ASK_AGAIN_MS = 55 * MIN;
+const PER_WAKE = 8;
+/** Sent, not scored, not decided, and not started a moment ago. How often it was tried does not matter: waiting is no failure. Pure. */
+export const waitsForScore = (r: CatchUpRow, now: number, gap = WAKE_GAP_MS): boolean =>
+   r.status === 'sent' &&
+   !r.team_decision &&
+   now - Date.parse(r.created_at) <= CATCH_UP_DAYS * DAY &&
+   olderThan(r.sent_at ?? r.created_at, WAKE_GAP_MS, now) &&
+   (!r.ai_retried_at || olderThan(r.ai_retried_at, gap, now));
+
+/**
+ * The sign-ups that wait for Claude's score (signupGrader.ts) are graded again: an answered question gives the score, one that is not
+ * answered stays in the line and the row stays as it is. From {"claude_wake": true}, which the batch calls after it saved, and from the
+ * sweep above. `dry` only counts. Never throws.
+ */
+export async function wakeSignups(
+   svc: SupabaseClient,
+   opts: { dry?: boolean; now?: number; gap?: number; fire?: (id: string) => void } = {}
+): Promise<{ signups: number; signups_error?: string }> {
+   const now = opts.now ?? Date.now();
+   let signups = 0;
+   try {
+      if (!(await claudeScores(svc))) return { signups };
+      const { data, error } = await svc
+         .from('pre_screenings')
+         .select(CATCH_UP_FIELDS)
+         .is('team_decision', null)
+         .eq('status', 'sent')
+         .gte('created_at', new Date(now - CATCH_UP_DAYS * DAY).toISOString())
+         .order('created_at', { ascending: true })
+         .limit(100);
+      if (error) throw new Error(error.message);
+      const due = ((data ?? []) as CatchUpRow[]).filter((r) => waitsForScore(r, now, opts.gap)).slice(0, PER_WAKE);
+      if (opts.dry) return { signups: due.length };
+      for (const r of due) {
+         // Claimed first: of two wakes at the same moment only one gets the row.
+         const claim = svc.from('pre_screenings').update({ ai_retried_at: new Date(now).toISOString() }).eq('id', r.id).eq('status', 'sent').is('team_decision', null);
+         const { data: mine } = await (r.ai_retried_at ? claim.eq('ai_retried_at', r.ai_retried_at) : claim.is('ai_retried_at', null)).select('id').maybeSingle();
+         if (!mine) continue;
+         (opts.fire ?? fireRegrade)(r.id);
+         signups += 1;
+      }
+      return { signups };
+   } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      console.error('sign-ups that wait for Claude: not started', why);
+      return { signups, signups_error: why };
+   }
 }
 
 /** Undecided pre-screenings the AI gave up on (MAX_TRIES used), last CATCH_UP_DAYS — for the nightly list. */

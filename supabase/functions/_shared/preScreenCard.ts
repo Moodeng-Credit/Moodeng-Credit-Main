@@ -10,6 +10,7 @@
 // Nothing here decides anything: the saved grade, its flags and every auto rule are untouched. Pure.
 import { type BetSize, betWords, isSmallBetting } from './betSize.ts';
 import { type GoalCheck, type GoalCheckFailed, goalCardLines, isCheckFlag } from './goalCheck.ts';
+import { CLAUDE_MODEL } from './claudeLine.ts';
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead, OPTIONS } from './intakeCards.ts';
 import { backupWords, type GamblingBackup, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
 import { HOLD_LABEL, type HoldCode, PROOF_ONLY_HOLDS } from './intakeEvaluate.ts';
@@ -340,13 +341,14 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       ...(input.wallet ?? []).map((w) => short(bare(w), 170)),
       g?.lying_down ? `${LYING_WORDS}.` : null
    ].filter((x): x is string => Boolean(x));
-   const blind = Boolean(g?.graded_by && !/^gemini/i.test(g.graded_by));
+   const blind = Boolean(g?.graded_by && !/^(?:gemini|claude)/i.test(g.graded_by));
    const unseen = [blind ? 'see the photo or the video' : null, bet.notChecked ? 'check for gambling' : null].filter(Boolean);
    const unheard = g?.unheard ?? 0;
    const missing = (input.missing ?? []).map((m) => bare(m).replace(/^Missing:\s*/i, '').replace(/\s+—\s+asked\b.*$/i, ''));
    const checklist = checklistFact(input.checklist ?? null, missing, [blind ? 'the photo and the video (our AI could not see them)' : null, bet.notChecked ? 'gambling (our AI could not check it)' : null].filter((x): x is string => Boolean(x)));
    const facts = [
       { label: 'Account', value: input.account ?? 'none yet' },
+      { label: 'Read by Claude', value: g?.graded_by === CLAUDE_MODEL ? 'pictures from the video and written-down speech.' : null },
       { label: 'Checklist', value: checklist },
       { label: 'Job', value: jobFact(row) },
       { label: 'Says they earn', value: earnsFact(row.intake) },

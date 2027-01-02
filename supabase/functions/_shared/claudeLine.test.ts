@@ -13,6 +13,7 @@ import {
    questionOf,
    readerIsClaude,
    setLineStore,
+   SIGNUP_GRADE,
    WAITED_TOO_LONG_MS,
    waitedTooLong,
    WAITS_STATUS,
@@ -109,6 +110,34 @@ Deno.test('a question: the same one tomorrow is the same; pictures go out as fil
       'not json'
    ];
    for (const body of no) assertEquals(await questionOf('x', body), null, body.slice(0, 80));
+});
+
+Deno.test('a recorded answer: only in the score of a sign-up, and the type without its codecs', async () => {
+   const clip = (mimeType: string) => ask('s', [{ inlineData: { mimeType, data: 'AAAA' } }]);
+   const types = ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/quicktime', 'audio/wav', 'audio/mp4'];
+   const taken = await Promise.all(types.map((t) => questionOf(SIGNUP_GRADE, clip(t))));
+   assertEquals(taken.map((q) => q?.files[0].name.split('.')[1]), ['mp4', 'webm', 'mov', 'wav', 'm4a']);
+   assertEquals([taken[1]?.files[0].mime, taken[1]?.turns[0].parts], ['video/webm', [{ file: taken[1]!.files[0].name, mime: 'video/webm' }]]);
+   for (const t of types) for (const other of ['income_read', 'prescreen_gambling', 'x']) assertEquals(await questionOf(other, clip(t)), null);
+   assertEquals(await questionOf(SIGNUP_GRADE, clip('audio/ogg')), null);
+});
+
+Deno.test('Gemini off: a question older than 20 hours keeps waiting, for a clip and for a paper', async () => {
+   const l = line();
+   await claudeInstead('income_read', photoAsk(1), l.store);
+   for (const r of l.rows.values()) r.asked_at = new Date(Date.now() - 21 * 3_600_000).toISOString();
+   assertEquals(await claudeInstead('income_read', photoAsk(1), l.store), null, 'Gemini on: handed over, as before');
+   assertEquals((await claudeInstead('income_read', photoAsk(1), l.store, true))?.status, WAITS_STATUS);
+   setLineStore(l.store);
+   const net = noGemini();
+   try {
+      const post = { method: 'POST' as const, headers: {}, body: photoAsk(1) };
+      assertEquals((await geminiFetch('switched-off', post, undefined, undefined, 'income_read')).status, WAITS_STATUS);
+      assertEquals(net.calls.length, 0);
+   } finally {
+      net.done();
+      setLineStore(null);
+   }
 });
 
 Deno.test("the door: off = Gemini; on = saved once and waits; answered = Claude in Gemini's shape; failed or broken = Gemini", async () => {

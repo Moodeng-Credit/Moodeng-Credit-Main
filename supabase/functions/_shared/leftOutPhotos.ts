@@ -21,9 +21,10 @@ export const LEFT_OUT_MAX_BYTES = 10 * 1024 * 1024;
 
 /**
  * One left-out file's mark: ok = every line was read; names = on the team's list; ai = names only the AI calls betting;
- * locked = a PDF with a password (they were asked for another copy at the time: nothing to say about it).
+ * locked = a PDF with a password (they were asked for another copy at the time: nothing to say about it);
+ * waits = it waits for Claude's batch (claudeLine.ts), so nothing is known yet: never saved, the whole run waits with it.
  */
-export type LeftOutFile = { path: string; ok: boolean; names?: string[]; ai?: string[]; locked?: true };
+export type LeftOutFile = { path: string; ok: boolean; names?: string[]; ai?: string[]; locked?: true; waits?: true };
 /** `unread` = left-out files past the limit below; `no_list` = their folder could not be opened, so nobody knows whether there are any. */
 export type LeftOut = { files: LeftOutFile[]; unread: number; no_list?: true };
 
@@ -70,7 +71,7 @@ const uniq = (v: string[]) => [...new Set(v)];
 export const mergeLeftOut = (now: LeftOutFile, earlier: LeftOutFile | undefined): LeftOutFile => {
    const names = uniq([...(now.names ?? []), ...(earlier?.names ?? [])]);
    const ai = uniq([...(now.ai ?? []), ...(earlier?.ai ?? [])]).filter((n) => !names.includes(n));
-   return { path: now.path, ok: now.ok, ...(names.length ? { names } : {}), ...(ai.length ? { ai } : {}), ...(now.locked ? { locked: true as const } : {}) };
+   return { path: now.path, ok: now.ok, ...(names.length ? { names } : {}), ...(ai.length ? { ai } : {}), ...(now.locked ? { locked: true as const } : {}), ...(now.waits ? { waits: true as const } : {}) };
 };
 
 /** What the team reads, without the emoji: what was found, else what could not be checked; null = nothing to say. Pure. */

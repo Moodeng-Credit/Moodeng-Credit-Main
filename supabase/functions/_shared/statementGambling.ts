@@ -14,6 +14,7 @@
 import { toBase64 } from './base64.ts';
 import { amountOnLine, type BetSize, betWords, cameIn, dayIn, isSmallBetting, sizeOfLines } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { waitsForClaude } from './claudeLine.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { notePicturePdfs, BROKEN_TEXT_NOTE, brokenPdfText, pdfJpegs, pdfText, PICTURE_PDF_PAGES } from './incomeDocs.ts';
@@ -53,6 +54,8 @@ export type StatementGambling = {
    sure?: BetSize;
    /** Images read without one line on them: not a history, or a read that saw nothing. */
    blank?: string[];
+   /** Some images wait for Claude's batch (claudeLine.ts): not checked and not failed. Never saved on a grade. */
+   waits?: true;
    /** Every betting line, only when it was asked for (`keepHits`): never saved on a grade. */
    hits?: GamblingHit[];
 };
@@ -368,7 +371,9 @@ export async function readHistoryLines(
    key: string,
    images: readonly GamblingFile[],
    timeoutMs = 80_000,
-   feature = 'prescreen_gambling'
+   feature = 'prescreen_gambling',
+   /** Claude may answer it when it is the paper reader (claudeLine.ts): only the grade of a sign-up says so. */
+   line = false
 ): Promise<{ lines: AiLine[]; cut: boolean }> {
    const parts: unknown[] = [{ text: `${images.length} screenshot(s) of their history:` }];
    images.forEach((f, i) => {
@@ -385,7 +390,7 @@ export async function readHistoryLines(
          contents: [{ role: 'user', parts }],
          generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: 'low' } }
       })
-   });
+   }, undefined, undefined, line ? feature : undefined);
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`);
    const json = (await res.json()) as { candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
    logAiUsage(feature, GEMINI_MODEL, geminiTokens(json));
@@ -415,18 +420,18 @@ export const chunk = <T>(list: readonly T[], size: number): T[][] => {
    return out;
 };
 
-type GroupRead = { lines: AiLine[]; unread: string[]; blank: string[]; error: string | null };
+type GroupRead = { lines: AiLine[]; unread: string[]; blank: string[]; error: string | null; waits?: boolean };
 /**
  * Each group read once, and once more when that fails or is slow, now one screenshot at a time. A slow read is not
  * stopped for it: a full screenshot takes 30 to 50 s, so a second try alone, with less time than the first, could hardly
  * end (2026-12-25: 2 of 6). The first full answer counts. `timeoutMs` = when the second one starts; all of it ends at
  * 1.6 times that. Lines from everything that worked are kept, also those of a reply that was cut off.
  */
-async function readAllImages(key: string, images: readonly GamblingFile[], timeoutMs: number, feature?: string) {
+async function readAllImages(key: string, images: readonly GamblingFile[], timeoutMs: number, feature?: string, line = false) {
    const total = Math.round(timeoutMs * 1.6);
    let reads = 0;
    const once = async (group: readonly GamblingFile[], ms: number): Promise<GroupRead> => {
-      const r = await readHistoryLines(key, group, ms, feature);
+      const r = await readHistoryLines(key, group, ms, feature, line);
       const page = reads++;
       const names = group.map((f) => f.name);
       return {
@@ -440,20 +445,26 @@ async function readAllImages(key: string, images: readonly GamblingFile[], timeo
       lines: parts.flatMap((p) => p.lines),
       unread: parts.flatMap((p) => p.unread),
       blank: parts.flatMap((p) => p.blank),
-      error: parts.reduce<string | null>((e, p) => p.error ?? e, null)
+      error: parts.reduce<string | null>((e, p) => p.error ?? e, null),
+      waits: parts.some((p) => p.waits)
    });
    const readGroup = async (group: readonly GamblingFile[]): Promise<GroupRead> => {
       const began = Date.now();
       const first = once(group, total);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const slow = new Promise<'slow'>((r) => (timer = setTimeout(() => r('slow'), timeoutMs)));
-      const early = await Promise.race([first.catch(() => 'failed' as const), slow]);
+      const notRead = (files: readonly GamblingFile[], err: unknown): GroupRead => {
+         const why = err instanceof Error ? err.message : String(err);
+         return { lines: [], unread: files.map((f) => f.name), blank: [], error: why.slice(0, 160), ...(line && waitsForClaude(why) ? { waits: true } : {}) };
+      };
+      // Waiting for Claude's batch is an answer: a second ask gives the same one.
+      const early = await Promise.race([first.catch((err) => (notRead(group, err).waits ? notRead(group, err) : ('failed' as const))), slow]);
       clearTimeout(timer);
       if (typeof early !== 'string') return early;
       const left = Math.max(total - (Date.now() - began), Math.round(timeoutMs * 0.6));
       const again = Promise.all(
          group.map((f) =>
-            once([f], left).catch((err): GroupRead => ({ lines: [], unread: [f.name], blank: [], error: err instanceof Error ? err.message.slice(0, 160) : String(err) }))
+            once([f], left).catch((err) => notRead([f], err))
          )
       ).then(join);
       if (early === 'failed') return again;
@@ -467,7 +478,7 @@ async function readAllImages(key: string, images: readonly GamblingFile[], timeo
    // The pages of a PDF with a broken text layer always one by one: in a pair, a page nothing was read on would not show.
    const groups = [...chunk(images.filter((f) => !isPdf(f)), images.length > MANY_IMAGES ? 2 : IMAGES_PER_READ), ...chunk(images.filter(isPdf), 1)];
    const all = join(await Promise.all(groups.map(readGroup)));
-   return { lines: all.lines, read: images.length - all.unread.length, error: all.error, failedImages: all.unread.length, unread: all.unread, blank: all.blank };
+   return { lines: all.lines, read: images.length - all.unread.length, error: all.error, failedImages: all.unread.length, unread: all.unread, blank: all.blank, waits: all.waits === true };
 }
 
 // Inline request limit is 20 MB; base64 grows files by a third.
@@ -488,6 +499,8 @@ export async function scanForGambling(opts: {
    /** Counted under this name in ai_usage ('prescreen_gambling' when not given). */
    feature?: string;
    keepHits?: boolean;
+   /** Claude may read the images (claudeLine.ts): only the grade of a sign-up says so. Then `waits` can come back. */
+   line?: boolean;
 }): Promise<StatementGambling | null> {
    const own = (opts.ownNames ?? []).filter(Boolean);
    const hits: GamblingHit[] = [];
@@ -524,6 +537,7 @@ export async function scanForGambling(opts: {
    let error: string | null = null;
    let unread: string[] = [];
    let blank: string[] = [];
+   let waits = false;
    const images: GamblingFile[] = [];
    let size = 0;
    for (const f of opts.files.filter((x) => !isPdf(x) && IMAGE_TYPES.has((x.mime || '').toLowerCase()))) {
@@ -548,7 +562,7 @@ export async function scanForGambling(opts: {
    if (images.length) {
       if (!opts.geminiKey) error = 'no Gemini key';
       else {
-         const r = await readAllImages(opts.geminiKey, images, opts.timeoutMs ?? 80_000, opts.feature);
+         const r = await readAllImages(opts.geminiKey, images, opts.timeoutMs ?? 80_000, opts.feature, opts.line === true);
          checked.images = r.read;
          checked.lines += r.lines.length;
          hits.push(...oncePerRow(aiLineHits(r.lines, opts.merchants, own), (h) => ({ ...daySigns(`${h.when ?? ''} ${h.line}`), clock: clockIn(h.when) ?? clockIn(h.line) })));
@@ -556,6 +570,7 @@ export async function scanForGambling(opts: {
          if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
          unread = r.unread;
          blank = r.blank;
+         waits = r.waits;
          // Rows on some pages of such a PDF and none on another: nobody can say that page was read. None on all of them is
          // no history (a payslip), as on a photo.
          for (const pages of drawn) if (blank.some((n) => pages.includes(n)) && !pages.every((n) => blank.includes(n))) unreadScans += 1;
@@ -563,7 +578,7 @@ export async function scanForGambling(opts: {
    }
    if (unreadScans) checked.unread_scans = unreadScans;
    if (!checked.pdfs && !checked.images && !checked.skipped && !checked.unread_scans && !error) return null;
-   return { ...summarizeGambling(hits, checked, error), ...(unread.length ? { unread } : {}), ...(blank.length ? { blank } : {}), ...(opts.keepHits ? { hits } : {}) };
+   return { ...summarizeGambling(hits, checked, error), ...(unread.length ? { unread } : {}), ...(blank.length ? { blank } : {}), ...(waits ? { waits: true as const } : {}), ...(opts.keepHits ? { hits } : {}) };
 }
 
 /**

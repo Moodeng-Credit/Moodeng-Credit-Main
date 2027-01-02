@@ -4,7 +4,7 @@
 //   2. their proof of income is graded again with all their papers and the score is worked out again (not while questions
 //      are out on Messenger);
 //   3. one post under their card with what changed. Nobody is approved, turned down or messaged.
-// Our main AI being down uses up no try. After three tries that did not work the team is told to open the papers.
+// Our main AI being down uses up no try, and neither does waiting for Claude's batch (signupGrader.ts): nothing is saved or posted then. After three tries that did not work the team is told to open the papers.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type GamblingBackup, withoutBackupRead } from './gamblingBackup.ts';
@@ -15,6 +15,7 @@ import { askToUnlockPdf } from './lockedPdfAsk.ts';
 import { noteLockedPdf } from './lockedPdfs.ts';
 import { editedCheck } from './preScreenCard.ts';
 import { loadGamblingMerchants } from './statementGambling.ts';
+import { claudeScores } from './signupGrader.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { type BackupRow, callSelf, closedUsers, mainAiUp, wantsMainGrade } from './videoRetry.ts';
 
@@ -67,7 +68,7 @@ export async function startLatePapers(svc: SupabaseClient, opts: { dry?: boolean
       const go = due.filter((r) => !r.user_id || !closed.has(r.user_id)).slice(0, PER_RUN);
       if (!go.length) return [];
       if (!opts.dry) {
-         if (!(await mainAiUp(svc))) return [`waiting for our AI: ${go.length}`];
+         if (!(await claudeScores(svc)) && !(await mainAiUp(svc))) return [`waiting for our AI: ${go.length}`];
          for (const r of go) callSelf({ prescreen_late: r.id });
       }
       return go.map((r) => r.name ?? 'Someone');
@@ -77,7 +78,7 @@ export async function startLatePapers(svc: SupabaseClient, opts: { dry?: boolean
    }
 }
 
-export type LateResult = { ok: boolean; saved?: boolean; did?: 'score' | 'check'; error?: string; before?: number | null; after?: number | null; text?: string; grade?: unknown };
+export type LateResult = { ok: boolean; waits?: true; saved?: boolean; did?: 'score' | 'check'; error?: string; before?: number | null; after?: number | null; text?: string; grade?: unknown };
 
 /** {"prescreen_late": "<id>"}: one person's late papers. `dry` = any graded row, nothing is claimed, saved or posted. */
 export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dry?: boolean; now?: number } = {}): Promise<LateResult> {
@@ -104,14 +105,17 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
    const before = row.grade?.late_papers ?? null;
 
    const { data: key } = await svc.rpc('gemini_api_key');
+   const claudes = await claudeScores(svc, typeof key === 'string' ? key : null);
    const marks: LeftOutFile[] = await checkLatePapers(svc, {
       files: all,
       userId: row.user_id,
       geminiKey: typeof key === 'string' && key.trim() ? key.trim() : null,
       merchants: await loadGamblingMerchants(svc),
       ownNames: [row.name],
-      before: before?.files
+      before: before?.files,
+      ...(claudes ? { line: true } : {})
    });
+   let waits = marks.some((m) => m.waits);
    const markOf = new Map(marks.map((m) => [m.path, m]));
    const locked = fresh.filter((f) => markOf.get(f.path)?.locked).map((f) => f.path);
    // Only files nobody can open: the score has nothing new to read.
@@ -157,9 +161,10 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
       const done = (await gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), { late: { marks, dry: opts.dry } }).catch((err) => ({
          ok: false,
          error: err instanceof Error ? err.message : String(err)
-      }))) as { ok: boolean; changed?: boolean; error?: string; score?: number | null; grade?: Grade };
+      }))) as { ok: boolean; changed?: boolean; error?: string; score?: number | null; grade?: Grade; waits?: boolean };
+      if (done.waits) waits = true;
       if (done.changed) return { ok: false, error: done.error };
-      if (done.ok) {
+      if (done.ok && !waits) {
          const after = opts.dry ? { ...row, score: done.score ?? null, grade: done.grade ?? null } : await load();
          const text = latePostText({
             ...base,
@@ -181,7 +186,17 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
       }
       why = 'failed';
       error = done.error;
-      console.error('late papers: not graded', id, error);
+      if (!waits) console.error('late papers: not graded', id, error);
+   }
+   // It waits for Claude's batch: the try is given back, and the sweep asks again. Only the time of this look stays.
+   if (waits) {
+      if (!opts.dry)
+         await svc
+            .from('pre_screenings')
+            .update({ late_tries: lateTries(row) })
+            .eq('id', id)
+            .eq('late_tried_at', new Date(now).toISOString());
+      return { ok: false, waits: true, error: 'waits for Claude' };
    }
 
    // The gambling check alone is kept: questions are out on Messenger, the files are locked, or the grade did not work.

@@ -2,7 +2,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { askBackupTiny, backupKey, backupUnusable } from './backupReader.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
+import { GEMINI_MODEL, geminiFetch, geminiIsOff } from './geminiModel.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // Gemini is prepaid and has no balance to ask for. When the credit ran out (2026-12-07 to 12-15) every video, photo and
@@ -98,7 +98,7 @@ const askTiny = async (key: string): Promise<CreditAnswer> => {
 };
 
 type CheckOpts = { dry?: boolean; now?: Date; ask?: (key: string) => Promise<CreditAnswer>; send?: (chatId: string, text: string) => Promise<unknown> };
-type CheckResult = { answer: CreditAnswer | 'not_yet' | 'no_key' | 'failed'; posted: boolean };
+type CheckResult = { answer: CreditAnswer | 'not_yet' | 'no_key' | 'off' | 'failed'; posted: boolean };
 type Watched = {
    name: string;
    stateKey: string;
@@ -149,6 +149,8 @@ const checkCredit = async (svc: SupabaseClient, ai: Watched, opts: CheckOpts): P
       if (!opts.dry && before && now.getTime() - Date.parse(before.checked_at) < ai.everyMs) return { answer: 'not_yet', posted: false };
       const key = await ai.key(svc);
       if (!key) return { answer: 'no_key', posted: false };
+      // Switched off on purpose: no "has run out" and no "works again", and what we knew before stays.
+      if (geminiIsOff(key)) return { answer: 'off', posted: false };
       const answer = await (opts.ask ?? ai.ask)(key);
       const { next, post } = creditStep(before, answer, now, ai.texts);
       if (opts.dry) return { answer, posted: false };

@@ -24,7 +24,7 @@ import { toBase64 } from './base64.ts';
 import { fileMarkers } from './fileForensics.ts';
 import type { WordsPhoto } from './garbledWords.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
-import { askAgain, LOOK_MAX_PHOTOS, LOOK_SIDE_BY_SIDE, type LookTime, sideBySide } from './notLooked.ts';
+import { askAgain, isWaiting, LOOK_MAX_PHOTOS, LOOK_SIDE_BY_SIDE, type LookTime, sideBySide } from './notLooked.ts';
 import { MADE_WITH_CHATGPT, madeWithTool } from './paperChecks.ts';
 import { afterSecondLook, type Printed, printedInText, toPrinted, worthSecondLook } from './paperFake.ts';
 
@@ -138,9 +138,9 @@ const LOOK_MS = 90_000;
 /** One photo: the lines about the paper itself, and what else is printed on it. */
 export type PrintRead = { lines: string[]; printed: Printed };
 type ReadPrint = (photo: WordsPhoto, ms?: number) => Promise<PrintRead | null>;
-/** One read by Gemini; null = no answer. Never throws. */
+/** One read by Gemini; null = no answer. `line` = Claude may answer it (claudeLine.ts): throws only when it waits for that. */
 export const readLinesWith =
-   (key: string): ReadPrint =>
+   (key: string, line = false): ReadPrint =>
    async (photo, ms = READ_MS) => {
       try {
          const res = await geminiFetch(key, {
@@ -166,7 +166,7 @@ export const readLinesWith =
                   mediaResolution: 'MEDIA_RESOLUTION_HIGH'
                }
             })
-         });
+         }, undefined, undefined, line ? 'sample_papers' : undefined);
          if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 120)}`);
          const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
          logAiUsage('sample_papers', GEMINI_MODEL, geminiTokens(json));
@@ -177,6 +177,7 @@ export const readLinesWith =
          const raw = JSON.parse(answer) as { lines?: unknown };
          return { lines: Array.isArray(raw.lines) ? raw.lines.filter((l): l is string => typeof l === 'string').slice(0, 40) : [], printed: toPrinted(raw) };
       } catch (err) {
+         if (line && isWaiting(err)) throw err;
          console.warn('sample paper: not read', err instanceof Error ? err.message.slice(0, 160) : err);
          return null;
       }
@@ -189,6 +190,8 @@ export type PaperPrint = {
    /** The same for each photo that was looked at, and each PDF's text, so a find can be shown on its own file (fileChecks.ts). */
    photos?: Array<{ /** Its place in the send. */ file?: number; /** false = the reader gave no answer, the first time or for the second read of a find: nobody knows what is printed on it. */ read: boolean; sample: SampleFound | null; printed: Printed | null }>;
    texts?: Array<{ words: boolean; sample: SampleFound | null; printed: Printed }>;
+   /** Some photos wait for Claude's batch (claudeLine.ts): nothing is known about the send yet. */
+   waits?: true;
 };
 /** A photo of a send, or one inside a PDF of it. `file` = which file of the send it is. */
 export type PrintPhoto = WordsPhoto & { file?: number };
@@ -206,7 +209,10 @@ const lookAt = async (photo: PrintPhoto, readOnce: ReadPrint, time: LookTime): P
    const address = worthSecondLook(first.printed);
    if (!sampleOf(signs) && !address) return { ...on, sample: null, printed: first.printed };
    // A sign is asked about until there is an answer; an example address only once more, as before.
-   const second = sampleOf(signs) ? await read(photo) : await readOnce(photo).catch(() => null);
+   const second = sampleOf(signs) ? await read(photo) : await readOnce(photo).catch((err) => {
+      if (isWaiting(err)) throw err;
+      return null;
+   });
    return {
       ...on,
       ...(sampleOf(signs) && !second ? { read: false } : {}),
@@ -238,14 +244,23 @@ export const sampleInCopy = (extracted: unknown, look: SampleFound | null): Samp
 export const readPrint = async (photos: readonly PrintPhoto[], texts: readonly string[], read: ReadPrint, time: LookTime = { until: Date.now() + LOOK_MS }): Promise<PaperPrint> => {
    // More photos than are read: those are not looked at either.
    const over = photos.slice(LOOK_MAX_PHOTOS).map((p) => ({ ...(p.file === undefined ? {} : { file: p.file }), read: false, sample: null, printed: null }));
-   const seen = [...(await sideBySide(photos.slice(0, LOOK_MAX_PHOTOS), LOOK_SIDE_BY_SIDE, (photo) => lookAt(photo, read, time))), ...over];
+   let waits = false;
+   // One photo that waits for Claude's batch never stops the others: they must get into the line too.
+   const look = (photo: PrintPhoto) =>
+      lookAt(photo, read, time).catch((err) => {
+         if (!isWaiting(err)) throw err;
+         waits = true;
+         return { ...(photo.file === undefined ? {} : { file: photo.file }), read: false, sample: null, printed: null };
+      });
+   const seen = [...(await sideBySide(photos.slice(0, LOOK_MAX_PHOTOS), LOOK_SIDE_BY_SIDE, look)), ...over];
    const inTexts = texts.map((t) => ({ words: t.trim().length > 0, sample: sampleOf(signsIn(t.split('\n'))), printed: printedInText(t) }));
    const found = [...inTexts, ...seen].map((s) => s.sample).filter((f): f is SampleFound => f !== null);
    return {
       sample: found.find((f) => f.level === 'fake') ?? found[0] ?? null,
       printed: [...inTexts.map((t) => t.printed), ...seen.flatMap((s) => s.printed ?? [])],
       photos: seen,
-      texts: inTexts
+      texts: inTexts,
+      ...(waits ? { waits: true as const } : {})
    };
 };
 
@@ -253,13 +268,13 @@ export const readPrint = async (photos: readonly PrintPhoto[], texts: readonly s
 export const openPhotos = (print: PaperPrint | null, photos: readonly PrintPhoto[]): Array<{ file?: number }> =>
    print?.sample ? [] : print?.photos ? print.photos.filter((p) => !p.read) : [...photos];
 
-/** No key = the PDF texts only, and every photo not looked at. Null = could not look at all. Never throws. */
-export const sampleIn = async (photos: readonly PrintPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>): Promise<PaperPrint | null> => {
+/** No key = the PDF texts only, and every photo not looked at. Null = could not look at all. Never throws. `line` = Claude may answer (only the grade of a sign-up). */
+export const sampleIn = async (photos: readonly PrintPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>, line = false): Promise<PaperPrint | null> => {
    try {
       const made = madeWithChatGpt(photos);
       if (made) return { sample: made, printed: texts.map(printedInText) };
       const key = photos.length ? await keyOf().catch(() => null) : null;
-      return key ? await readPrint(photos, texts, readLinesWith(key)) : await readPrint(photos, texts, () => Promise.resolve(null), { until: 0 });
+      return key ? await readPrint(photos, texts, readLinesWith(key, line)) : await readPrint(photos, texts, () => Promise.resolve(null), { until: 0 });
    } catch {
       return null;
    }

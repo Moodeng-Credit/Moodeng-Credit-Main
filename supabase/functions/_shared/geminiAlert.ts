@@ -28,9 +28,9 @@ const statusHint = (status: number): string => {
    return 'unexpected error';
 };
 
-/** The alert's text. Pure. */
+/** The alert's text. Plain: our posts are sent without formatting, so a tag would show as text. Pure. */
 export const geminiAlertText = (source: string, status: number): string =>
-   `🤖⚠️ <b>Gemini is failing</b>: sign-ups, papers and photos are not being read.\n` +
+   `🤖⚠️ Gemini is failing: sign-ups, papers and photos are not being read.\n` +
    `New ones wait and are read by themselves once it works again. Need one now? Open it yourself.\n\n` +
    `Source: ${source}\n` +
    `HTTP ${status} (${statusHint(status)})\n\n` +
@@ -52,12 +52,18 @@ export const alertGeminiFailure = async (source: string, status: number): Promis
       const url = Deno.env.get('SUPABASE_URL') ?? '';
       const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
       if (!url || !key) return;
-      const res = await fetch(`${url}/rest/v1/telegram_bot_settings?key=eq.kyc_alert_chat_id&select=value`, {
+      const res = await fetch(`${url}/rest/v1/telegram_bot_settings?key=in.(kyc_alert_chat_id,gemini_via)&select=key,value`, {
          headers: { apikey: key, Authorization: `Bearer ${key}` },
          signal: AbortSignal.timeout(4_000)
       });
-      const rows = res.ok ? ((await res.json()) as Array<{ value?: string | null }>) : [];
-      const chatId = rows[0]?.value?.trim();
+      const rows = res.ok ? ((await res.json()) as Array<{ key?: string; value?: string | null }>) : [];
+      const setting = (k: string) => rows.find((r) => r.key === k)?.value?.trim();
+      // Switched off on purpose (gemini_api_key() gives a key Google refuses): nobody has to do anything.
+      if (setting('gemini_via')?.toLowerCase() === 'off') {
+         lastAlertAt = 0;
+         return;
+      }
+      const chatId = setting('kyc_alert_chat_id');
       if (!chatId) {
          console.error('geminiAlert: kyc_alert_chat_id not set, cannot alert');
          return;
