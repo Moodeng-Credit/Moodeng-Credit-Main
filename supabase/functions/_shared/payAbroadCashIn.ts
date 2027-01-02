@@ -356,3 +356,37 @@ export const binanceDeposit = async (svc: Svc, call?: Call): Promise<string | nu
    const got = await (call ?? binanceCall(svc))('GET', '/sapi/v1/capital/deposit/address', { coin: 'USDC', network: 'BASE' });
    return got.status === 0 || refused(got) ? null : addressIn(got.body);
 };
+
+export type CashInTest = {
+   linked: boolean;
+   /** Does Binance tell where to send USDC on Base? Only the end of the address is shown. */
+   address: string | null;
+   /** Newest USDC deposit as the program reads it: would it count, if a cash-out had sent exactly this? */
+   deposit: { network: string; amount: number; status: number; counts: 'in' | 'wait' | 'wrong' } | null;
+   /** May the key look at moves between the wallets? null = Binance did not answer. */
+   moves: { ok: boolean; why: string | null } | null;
+};
+
+/** Three READS, to know before a borrower's money that the program understands Binance's answers. Nothing is changed or moved. */
+export const testCashIn = async (svc: Svc, call: Call | null = refillLinked() ? binanceCall(svc) : null): Promise<CashInTest> => {
+   if (!call) return { linked: false, address: null, deposit: null, moves: null };
+   const [address, list, moves] = await Promise.all([
+      binanceDeposit(svc, call),
+      call('GET', '/sapi/v1/capital/deposit/hisrec', { coin: 'USDC' }),
+      call('GET', '/sapi/v1/asset/transfer', { type: 'MAIN_FUNDING', size: 1 })
+   ]);
+   const last = (Array.isArray(list.body) ? list.body : [])[0] as Record<string, unknown> | undefined;
+   return {
+      linked: true,
+      address: address ? `…${address.slice(-4)}` : null,
+      deposit: last
+         ? {
+              network: String(last.network ?? ''),
+              amount: Number(last.amount),
+              status: Number(last.status),
+              counts: depositStands(list.body, { tx_hash: String(last.txId ?? ''), usd: Number(last.amount) })
+           }
+         : null,
+      moves: moves.status === 0 ? null : { ok: !refused(moves), why: refused(moves) }
+   };
+};
