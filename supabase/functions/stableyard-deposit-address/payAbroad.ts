@@ -18,6 +18,7 @@
 // POST { payAbroadTick: 'float' } + X-Admin-Token                 → the 5-minute job: finishes open payouts (never begins one)
 // POST { payAbroadTick: 'binance' } + X-Admin-Token               → the 1-minute job: what Binance's own history shows
 // POST { payAbroadTick: 'binance_test' | 'refill_test' } + X-Admin-Token → reads only: does Binance take the key
+// POST { payAbroadTick: 'stableyard_test' } + X-Admin-Token       → reads only: does Stableyard answer again (stableyardProbe.ts)
 //
 // Team only: a signed-in admin with their authenticator code. Nothing is bought here: the page shows a link, and the team
 // member opens the order in their own Binance. The ONE thing that is sent from here is the borrower's USDC out of the float,
@@ -59,6 +60,7 @@ import {
 import { refillLinked, refillTick, serverAddress, testRefill } from '../_shared/payAbroadRefill.ts';
 import { findSellers, peopleAbroad } from '../_shared/payAbroadRun.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
+import { stableyardProbe } from '../_shared/stableyardProbe.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -177,7 +179,7 @@ const isOwner = async (svc: SupabaseClient, userId: string): Promise<boolean> =>
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 export const isPayAbroadTick = (value: unknown) =>
-   value === 'float' || value === 'binance' || value === 'binance_test' || value === 'refill_test';
+   value === 'float' || value === 'binance' || value === 'binance_test' || value === 'refill_test' || value === 'stableyard_test';
 export const handlePayAbroadTick = async (
    svc: SupabaseClient,
    presented: string,
@@ -200,6 +202,8 @@ export const handlePayAbroadTick = async (
       // The two tests: reads only, to know a key works before a real payment needs it.
       if (which === 'binance_test') return json({ ok: true, test: await testBinance(svc) });
       if (which === 'refill_test') return json({ ok: true, test: await testRefill(svc) });
+      // A look at Stableyard with the stored app secrets: three read-only questions, no money, nothing created.
+      if (which === 'stableyard_test') return json({ ok: true, test: await stableyardProbe() });
       // Payouts first (the borrower), then the refills (the float itself).
       const done = await floatTick(svc);
       return json({ ok: true, done, refills: await refillTick(svc).catch(() => []) });
