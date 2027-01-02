@@ -16,10 +16,12 @@ import { lastSeenBalance } from '@/lib/lastBalance';
 import { otherLanguage } from '@/lib/otherLanguages';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useLoanToRepay } from '@/lib/walletMoneyIn';
+import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import { formatPointsMajor } from '@/shared/points';
 import { logoutUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { getAccountFaqsForLocale } from '@/views/account/data/accountFaqs';
+import { useFirstVisitWait } from '@/views/account/useFirstVisitWait';
 import WalletActivity from '@/views/account/WalletActivity';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 // Base lessons hook: "Play: Base games" row, shown only while the base_lessons switch is on for this account.
@@ -316,6 +318,8 @@ export default function Account() {
    // Money seen in this wallet, or a loan to repay: there is money in and out to list, so its room is kept on the first visit.
    const lastSeen = lastSeenBalance(user?.walletAddress);
    const hasActivity = lastSeen !== null && (lastSeen > 0 || owes === 'yes');
+   const firstVisit = useFirstVisitWait(user?.id, !isLender && getBaseWalletLockStatus(user).isConfirmedOpenfort);
+   const notYet = firstVisit.waits ? ' invisible' : '';
    const isVerified = isUserVerified(user);
    const copy = ACCOUNT_COPY[locale];
    const walletSetupLabel = isLender ? copy.connectWallet : copy.addBaseWallet;
@@ -452,13 +456,13 @@ export default function Account() {
                   <>
                      <WalletBalanceCard />
                      <ReservedSlot guess={hasActivity ? ACTIVITY_ROOM : 0} slot="account-1" userId={user?.id}>
-                        <WalletActivity />
+                        <WalletActivity onAnswered={firstVisit.onAnswered} />
                      </ReservedSlot>
                   </>
                ) : null}
 
                {/* Account Information */}
-               <div className="flex flex-col gap-3">
+               <div className={`flex flex-col gap-3${notYet}`}>
                   <p className="text-md-b2 font-medium text-md-neutral-700">{copy.accountInformation}</p>
                   {ACCOUNT_ITEMS.filter((item) => item.id !== 'income' || !isLender).map((item) => (
                      <button
@@ -490,7 +494,7 @@ export default function Account() {
                </div>
 
                {/* Common questions */}
-               <div id="account-common-questions" className="scroll-mt-4 flex flex-col gap-3">
+               <div id="account-common-questions" className={`scroll-mt-4 flex flex-col gap-3${notYet}`}>
                   <div className="flex items-center justify-between">
                      <p className="text-md-b2 font-medium text-md-neutral-700">{copy.commonQuestions}</p>
                      <button
@@ -558,7 +562,7 @@ export default function Account() {
                </div>
 
                {/* Get in touch */}
-               <div id="account-get-in-touch" className="scroll-mt-4 flex flex-col gap-3">
+               <div id="account-get-in-touch" className={`scroll-mt-4 flex flex-col gap-3${notYet}`}>
                   <p className="text-md-b2 font-medium text-md-neutral-700">{copy.getInTouch}</p>
                   {CONTACT_ITEMS.map((item) => (
                      <button
@@ -577,7 +581,7 @@ export default function Account() {
                <button
                   type="button"
                   onClick={() => setShowSignOutModal(true)}
-                  className="flex items-center justify-center gap-2.5 px-md-5 py-md-3 border border-md-red-300 rounded-md-md w-full transition-colors hover:bg-md-red-100 active:bg-md-red-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-red-500"
+                  className={`flex items-center justify-center gap-2.5 px-md-5 py-md-3 border border-md-red-300 rounded-md-md w-full transition-colors hover:bg-md-red-100 active:bg-md-red-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-red-500${notYet}`}
                >
                   <span className="text-md-h5 font-semibold text-md-red-300">{copy.signOut}</span>
                   <div
