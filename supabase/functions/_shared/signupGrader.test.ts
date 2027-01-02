@@ -318,27 +318,76 @@ Deno.test('waiting is no failure: asked once, no sleep, no second pass', async (
 });
 
 // ── who wakes them ─────────────────────────────────────────────────────────────────────────────────────────────────
-Deno.test('who waits for a score; the tries do not matter', () => {
+Deno.test('who waits for a score; after three crashes nobody does', () => {
    const r = (o: Any = {}) => waitsForScore(person(o) as CatchUpRow, NOW);
-   assertEquals([r(), r({ ai_retries: 9 }), r({ ai_retried_at: ago(6) })], [true, true, true]);
-   assertEquals([r({ sent_at: ago(3) }), r({ ai_retried_at: ago(4) }), r({ status: 'graded' }), r({ status: 'failed' }), r({ team_decision: 'good' }), r({ created_at: ago(8 * 24 * 60) })], [false, false, false, false, false, false]);
+   assertEquals([r(), r({ ai_retries: 2 }), r({ ai_retried_at: ago(6) })], [true, true, true]);
+   assertEquals([r({ ai_retries: 3 }), r({ sent_at: ago(3) }), r({ ai_retried_at: ago(4) }), r({ status: 'graded' }), r({ status: 'failed' }), r({ team_decision: 'good' }), r({ created_at: ago(8 * 24 * 60) })], [false, false, false, false, false, false, false]);
    assertEquals(waitsForScore(person({ ai_retried_at: ago(30) }) as CatchUpRow, NOW, 55 * MIN), false);
    assertEquals(WAKE_GAP_MS, 5 * MIN);
 });
 
 Deno.test('two wakes: the second one starts nothing, at the same moment or just after', async () => {
-   const m = world([person({ ai_retries: 3 })]);
-   const fired: string[] = [];
-   const wake = (o: Any = {}) => wakeSignups(m.svc, { now: NOW, fire: (id) => fired.push(id), ...o });
+   const m = world([person()]);
+   const asked: string[] = [];
+   const wake = (o: Any = {}) => wakeSignups(m.svc, { now: NOW, ask: (id) => (asked.push(id), Promise.resolve({ waits: true })), ...o });
    assertEquals(await wake({ dry: true }), { signups: 1 });
    const both = await Promise.all([wake(), wake()]);
-   assertEquals([both.map((b) => b.signups).sort(), fired], [[0, 1], [ID]]);
+   assertEquals([both.map((b) => b.signups).sort(), asked], [[0, 1], [ID]]);
    await wake({ now: NOW + MIN });
-   assertEquals([fired.length, m.tables.pre_screenings[0].ai_retries, m.tables.pre_screenings[0].status], [1, 3, 'sent']);
+   assertEquals([asked.length, m.tables.pre_screenings[0].ai_retries, m.tables.pre_screenings[0].status], [1, 0, 'sent']);
    await wake({ now: NOW + 6 * MIN });
-   assertEquals(fired.length, 2);
-   for (const not of [world([person()], { on: false }), world([person()], { key: 'a-real-key' })]) assertEquals(await wakeSignups(not.svc, { fire: () => fired.push('no') }), { signups: 0 });
-   assertEquals(fired.length, 2);
+   assertEquals(asked.length, 2);
+   for (const not of [world([person()], { on: false }), world([person()], { key: 'a-real-key' }), world([person({ ai_retries: 3 })])])
+      assertEquals(await wakeSignups(not.svc, { now: NOW, ask: (id) => (asked.push(id), Promise.resolve({})) }), { signups: 0 });
+   assertEquals(asked.length, 2);
+});
+
+const many = (n: number) => Array.from({ length: n }, (_x, i) => person({ id: `00000000-0000-4000-8000-00000000020${i}`, created_at: ago(60 - i) }));
+Deno.test('a wake grades one after the other, three at most; the rest keep their turn', async () => {
+   const m = world(many(5));
+   const log: string[] = [];
+   const open: Array<(v: { waits: boolean }) => void> = [];
+   const done = wakeSignups(m.svc, { now: NOW, ask: (id) => (log.push(id.slice(-1)), new Promise((r) => open.push(r))) });
+   const settle = () => new Promise((r) => setTimeout(r, 5));
+   for (let i = 0; i < 3; i++) {
+      await settle();
+      assertEquals(log, ['0', '1', '2'].slice(0, i + 1), 'the next one starts only when this one has answered');
+      // Only what has started has used a try.
+      assertEquals(m.tables.pre_screenings.map((r) => r.ai_retries), [0, 1, 2, 3, 4].map((n) => (n === i ? 1 : 0)));
+      open[i]({ waits: true });
+   }
+   assertEquals(await done, { signups: 3 });
+   assertEquals(log.length, 3);
+   assertEquals(m.tables.pre_screenings.map((r) => r.ai_retried_at !== null), [true, true, true, false, false]);
+   await wakeSignups(m.svc, { now: NOW + MIN, ask: (id) => (log.push(id.slice(-1)), Promise.resolve({ waits: true })) });
+   assertEquals(log, ['0', '1', '2', '3', '4']);
+});
+
+Deno.test('a crash uses up a try and stops nobody else; waiting and a score do not', async () => {
+   const m = world(many(3).map((r) => ({ ...r, ai_retries: 1 })));
+   const real = globalThis.fetch;
+   const asked: string[] = [];
+   globalThis.fetch = ((url: Any, init: Any) => {
+      assert(String(url).endsWith('/kyc-cross-check'));
+      const id = JSON.parse(String(init.body)).prescreen;
+      asked.push(id.slice(-1));
+      if (asked.length === 1) return Promise.resolve(new Response('{"code":"WORKER_RESOURCE_LIMIT"}', { status: 546 }));
+      if (asked.length === 2) return Promise.resolve(Response.json({ ok: false, waits: true }));
+      m.tables.pre_screenings[2].status = 'graded';
+      return Promise.resolve(Response.json({ ok: true, score: 70 }));
+   }) as typeof fetch;
+   try {
+      await wakeSignups(m.svc, { now: NOW });
+      assertEquals([asked, m.tables.pre_screenings.map((r) => r.ai_retries)], [['0', '1', '2'], [2, 1, 1]]);
+      // No answer at all counts too; the third time is the last.
+      globalThis.fetch = (() => (asked.push('x'), Promise.reject(new Error('timed out')))) as typeof fetch;
+      m.tables.pre_screenings.splice(1);
+      await wakeSignups(m.svc, { now: NOW + 6 * MIN });
+      await wakeSignups(m.svc, { now: NOW + 12 * MIN });
+      assertEquals([m.tables.pre_screenings[0].ai_retries, asked.length], [3, 4]);
+   } finally {
+      globalThis.fetch = real;
+   }
 });
 
 Deno.test('the sweep asks for them too, also when nothing else is due and the AI is down', async () => {
