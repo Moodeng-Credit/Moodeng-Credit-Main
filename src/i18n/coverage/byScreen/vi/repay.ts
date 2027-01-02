@@ -315,5 +315,12 @@ export const viRepay: Record<string, string> = {
    // A payment the team checks first (confirm-loan-payment `held`)
    'Payment sent': 'Đã gửi thanh toán',
    "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
-      'Chúng tôi đã nhận được khoản thanh toán của bạn, đừng trả lại lần nữa. Tiền đến từ một ví khác với ví mà chúng tôi đã gửi khoản vay, nên đội ngũ của chúng tôi sẽ kiểm tra và đánh dấu khoản vay của bạn là đã trả, thường trong vài giờ.'
+      'Chúng tôi đã nhận được khoản thanh toán của bạn, đừng trả lại lần nữa. Tiền đến từ một ví khác với ví mà chúng tôi đã gửi khoản vay, nên đội ngũ của chúng tôi sẽ kiểm tra và đánh dấu khoản vay của bạn là đã trả, thường trong vài giờ.',
+   // Repay, "I already have USDC" (2027-01-02). NEEDS A NATIVE SPEAKER CHECK.
+   'I already have USDC': 'Tôi đã có USDC',
+   'Send it to your Moodeng address.': 'Gửi đến địa chỉ Moodeng của bạn.',
+   'Send at least': 'Gửi ít nhất',
+   'to your Moodeng address.': 'đến địa chỉ Moodeng của bạn.',
+   'In PDAX and GCrypto it is called USDCBASE.': 'Trong PDAX và GCrypto, nó tên là USDCBASE.',
+   'Then come back here to pay.': 'Sau đó quay lại đây để trả.'
 };

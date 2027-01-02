@@ -228,5 +228,12 @@ export const filRepay: Record<string, string> = {
       'Hindi pa nakukumpirma ng money changer ang bayad mo. Inaasikaso na namin ito, at wala kang kailangang gawin.',
    'Add a clearer receipt': 'Maglagay ng mas malinaw na resibo',
    'When it arrives, come back here and tap Repay to close your loan.':
-      'Pagdating nito, bumalik dito at i-tap ang Repay para maisara ang loan mo.'
+      'Pagdating nito, bumalik dito at i-tap ang Repay para maisara ang loan mo.',
+   // Repay, "I already have USDC" (2027-01-02). NEEDS A NATIVE SPEAKER CHECK.
+   'I already have USDC': 'May USDC na ako',
+   'Send it to your Moodeng address.': 'Ipadala ito sa Moodeng address mo.',
+   'Send at least': 'Magpadala ng hindi bababa sa',
+   'to your Moodeng address.': 'sa Moodeng address mo.',
+   'In PDAX and GCrypto it is called USDCBASE.': 'USDCBASE ang tawag dito sa PDAX at GCrypto.',
+   'Then come back here to pay.': 'Pagkatapos, bumalik dito para magbayad.'
 };
