@@ -12,6 +12,7 @@
 //   5. their loans with us, what else is on file, what a yes does       (code)
 // Nothing here decides: the rules are applied before, and their own words are passed in. No score, no ticks for what is
 // fine, no row numbers; all of that is one tap away on the admin page. Pure, words only.
+import { GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG } from './incomeDocPhotos.ts';
 import { plainDetail, SAID_INFO } from './incomePost.ts';
 import { docName } from './preScreenCard.ts';
 import { dateRange, money, short } from './teamCard.ts';
@@ -130,7 +131,10 @@ const plain = (f: Flag): string =>
       )
    });
 
-const isBetting = (f: Flag) => f.code.startsWith('gambling');
+const isBetting = (f: Flag) => f.code.startsWith('gambling') && f.code !== GAMBLING_UNCHECKED_FLAG;
+/** A look of ours that got no answer, the one for betting too: nothing was found, a person opens the file (George, 2027-01-02: with the
+ *  AI reader off, "could not be checked for gambling" stood in the title as "betting was found"). */
+const isOpen = (f: Flag, notLooked: ReadonlySet<string>) => notLooked.has(f.code) || f.code === GAMBLING_UNCHECKED_FLAG;
 const ORDER = ['red', 'orange', 'info'];
 /** These carry advice after the fact ("Get the history … before deciding."): the fact is enough, the ask is under "Not proven yet". */
 const FACT_ONLY = new Set(['other_account_not_sent', 'spending_account_not_sent']);
@@ -139,7 +143,7 @@ const FACT_ONLY = new Set(['other_account_not_sent', 'spending_account_not_sent'
 export const foundLines = (input: Pick<ProofPostInput, 'flags' | 'notLooked' | 'betting'>): string[] => {
    const seen = new Set<string>();
    return input.flags
-      .filter((f) => !input.notLooked.has(f.code) && f.code !== 'read_unreliable' && f.code !== 'salary_landed')
+      .filter((f) => !isOpen(f, input.notLooked) && f.code !== 'read_unreliable' && f.code !== 'salary_landed')
       .filter((f) => f.severity === 'red' || f.severity === 'orange' || SAID_INFO.has(f.code))
       .sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity) || Number(isBetting(b)) - Number(isBetting(a)))
       .map((f) => {
@@ -165,7 +169,7 @@ export const checkLinesLeft = (input: Pick<ProofPostInput, 'checks' | 'flags'>):
 
 /** What nobody could check for them, so a person opens the file. Pure. */
 export const openLines = (input: Pick<ProofPostInput, 'flags' | 'notLooked'>): string[] => [
-   ...new Set(input.flags.filter((f) => input.notLooked.has(f.code) || f.code === 'read_unreliable').map((f) => `• ${plain(f)}`))
+   ...new Set(input.flags.filter((f) => isOpen(f, input.notLooked) || f.code === 'read_unreliable').map((f) => `• ${plain(f)}`))
 ];
 
 const loansLine = (l: NonNullable<ProofPostInput['loans']>): string | null => {
@@ -212,14 +216,15 @@ const HEAD: Record<ProofPostInput['outcome'], string> = {
 
 /** Why it waits for a person, in a few words: the worst thing first. Pure. */
 export const whyItWaits = (input: Pick<ProofPostInput, 'flags' | 'missing' | 'betting' | 'notLooked'>): string => {
-   const real = input.flags.filter((f) => !input.notLooked.has(f.code));
+   const real = input.flags.filter((f) => !isOpen(f, input.notLooked));
    const serious = real.some((f) => f.severity === 'red' && !isBetting(f) && f.code !== 'ai_label');
    const bets = Boolean(input.betting) || real.some(isBetting);
    if (serious) return bets ? 'betting and a serious problem were found' : 'a check found a serious problem';
-   if (bets) return 'betting was found';
+   if (bets) return Boolean(input.betting) || real.some((f) => isBetting(f) && f.code !== GAMBLING_MAYBE_FLAG) ? 'betting was found' : 'there may be betting';
+   if (input.flags.some((f) => f.code === GAMBLING_UNCHECKED_FLAG)) return 'we could not check for betting';
    if (input.missing.length) return 'their income is not proven yet';
    if (real.some((f) => f.severity === 'red' || f.severity === 'orange')) return 'a check found something';
-   if (input.flags.some((f) => input.notLooked.has(f.code))) return 'we could not check everything ourselves';
+   if (input.flags.some((f) => isOpen(f, input.notLooked))) return 'we could not check everything ourselves';
    return 'every check passed';
 };
 

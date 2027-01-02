@@ -52,7 +52,7 @@ describe('money histories: the step that fixes it, with the days', () => {
    });
    it('one screen of a long list: the screenshots way, to the end, one tap from the PDF', () => {
       expect(shots('short_history-one_screen').steps.map((s) => s.text)).toEqual([
-         'Open GCash. Tap Transactions',
+         'Open GCash. Tap Transactions, not Inbox',
          'Tap Load More until you see 1 Dec',
          'Screenshot every page from 1 Dec to today'
       ]);
