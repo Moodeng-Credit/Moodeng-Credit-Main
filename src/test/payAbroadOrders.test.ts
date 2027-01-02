@@ -338,6 +338,8 @@ describe('the borrower’s own choice to pay in local money', () => {
    const OFFER: Card = {
       state: 'offer',
       fiat: 'MOP',
+      money: 'Macau patacas (MOP$)',
+      hours: { open: true, from: 9, to: 21, time: 'Macau' },
       apps: [
          { app: 'M Pay', local: 281.72 },
          { app: 'Bank Transfer', local: 283.05 }
@@ -360,6 +362,8 @@ describe('the borrower’s own choice to pay in local money', () => {
       const peso: Card = {
          state: 'offer',
          fiat: 'PHP',
+         money: 'Philippine pesos (₱)',
+         hours: { open: true, from: 9, to: 21, time: 'Philippine' },
          apps: [
             { app: 'Gcash', local: 1304.3 },
             { app: 'Banco De Oro (BDO)', local: 1310 },
@@ -375,6 +379,49 @@ describe('the borrower’s own choice to pay in local money', () => {
       expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', { body: { payAbroadMine: 'ask', app: 'Gcash' } });
       expect(payAppName('M Pay')).toBe('MPay');
       expect(payAppLogo('Banco De Oro (BDO)')).toBeNull();
+   });
+
+   it('says which money it is by its full name, and when this way works', async () => {
+      await show(h(PayAbroadCard, { preview: OFFER }));
+      expect(text('[data-testid="pay-abroad-money"]')).toContain('You pay in');
+      expect(text('[data-testid="pay-abroad-money"]')).toContain('Macau patacas (MOP$)');
+      expect(text('[data-testid="pay-abroad-hours"]')).toContain('Open every day from 9 in the morning to 9 at night.');
+      expect(text('[data-testid="pay-abroad-hours"]')).toContain('(Macau time)');
+      expect(box.querySelector('[data-testid="pay-abroad-closed"]')).toBeNull();
+   });
+
+   it('at night where that money is used there is no button, only when to come back', async () => {
+      const night: Card = { ...OFFER, hours: { open: false, from: 9, to: 21, time: 'Macau' } } as Card;
+      await show(h(PayAbroadCard, { preview: night, key: 'night' }));
+      expect(box.querySelector('[data-testid="pay-abroad-ask"]')).toBeNull();
+      expect(text('[data-testid="pay-abroad-closed"]')).toBe('It is night there now. Come back after 9 in the morning.');
+      // The amounts still show: they can see what it will be.
+      expect(box.querySelectorAll('[role="radio"]').length).toBe(2);
+      // The same for the ready step of an order that is waiting.
+      await show(
+         h(PayAbroadCard, {
+            key: 'ready-night',
+            preview: {
+               state: 'ready_check',
+               id: 'o1',
+               fiat: 'MOP',
+               local: 281.72,
+               apps: ['M Pay'],
+               minutes: 15,
+               hours: { open: false, from: 9, to: 21, time: 'Macau' }
+            }
+         })
+      );
+      expect(box.querySelector('[data-testid="pay-abroad-ready"]')).toBeNull();
+      expect(text('[data-testid="pay-abroad-closed"]')).toContain('Come back after 9 in the morning.');
+   });
+
+   it('a currency with no hours kept, or an older answer of the server, shows no hours and keeps the button', async () => {
+      const plain = { state: 'offer', fiat: 'USD', apps: [{ app: 'Zelle', local: 38.6 }] } as unknown as Card;
+      await show(h(PayAbroadCard, { preview: plain, key: 'plain' }));
+      expect(box.querySelector('[data-testid="pay-abroad-hours"]')).toBeNull();
+      expect(box.querySelector('[data-testid="pay-abroad-money"]')).toBeNull();
+      expect(box.querySelector('[data-testid="pay-abroad-ask"]')).not.toBeNull();
    });
 
    it('asks the team with the app they picked', async () => {

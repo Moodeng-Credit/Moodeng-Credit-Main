@@ -106,6 +106,36 @@ function OnlyHere() {
  * The ready check. The money changer gives only a few minutes from the moment we buy, so we buy only when the borrower is
  * at their phone and says so. A dark button, not the gold one: nothing is paid by this tap.
  */
+type Hours = { open: boolean; from: number; to: number; time: string };
+
+/**
+ * When this way works, in the time of the place the money is used in (the owner, 2027-01-02: "hours matter, most only work
+ * during the daytime in their local time"). Nothing for a currency with no hours kept.
+ */
+function HoursLine({ hours }: { hours: Hours | null | undefined }) {
+   if (!hours) return null;
+   return (
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[15px] text-[#7a6a52] dark:text-[#b8aac9]" data-testid="pay-abroad-hours">
+         <Clock aria-hidden className="size-[18px] shrink-0" strokeWidth={2.4} />
+         <span>Open every day from 9 in the morning to 9 at night.</span>
+         <span data-i18n-skip="">({hours.time} time)</span>
+      </p>
+   );
+}
+
+/** Night where the money is used: nobody is there to take it, so there is no button, only when to come back. */
+function ClosedNow() {
+   return (
+      <p
+         className="mt-4 rounded-[12px] bg-[#fff3d1] p-3 text-[16px] font-bold text-[#5c4300] dark:bg-[#33290f] dark:text-[#ffe9a8]"
+         data-testid="pay-abroad-closed"
+         role="status"
+      >
+         It is night there now. Come back after 9 in the morning.
+      </p>
+   );
+}
+
 function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_check' }>; onReady: () => void }) {
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState(false);
@@ -132,6 +162,7 @@ function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_che
             <span>minutes to send it.</span>
          </p>
          <p className="mt-2 text-[16px] font-bold">Tap only when you are at your phone and can send right away.</p>
+         <HoursLine hours={card.hours} />
          {failed ? (
             <p
                className="mt-3 rounded-[12px] bg-[#ffe9e9] p-3 text-[15px] font-bold text-[#8a1010] dark:bg-[#3a1620] dark:text-[#ffc9c9]"
@@ -140,15 +171,19 @@ function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_che
                That did not go through. Check your connection and try again.
             </p>
          ) : null}
-         <button
-            className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
-            data-testid="pay-abroad-ready"
-            disabled={busy}
-            onClick={() => void ready()}
-            type="button"
-         >
-            {busy ? 'One moment…' : 'I’m ready now'}
-         </button>
+         {card.hours?.open === false ? (
+            <ClosedNow />
+         ) : (
+            <button
+               className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
+               data-testid="pay-abroad-ready"
+               disabled={busy}
+               onClick={() => void ready()}
+               type="button"
+            >
+               {busy ? 'One moment…' : 'I’m ready now'}
+            </button>
+         )}
          <OnlyHere />
       </section>
    );
@@ -177,9 +212,17 @@ function Offer({ card, onAsked }: { card: Extract<Card, { state: 'offer' }>; onA
    return (
       <section className={BOX} data-state="offer" data-testid="pay-abroad-card">
          <h2 className="text-[20px] font-extrabold">Pay with the money you have here</h2>
-         <p className="mt-2 text-[16px]">
-            No GCash or PDAX where you are? Send your local money from your phone instead. We set it up with you.
-         </p>
+         {/* Which money, by its full name: a three-letter code is not a thing people pay with. */}
+         {card.money ? (
+            <p className="mt-2 text-[17px]" data-testid="pay-abroad-money">
+               <span>You pay in</span>{' '}
+               <span className="font-extrabold" data-i18n-skip="">
+                  {card.money}
+               </span>
+            </p>
+         ) : null}
+         <p className="mt-2 text-[16px]">Send it from an app you already use. A money changer takes it, and your loan is repaid.</p>
+         <HoursLine hours={card.hours} />
          <p className="mt-4 text-[16px] font-extrabold">Which app would you send it with?</p>
          <div className="mt-2 grid gap-2" role="radiogroup">
             {card.apps.map((a) => {
@@ -220,15 +263,19 @@ function Offer({ card, onAsked }: { card: Extract<Card, { state: 'offer' }>; onA
                That did not go through. Check your connection and try again.
             </p>
          ) : null}
-         <button
-            className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
-            data-testid="pay-abroad-ask"
-            disabled={busy}
-            onClick={() => void ask()}
-            type="button"
-         >
-            {busy ? 'Asking…' : 'Ask to pay this way'}
-         </button>
+         {card.hours?.open === false ? (
+            <ClosedNow />
+         ) : (
+            <button
+               className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
+               data-testid="pay-abroad-ask"
+               disabled={busy}
+               onClick={() => void ask()}
+               type="button"
+            >
+               {busy ? 'Asking…' : 'Ask to pay this way'}
+            </button>
+         )}
       </section>
    );
 }
