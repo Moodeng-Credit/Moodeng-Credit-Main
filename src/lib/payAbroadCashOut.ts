@@ -172,3 +172,21 @@ export const moveCashOut = async (id: string, to: CashMove, extra: { problem?: C
    const got = await call<{ ok?: boolean; why?: string }>({ payAbroad: 'cash_move', id, to, ...extra });
    if (got?.ok !== true) throw new Error(MOVE_WHY[got?.why ?? ''] ?? 'That did not work. Try again.');
 };
+
+/** The owner's own test with a few cents (supabase/functions/_shared/payAbroadTryChange.ts), and what came of it in words. */
+const TRY_SAYS: Record<string, string> = {
+   no_key: 'The Binance key is not linked.',
+   no_answer: 'Binance did not answer. Nothing was changed. Try again in a minute.',
+   busy: 'A borrower’s money is being changed right now. Try again when it is ready.',
+   no_deposit: 'No USDC deposit of $1 or less was found. Send 10 cents of USDC on Base to your Binance, wait a minute, and press again.',
+   tried: 'This deposit was tested already. To test again, send a few cents more.',
+   slow: 'Binance has not finished yet. Look in Binance before you test again.',
+   stuck: 'Binance did not do it.',
+   not_owner: 'Only the owner can do this.'
+};
+export const tryChange = async (): Promise<{ ok: boolean; text: string }> => {
+   const got = await call<{ ok?: boolean; usdc?: number; usdt?: number; why?: string; says?: string }>({ payAbroad: 'try_change' });
+   if (got?.ok) return { ok: true, text: `It works: $${got.usdc} USDC became ${got.usdt} USDT, and it is in Funding. Telegram has the test post.` };
+   const text = TRY_SAYS[got?.why ?? ''] ?? 'No answer came back. Look in Binance before you press again.';
+   return { ok: false, text: got?.says ? `${text} ${got.says}` : text };
+};

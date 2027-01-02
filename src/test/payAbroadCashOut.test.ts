@@ -9,6 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PayAbroadCashOuts from '@/app/admin/PayAbroadCashOuts';
+import PayAbroadTryChange from '@/app/admin/PayAbroadTryChange';
 import { filipinoByScreen } from '@/i18n/coverage/byScreen/fil';
 import { filRepay } from '@/i18n/coverage/byScreen/fil/repay';
 import { filWithdraw } from '@/i18n/coverage/byScreen/fil/withdraw';
@@ -481,6 +482,20 @@ describe('the team’s box for a cash-out', () => {
       expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', {
          body: { payAbroad: 'cash_move', id: ID, to: 'problem', problem: 'buyer_waits' }
       });
+   });
+});
+
+describe('the owner’s own test of the change', () => {
+   it('does nothing until he presses it, then says in words what came of it', async () => {
+      io.invoke.mockResolvedValue({ data: { ok: true, usdc: 0.1, usdt: 0.0999 }, error: null });
+      await show(h(PayAbroadTryChange));
+      expect(io.invoke).not.toHaveBeenCalled();
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="try-change-go"]')?.click());
+      expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', { body: { payAbroad: 'try_change' } });
+      expect(text('[data-testid="try-change"]')).toContain('$0.1 USDC became 0.0999 USDT');
+      io.invoke.mockResolvedValue({ data: { ok: false, why: 'no_deposit' }, error: null });
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="try-change-go"]')?.click());
+      expect(text('[data-testid="try-change"]')).toContain('Send 10 cents of USDC on Base');
    });
 });
 
