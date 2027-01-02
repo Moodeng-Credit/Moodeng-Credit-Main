@@ -7,11 +7,12 @@
 // gone with the next message):
 //   - the money they have where they are (pesos by GCash, ...): "Pay with the money you have here" on Repay, and its hours.
 //     Said only when their Repay page really offers it at this moment (payAbroadAskRun.ts, myChoice);
-//   - USDC from GCrypto or PDAX, with the guide of each, filled in with their amount.
+//   - USDC from GCrypto or PDAX, with the guide of each, filled in with their amount. Not while the switch is on "cash only"
+//     (payAbroadAskRun.ts, cashOnly) and they can pay in their own money.
 // A payment that is already on its way is never asked for again.
 import type { BotLocale } from './messengerSupport.ts';
 import type { BeforeCard } from './payAbroadAsk.ts';
-import { myChoice } from './payAbroadAskRun.ts';
+import { cashOnly, myChoice } from './payAbroadAskRun.ts';
 import { LIVE } from './payAbroadOrders.ts';
 import { formatDue, loadLoanState, type LoanState, money, type NextStepReply, withLang } from './botNextStep.ts';
 import { SITE_URL } from './loanAccess.ts';
@@ -40,7 +41,7 @@ const hoursFil = (place: string) => (place === 'Philippine' ? 'oras sa Pilipinas
 
 /** The answer: what they owe and how to pay it today. Filipino lines NEED A NATIVE SPEAKER CHECK (2027-01-02). Pure. */
 export const repayReply = (
-   p: { loan: OpenLoan; choice: BeforeCard; running: Running; indonesia?: boolean },
+   p: { loan: OpenLoan; choice: BeforeCard; running: Running; indonesia?: boolean; cashOnly?: boolean },
    locale: BotLocale,
    firstName: string | null = null,
    now = Date.now()
@@ -97,20 +98,27 @@ export const repayReply = (
          )
       );
    }
+   /** Their own money is the one way we name. Without an offer for them the apps stay: nobody is left with no way at all. */
+   const cash = Boolean(p.cashOnly) && c.state === 'offer';
+   const one = cash ? '💵' : '1️⃣';
    if (c.state === 'offer') {
       const gcash = c.apps.some((a) => /gcash/i.test(a.app));
       const h = c.hours;
       parts.push(
          [
             say(
-               `1️⃣ Pay in ${c.money}${gcash ? ' with GCash or another app you have' : ' with an app you already use'}:`,
-               `1️⃣ Magbayad sa ${c.money}${gcash ? ' gamit ang GCash o ibang app mo' : ' gamit ang app na mayroon ka na'}:`
+               `${one} Pay in ${c.money}${gcash ? ' with GCash or another app you have' : ' with an app you already use'}:`,
+               `${one} Magbayad sa ${c.money}${gcash ? ' gamit ang GCash o ibang app mo' : ' gamit ang app na mayroon ka na'}:`
             ),
             // The card and its buttons by the names they see on the page.
             say('• Tap "Repay now" below.', '• I-tap ang "Repay now" sa ibaba.'),
             say(
                '• On "Pay with the money you have here", pick your app and tap "Ask to pay this way".',
                '• Sa "Magbayad gamit ang perang hawak mo diyan", piliin ang app mo at i-tap ang "Hilingin na ganito magbayad".'
+            ),
+            say(
+               '• Say hi here in this chat when you start, so we know you are here. We help you while you pay.',
+               '• Mag-hi dito sa chat kapag magsisimula ka na, para alam naming nandito ka. Tutulungan ka namin habang nagbabayad.'
             ),
             say(
                '• Tap "I’m ready now" when you are at your phone and can send right away.',
@@ -129,7 +137,7 @@ export const repayReply = (
          ].join('\n')
       );
    }
-   parts.push(
+   if (!cash) parts.push(
       c.state === 'offer'
          ? say('2️⃣ Or pay with USDC from GCrypto or PDAX, day or night. The guides are below.', '2️⃣ O magbayad ng USDC mula sa GCrypto o PDAX, araw o gabi. Nasa ibaba ang mga gabay.')
          : say(
@@ -152,8 +160,12 @@ export const repayReply = (
       cardTitle,
       buttons: [
          { title: 'Repay now', url: repay },
-         { title: say('GCrypto guide', 'Gabay sa GCrypto'), url: withLang(`${SITE_URL}/gcrypto/${amount}`, locale) },
-         { title: say('PDAX guide', 'Gabay sa PDAX'), url: withLang(`${SITE_URL}/pdax/${amount}`, locale) }
+         ...(cash
+            ? []
+            : [
+                 { title: say('GCrypto guide', 'Gabay sa GCrypto'), url: withLang(`${SITE_URL}/gcrypto/${amount}`, locale) },
+                 { title: say('PDAX guide', 'Gabay sa PDAX'), url: withLang(`${SITE_URL}/pdax/${amount}`, locale) }
+              ])
       ]
    };
 };
@@ -179,10 +191,11 @@ export const loadRepay = async (
    if (!user) return null;
    const loan = (await loadLoanState(svc, user.id)).dueFirst;
    if (!loan || !(loan.owed > 0)) return null;
-   const [{ data: orders }, choice] = await Promise.all([
+   const [{ data: orders }, choice, only] = await Promise.all([
       svc.from('pay_abroad_orders').select('status, pay_by, updated_at').eq('user_id', user.id).in('status', [...LIVE, 'expired']),
-      inTime<BeforeCard>(myChoice(svc, user.id), CHOICE_MS, { state: 'none' })
+      inTime<BeforeCard>(myChoice(svc, user.id), CHOICE_MS, { state: 'none' }),
+      cashOnly(svc)
    ]);
    const running = runningFrom((orders ?? []) as OrderLook[]);
-   return repayReply({ loan, choice, running, indonesia: user.market === 'ID' }, locale, firstName);
+   return repayReply({ loan, choice, running, indonesia: user.market === 'ID', cashOnly: only }, locale, firstName);
 };

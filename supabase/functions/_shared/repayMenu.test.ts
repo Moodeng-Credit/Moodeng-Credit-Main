@@ -85,3 +85,14 @@ Deno.test('the repay quick reply is understood, and stands in the menu of somebo
       assertEquals(afterRepayContent(locale).quickReplies.map(quickReplyAction), ['borrow', 'language']);
    }
 });
+
+Deno.test('cash only: their own money is the one way named, with no GCrypto or PDAX guide', () => {
+   for (const locale of ['en', 'fil'] as const) {
+      const r = repayReply({ loan, choice: pesos, running: null, cashOnly: true }, locale, 'Ana', now);
+      assertEquals(/gcrypto|pdax|usdc/i.test(JSON.stringify(r)), false);
+      assertEquals(r.buttons?.length, 1);
+   }
+   assertStringIncludes(repayReply({ loan, choice: pesos, running: null, cashOnly: true }, 'en', null, now).text, 'Say hi here');
+   // Nobody is left with no way: without an offer for them the guides stay.
+   assertStringIncludes(JSON.stringify(repayReply({ loan, choice: none, running: null, cashOnly: true }, 'en', null, now)), 'pdax');
+});

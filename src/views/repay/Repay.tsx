@@ -96,6 +96,7 @@ import { useLadderLive } from '@/lib/ladderGate';
 import { otherLanguage, shortDayIn } from '@/lib/otherLanguages';
 import { rememberRepayApp, usedLastTime } from '@/lib/myApp';
 import { capUsableLimit } from '@/lib/pace';
+import { type CardLook, cashTakesOver, mayUseUsdc } from '@/lib/payAbroadCard';
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { appLinksUnreliable, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
@@ -158,6 +159,7 @@ import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
 import PayAbroadCard from '@/views/repay/PayAbroadCard';
+import { previewCash } from '@/views/repay/payAbroadPreview';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
 import { BaseAddressReveal, BaseLessonGate, preloadBaseLessonSteps, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
@@ -196,6 +198,7 @@ const asWizardStep = (step: unknown): WizardStep | null =>
    step === 'source' ? 'amount' : ((WIZARD_STEPS as readonly unknown[]).includes(step) ? (step as WizardStep) : null);
 // The app list waits this long for the wallet, so it does not turn into the Pay screen under a finger.
 const WALLET_LOOK_MS = 1500;
+const CASH_LOOK_MS = 7000;
 // Auto-pay waiting (see autoPayWaiting): read the loans every 6 s, show the Pay button again after 4 minutes.
 const AUTO_PAY_POLL_MS = 6_000;
 const AUTO_PAY_WAIT_MS = 4 * 60_000;
@@ -1641,12 +1644,29 @@ export default function Repay() {
       const timer = window.setTimeout(() => setWalletWaited(true), WALLET_LOOK_MS);
       return () => window.clearTimeout(timer);
    }, [isWaltRepay, selectedLoanId, walletLooked]);
+   // Cash only (setting repay_usdc_apps, 2027-01-02): the cash card takes the place of the GCrypto and PDAX list. Who holds
+   // USDC already still gets there by a small link.
+   const [cashLook, setCashLook] = useState<CardLook | null>(null);
+   // The same answer again (it is asked every few seconds) draws nothing again.
+   const lookAtCash = useCallback(
+      (next: CardLook) => setCashLook((now) => (now && now.state === next.state && now.cashOnly === next.cashOnly ? now : next)),
+      []
+   );
+   const cashScene = useMemo(() => (usePreviewLoans ? previewCash(location.search) : undefined), [usePreviewLoans, location.search]);
+   const [hasUsdc, setHasUsdc] = useState(false);
+   const cashFirst = !inIndonesia && cashTakesOver(cashLook) && !hasUsdc;
+   // The card has to read today's sellers first. Not longer than this: then the page shows the ways it always had.
+   useEffect(() => {
+      if (cashLook !== null) return undefined;
+      const timer = window.setTimeout(() => setCashLook((now) => now ?? { state: 'none', cashOnly: false }), CASH_LOOK_MS);
+      return () => window.clearTimeout(timer);
+   }, [cashLook]);
    // The app they used last time comes first in the list (src/lib/myApp.ts).
    const myApp = useMyApp({
       flow: 'repay',
       userId: isWaltRepay ? null : user.id,
       isPreview: usePreviewLoans,
-      active: !isWaltRepay && wizardStep === 'amount' && !wizardFunded && walletLooked && !geoLoading,
+      active: !isWaltRepay && wizardStep === 'amount' && !wizardFunded && walletLooked && !geoLoading && cashLook !== null && !cashFirst,
       visit: `${selectedLoanId}:${wizardStep}`,
       offered: tileIds,
       picked: pickedApp,
@@ -3472,7 +3492,7 @@ export default function Repay() {
                      </p>
                   ) : null}
                </Card>
-            ) : (
+            ) : cashFirst && !quickPay ? null : ( // In cash the whole loan is paid: the card's own amount.
                <button
                   type="button"
                   onClick={() => startTransition(() => setPayLess(true))}
@@ -3815,11 +3835,11 @@ export default function Repay() {
 
                {/* A borrower abroad whose payment the team set up (Admin → Repay from abroad): where to send their own money. Nothing for everyone else. */}
                <ReservedSlot slot="repay-abroad" userId={slotUserId}>
-                  <PayAbroadCard />
+                  <PayAbroadCard onLook={lookAtCash} preview={cashScene} />
                </ReservedSlot>
 
                {/* Painted scene + caption + the 1-2-3 trail; stays up during the app's own steps too. */}
-               {quickPay || likelyFunded ? null : (
+               {quickPay || likelyFunded || (cashFirst && wizardStep === 'amount') ? null : (
                   <RepayStoryHead
                      step={wizardStep}
                      onPick={goTo}
@@ -3879,7 +3899,7 @@ export default function Repay() {
                      <ReservedSlot slot="repay-growth" userId={slotUserId}>{growthChoice}</ReservedSlot>
                      <ReservedSlot slot="repay-cant-pay" userId={slotUserId}>{isProcessing ? null : cantPayCard}</ReservedSlot>
                      {/* The tap on an app is the step forward: no Next. */}
-                     {isProcessing ? null : (
+                     {isProcessing || cashFirst ? null : (
                         <h2 className="-mb-1 mt-1 px-1 text-[21px] font-extrabold leading-[25px] tracking-[-0.015em] text-[#2a1d0e] dark:text-[#f5efe3]">
                            Which app do you use?
                         </h2>
@@ -3887,7 +3907,22 @@ export default function Repay() {
                      {isProcessing ? (
                         // Her one-tap payment is still going and the wallet reads less already: its own wait, never a list to buy more.
                         payControls
-                     ) : geoLoading || myApp.waiting || !walletLooked ? (
+                     ) : cashFirst ? (
+                        // Their payment is being set up or is running: no second way, or they could pay twice.
+                        cashLook && mayUseUsdc(cashLook.state) ? (
+                           <button
+                              type="button"
+                              data-testid="repay-has-usdc"
+                              onClick={() => {
+                                 trackRepay('repay_has_usdc');
+                                 setHasUsdc(true);
+                              }}
+                              className="mx-auto min-h-[48px] px-4 text-[16px] font-bold text-[#6f5f40] underline underline-offset-4 dark:text-[#c9b98f]"
+                           >
+                              I already have USDC in an app
+                           </button>
+                        ) : null
+                     ) : (!inIndonesia && cashLook === null) || geoLoading || myApp.waiting || !walletLooked ? (
                         <WaitRow>Loading…</WaitRow>
                      ) : offeredApp ? (
                         <MyAppOffer
@@ -4023,7 +4058,7 @@ export default function Repay() {
                {isProcessing || (wizardStep === 'amount' && !quickPay) ? null : cantPayCard}
 
                {/* Where the money goes, on the first screen: only through the app, never to a person. */}
-               {(wizardStep === 'amount' && !stillLoading) || quickPay ? <PayOnlyInApp /> : null}
+               {(wizardStep === 'amount' && !stillLoading) || quickPay ? <PayOnlyInApp cash={cashFirst && !quickPay} /> : null}
 
                {inIndonesia ? (
                   <button

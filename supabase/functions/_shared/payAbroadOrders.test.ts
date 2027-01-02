@@ -278,6 +278,16 @@ Deno.test('the team is told who is at their phone, what they send and what to bu
    );
 });
 
+Deno.test('the post says when they tapped, until when it counts, and what a wasted Buy costs', () => {
+   const o = order({ status: 'picked', ready_at: '2027-01-02T12:04:08Z' });
+   const post = readyPost(o, 'Maria Santos', false, null, { tries: 2, dropped: 1 });
+   assertEquals(post.includes('Tapped at 19:04. Good until 19:24, Bangkok time.'), true);
+   assertEquals(post.includes('their 2nd try today') && post.includes('No hi = do not buy'), true);
+   assertEquals(post.includes('dropped in the last 24 hours: 1. Binance allows 3 cancels a day.'), true);
+   const first = readyPost(o, 'Maria Santos', false, null, { tries: 1, dropped: 0 });
+   assertEquals(first.includes('try today') || first.includes('dropped'), false);
+});
+
 Deno.test('a seller whose account is on file: the team is told that Buy is all', () => {
    const plain = readyPost(order({ status: 'picked' }), 'Maria Santos');
    const known = readyPost(order({ status: 'picked' }), 'Maria Santos', true);

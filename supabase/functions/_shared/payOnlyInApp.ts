@@ -24,6 +24,18 @@ const SHORT: Record<string, string> = {
    vi: 'Chỉ trả tại moodeng.app. Đừng trả cho người nào.'
 };
 
+/**
+ * On Repay while they pay in their own money (2027-01-02): there they DO send it to a person, the money changer the page
+ * names. "Never pay a person" would stop an honest payment, so it says which person: the one on this page, never one from a
+ * chat.
+ */
+const CASH: Record<string, string> = {
+   en: 'Send money only to the name and number on this page. Never to one from a chat, even from the person who invited you.',
+   // FIL: NEEDS A NATIVE SPEAKER CHECK
+   fil: 'Magpadala lang ng pera sa pangalan at numerong nasa page na ito. Huwag sa galing sa chat, kahit sa nag-invite sa’yo.'
+};
+export const payOnlyCash = (locale?: string | null): string => CASH[locale ?? 'en'] ?? CASH.en;
+
 /** The whole warning, no sign in front (screens draw their own). An unknown language = English. Pure. */
 export const payOnlyInApp = (locale?: string | null): string => FULL[locale ?? 'en'] ?? FULL.en;
 

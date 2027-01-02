@@ -278,10 +278,14 @@ const nextSeller = async (svc: Svc, order: OrderRow, now = Date.now()): Promise<
       const chat = await getSetting(svc, 'team_group_chat_id');
       if (!chat) return;
       const onFile = Boolean(fileOf(await freshFiles(svc, now), current));
-      await sendTelegramMessage(chat, readyPost(current, await nameOfUser(svc, order.user_id), onFile, order.seller), {
-         inlineKeyboard: readyButtons(current, onFile),
-         aboutUserIds: [order.user_id]
-      });
+      await sendTelegramMessage(
+         chat,
+         readyPost(current, await nameOfUser(svc, order.user_id), onFile, order.seller, await dayOf(svc, order.user_id, now)),
+         {
+            inlineKeyboard: readyButtons(current, onFile),
+            aboutUserIds: [order.user_id]
+         }
+      );
    } catch (err) {
       console.error('payAbroad next seller', err instanceof Error ? err.message : err);
    }
@@ -807,10 +811,51 @@ export const moveOrder = async (
    return { ok: true, order: saved as OrderRow };
 };
 
+/** 19:04, in Bangkok, where the team is. Pure. */
+export const clockBkk = (iso: string, plusMinutes = 0): string =>
+   new Date(Date.parse(iso) + plusMinutes * 60_000).toLocaleTimeString('en-GB', {
+      timeZone: 'Asia/Bangkok',
+      hour: '2-digit',
+      minute: '2-digit'
+   });
+const nth = (n: number): string => (n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
+
+/** How often they tried today, and how many orders bought on Binance came to nothing in the last day. */
+export type Day = { tries: number; dropped: number };
+const dayOf = async (svc: Svc, userId: string, now: number): Promise<Day | null> => {
+   try {
+      const since = new Date(now - 24 * 3600_000).toISOString();
+      const { data } = await svc
+         .from('pay_abroad_orders')
+         .select('user_id, status, ready_at, binance_order_no, created_at')
+         .gt('created_at', since)
+         .limit(200);
+      const rows = (data ?? []) as Array<{ user_id: string; status: string; ready_at: string | null; binance_order_no: string | null }>;
+      return {
+         tries: rows.filter((r) => r.user_id === userId && r.ready_at).length,
+         dropped: rows.filter((r) => r.binance_order_no && (r.status === 'cancelled' || r.status === 'expired')).length
+      };
+   } catch {
+      return null;
+   }
+};
+
 /** The post for the team when the borrower says they are at their phone. Its first line is the rule in team_post_rules. Pure. */
-export const readyPost = (o: OrderRow, name: string, onFile = false, after: string | null = null): string =>
+export const readyPost = (o: OrderRow, name: string, onFile = false, after: string | null = null, day: Day | null = null): string =>
    [
       `✋ Ready to pay from abroad · ${name}`,
+      // The owner, 2027-01-02: "I don't know if it is an old message being sent to me over and over". So: when, until when,
+      // which try of theirs, and what a wasted Buy costs (Binance stops P2P for the day after three cancels).
+      ...(o.ready_at
+         ? [
+              `🕒 Tapped at ${clockBkk(o.ready_at)}. Good until ${clockBkk(o.ready_at, READY_MINUTES)}, Bangkok time. After that this post is old: do not buy.`
+           ]
+         : []),
+      ...(day && day.tries > 1 ? [`This is their ${nth(day.tries)} try today.`] : []),
+      '👋 Look in Messenger first: the app asked them to say hi there. No hi = do not buy.',
+      ...(day && day.dropped > 0
+         ? [`⚠️ Binance orders dropped in the last 24 hours: ${day.dropped}. Binance allows 3 cancels a day.`]
+         : []),
       ...(after ? [`The order with ${after} was cancelled on Binance before anybody paid. The next seller is picked: ${o.seller}.`] : []),
       `${name} is at their phone for the next ${READY_MINUTES} minutes and will send ${local(o)} by ${o.app || (o.pay_apps ?? []).join(' or ') || 'their app'}.`,
       onFile
@@ -911,11 +956,15 @@ export const borrowerReady = async (
          const chat = await getSetting(svc, 'team_group_chat_id');
          if (chat) {
             const onFile = Boolean(fileOf(await freshFiles(svc, now), current));
-            await sendTelegramMessage(chat, readyPost(current, await nameOfUser(svc, userId), onFile), {
-               // The first button goes straight to that seller's ad in Binance: nothing to look up, nothing to type.
-               inlineKeyboard: readyButtons(current, onFile),
-               aboutUserIds: [userId]
-            });
+            await sendTelegramMessage(
+               chat,
+               readyPost(current, await nameOfUser(svc, userId), onFile, null, await dayOf(svc, userId, now)),
+               {
+                  // The first button goes straight to that seller's ad in Binance: nothing to look up, nothing to type.
+                  inlineKeyboard: readyButtons(current, onFile),
+                  aboutUserIds: [userId]
+               }
+            );
          }
       } catch (err) {
          console.error('payAbroad ready post', err instanceof Error ? err.message : err);

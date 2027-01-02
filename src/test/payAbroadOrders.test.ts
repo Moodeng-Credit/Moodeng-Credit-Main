@@ -86,7 +86,8 @@ describe('the borrower’s card', () => {
       expect(text('[data-testid="pay-abroad-number"]')).toBe('6600 0001');
       expect(text('[data-testid="pay-abroad-clock"]')).toMatch(/^(9:5\d|10:00)$/);
       expect([...box.querySelectorAll('button')].filter((b) => !b.getAttribute('aria-label')).map((b) => b.textContent)).toEqual([
-         'I sent it. Add my receipt'
+         'I sent it. Add my receipt',
+         'Talk to us on Messenger'
       ]);
    });
 
@@ -177,6 +178,12 @@ describe('the ready check, the scam guard and a payment that needs a look', () =
       expect(ready?.textContent).toBe('I’m ready now');
       // Not the gold button: nothing is paid by this tap.
       expect(ready?.className).not.toContain('#ffd23f');
+      // First hi on our Facebook page, so somebody is there when the team buys.
+      expect(ready?.disabled).toBe(true);
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="pay-abroad-hi"]')?.click());
+      open.mockRestore();
+      expect(ready?.disabled).toBe(false);
       await act(async () => ready?.click());
       expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', { body: { payAbroadMine: 'ready', orderId: 'o1' } });
    });

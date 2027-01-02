@@ -63,6 +63,11 @@ vi.mock('@/lib/supabase/client', async (original) => {
    });
    return { ...(await original<object>()), getSupabaseBrowserClient: () => silent };
 });
+// No cash card for them: the apps are the way to pay, as before 2027-01-02.
+vi.mock('@/lib/payAbroadCard', async (original) => ({
+   ...(await original<object>()),
+   loadMyCard: () => Promise.resolve({ card: { state: 'none' }, cashOnly: true })
+}));
 vi.mock('@/lib/useUsdcRate', () => ({ useUsdcRate: () => ({ value: 58 }) }));
 vi.mock('@/components/slide/useMoneySlide', () => ({ useMoneySlide: () => false }));
 vi.mock('@/components/verification/VerifyYourselfModal', () => ({ useVerifyYourself: () => ({ openVerify: vi.fn() }) }));

@@ -1,12 +1,13 @@
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 
-import { Check, Clock, Copy } from 'lucide-react';
+import { Check, Clock, Copy, MessageCircle } from 'lucide-react';
 
 import { GCashTile } from '@/components/brand/ProviderLogos';
 
-import { askToPay, type Card, loadMyCard, sayReady, sendReceipt } from '@/lib/payAbroadCard';
+import { askToPay, type Card, type CardLook, loadMyCard, sayReady, sendReceipt } from '@/lib/payAbroadCard';
 import { payAppLogo, payAppName } from '@/lib/payAppNames';
 import { signOf } from '@/lib/payCurrency';
+import { openSupportChat } from '@/lib/support/liveChat';
 
 // Repay → "Send your payment": the card of a borrower abroad who pays a money changer in the money of the country they
 // are in, for an order the team opened for them. It is made once and fills itself from that order: the exact amount, who
@@ -136,7 +137,48 @@ function ClosedNow() {
    );
 }
 
+/** What their first message says by itself, where Messenger lets us write it for them. */
+const HI = 'Hi Moodeng! I am here and ready to pay my loan.';
+const HI_KEY = 'moodeng.cash.hi.';
+const saidHi = (id: string) => {
+   try {
+      return window.sessionStorage.getItem(HI_KEY + id) === '1';
+   } catch {
+      return false;
+   }
+};
+const keepHi = (id: string) => {
+   try {
+      window.sessionStorage.setItem(HI_KEY + id, '1');
+   } catch {
+      // Storage blocked: they may have to tap it once more.
+   }
+};
+
+/** The chat on our Facebook page, small: for a question while they wait or pay. */
+function TalkToUs() {
+   return (
+      <button
+         className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] text-[16px] font-bold text-[#0a5fd1] underline underline-offset-4 dark:text-[#8ab8ff]"
+         data-testid="pay-abroad-talk"
+         onClick={() => openSupportChat(HI)}
+         type="button"
+      >
+         <MessageCircle aria-hidden="true" className="size-5 shrink-0" />
+         Talk to us on Messenger
+      </button>
+   );
+}
+
 function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_check' }>; onReady: () => void }) {
+   // First hi on our Facebook page, then "ready" (George, 2027-01-02: "make them tap moodeng facebook page too so we can
+   // confirm we are here"): the team buys only when somebody is there to answer.
+   const [hi, setHi] = useState(() => saidHi(card.id));
+   const sayHi = () => {
+      openSupportChat(HI);
+      keepHi(card.id);
+      setHi(true);
+   };
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState(false);
    const ready = async () => {
@@ -174,15 +216,37 @@ function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_che
          {card.hours?.open === false ? (
             <ClosedNow />
          ) : (
-            <button
-               className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
-               data-testid="pay-abroad-ready"
-               disabled={busy}
-               onClick={() => void ready()}
-               type="button"
-            >
-               {busy ? 'One moment…' : 'I’m ready now'}
-            </button>
+            <>
+               <p className="mt-5 text-[17px] font-extrabold">1. Say hi on our Facebook page</p>
+               <p className="mt-1 text-[16px]">So we know you are here. We stay with you in that chat while you pay.</p>
+               <button
+                  className={`mt-3 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[18px] font-extrabold ${
+                     hi
+                        ? 'border-2 border-[#bfe5cb] bg-[#eefaf1] text-[#13703a] dark:border-[#1f4a30] dark:bg-[#12301e] dark:text-[#8fe3a8]'
+                        : 'bg-[#0a66e0] text-white'
+                  }`}
+                  data-testid="pay-abroad-hi"
+                  onClick={sayHi}
+                  type="button"
+               >
+                  {hi ? (
+                     <Check aria-hidden="true" className="size-5 shrink-0" strokeWidth={3} />
+                  ) : (
+                     <MessageCircle aria-hidden="true" className="size-5 shrink-0" />
+                  )}
+                  <span>{hi ? 'Messenger opened' : 'Open Messenger'}</span>
+               </button>
+               <p className="mt-5 text-[17px] font-extrabold">2. Come back here and tap ready</p>
+               <button
+                  className="mt-3 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-40 dark:bg-[#ffd98a] dark:text-[#2b2116]"
+                  data-testid="pay-abroad-ready"
+                  disabled={busy || !hi}
+                  onClick={() => void ready()}
+                  type="button"
+               >
+                  {busy ? 'One moment…' : 'I’m ready now'}
+               </button>
+            </>
          )}
          <OnlyHere />
       </section>
@@ -280,17 +344,27 @@ function Offer({ card, onAsked }: { card: Extract<Card, { state: 'offer' }>; onA
    );
 }
 
-export default function PayAbroadCard({ preview }: { preview?: Card }) {
+export default function PayAbroadCard({ preview, onLook }: { preview?: Card; onLook?: (look: CardLook) => void }) {
    const [card, setCard] = useState<Card | null>(preview ?? null);
    const [left, setLeft] = useState<number | null>(null);
    const [busy, setBusy] = useState(false);
    const [problem, setProblem] = useState<string | null>(null);
    const fileRef = useRef<HTMLInputElement>(null);
+   const asked = useRef(false);
+   const onLookRef = useRef(onLook);
+   onLookRef.current = onLook;
 
    const load = useCallback(async () => {
       if (preview) return;
       const next = await loadMyCard();
-      if (next) setCard(next);
+      if (next) setCard(next.card);
+      // Could not ask: the page shows the other ways, as if there was no card.
+      if (next || !asked.current)
+         onLookRef.current?.(next ? { state: next.card.state, cashOnly: next.cashOnly } : { state: 'none', cashOnly: false });
+      if (next) asked.current = true;
+   }, [preview]);
+   useEffect(() => {
+      if (preview) onLookRef.current?.({ state: preview.state, cashOnly: true });
    }, [preview]);
 
    // Ask once; keep asking only while there is an order that can still change.
@@ -348,6 +422,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
             <p className="mt-3 text-[16px]">Keep this page open. In a few minutes it shows who to send your money to.</p>
             <p className="mt-2 text-[16px]">Our team sets it up by hand. At night it can take until the morning.</p>
             <p className="mt-2 text-[16px] font-bold">Do not send anything yet.</p>
+            <TalkToUs />
          </section>
       );
    }
@@ -365,6 +440,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
             </p>
             <p className="mt-2 text-[16px] font-bold">Do not send anything yet.</p>
             <OnlyHere />
+            <TalkToUs />
          </section>
       );
    }
@@ -431,6 +507,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
             >
                {busy ? 'Sending your receipt…' : 'I already sent it. Add my receipt'}
             </button>
+            <TalkToUs />
          </section>
       );
    }
@@ -546,6 +623,7 @@ export default function PayAbroadCard({ preview }: { preview?: Card }) {
          >
             {busy ? 'Sending your receipt…' : 'I sent it. Add my receipt'}
          </button>
+         <TalkToUs />
       </section>
    );
 }
