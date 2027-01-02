@@ -145,7 +145,7 @@ Deno.test('every card type has a header that says what it means for the person',
    assertEquals(loanAccessStampHeader('no_show', 'Tala'), '🚫 NO-SHOW — Tala was asked to book a new call');
    assertEquals(
       voucherStampHeader('sent', { full_name: 'Tala Cruz', amount_php: '150.00' }),
-      '🎟 VOUCHER SENT — Tala Cruz got their ₱150 food voucher'
+      '🎟 VOUCHER SENT — Tala Cruz got their ₱150 (~$2.34) food voucher'
    );
    assertEquals(voucherDecidedBy('sent by @george via Telegram'), '@george');
    assertEquals(voucherDecidedBy('wrong number'), null);

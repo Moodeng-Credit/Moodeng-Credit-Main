@@ -195,6 +195,8 @@ Deno.test('the dry run says what it would do to each photo', () => {
       readable: true,
       unread: false,
       doc_type: 'gcash_history',
+      bank: 'GCash',
+      bank_guess: null,
       why: null,
       rows: 5,
       from: '2026-10-01',

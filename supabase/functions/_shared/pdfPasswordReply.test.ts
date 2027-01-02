@@ -334,7 +334,9 @@ Deno.test('tryPdfPassword after a ❌: still opens and reads the PDF, but never 
    // Decided already: re-graded quietly (no new card), and only when it opened.
    assertEquals(regrades, [{ quiet: true }]);
    assertEquals(leaks(), []);
-   const toThem = seen.filter((r) => r.kind.startsWith('fetch:') && !r.kind.startsWith('fetch:api.telegram.org') && !r.kind.startsWith('fetch:api.deepseek'));
+   // Where the team's own post goes is looked up in our database (teamPostMoves): that reaches nobody.
+   const ours = /^fetch:(api\.telegram\.org|api\.deepseek|stub\.supabase\.test\/rest\/v1\/(team_post_moves|rpc\/team_post_plan)$)/;
+   const toThem = seen.filter((r) => r.kind.startsWith('fetch:') && !ours.test(r.kind));
    assertEquals(toThem.map((r) => r.kind), [], 'no Messenger message to a rejected person');
    assert(seen.some((r) => r.kind.startsWith('fetch:api.telegram.org') && r.detail.includes('not messaged')));
 });

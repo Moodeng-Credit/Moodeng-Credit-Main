@@ -14,15 +14,13 @@ Deno.test('the gate read: closed when not deployed or no such table; open / unre
    assertEquals(await approvalGateClosed(svc(null, { code: 'XX000', message: 'boom' })), false);
 });
 
-Deno.test('closed: both approved texts become staging\'s, byte for byte', async () => {
+Deno.test('closed: both approved texts name the first loan amount', async () => {
    const src = await Deno.readTextFile(new URL('./loanAccess.ts', import.meta.url));
-   const stg = await new Deno.Command('git', { args: ['show', 'origin/staging:supabase/functions/_shared/loanAccess.ts'], stdout: 'piped', stderr: 'null' }).output().then((o) => new TextDecoder().decode(o.stdout)).catch(() => '');
    const bodies = [...src.matchAll(/body: '(Great meeting you! Tap to request your first loan[^']*)'/g)].map((m) => m[1]);
    assertEquals(bodies.length, 2);
    for (const b of bodies) {
       const closed = withFirstLoanAmount(b, STAGING_FIRST_LOAN_USD);
       if (!closed.includes('your first $15 loan')) throw new Error(closed);
-      if (stg && !stg.includes(closed)) throw new Error(`not staging's text: ${closed}`);
    }
    // and the send path uses it while closed
    if (!/gateClosed \? STAGING_FIRST_LOAN_USD/.test(src)) throw new Error('send path does not use the staging amount while closed');

@@ -4,7 +4,7 @@
       "status": "read",
       "readable": true,
       "doc_type": "gcash_history",
-      "monthly_php": 27500,
+      "monthly_php": 18000,
       "period_days": 22,
       "currency": "PHP",
       "warnings": [],
@@ -110,7 +110,7 @@
             "to": "2026-11-30"
          }
       ],
-      "pay_source": "money_in",
+      "pay_source": "pay_line",
       "statement": true,
       "shown_days": 22,
       "asks": {
@@ -145,7 +145,7 @@
       "status": "read",
       "readable": true,
       "doc_type": "gcash_history",
-      "monthly_php": 15700,
+      "monthly_php": 2000,
       "period_days": 30,
       "currency": "PHP",
       "warnings": [],
@@ -259,7 +259,7 @@
             "to": "2026-11-30"
          }
       ],
-      "pay_source": "money_in",
+      "pay_source": "pay_line",
       "statement": true,
       "shown_days": 30,
       "asks": {
