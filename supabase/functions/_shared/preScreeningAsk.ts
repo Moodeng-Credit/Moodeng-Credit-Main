@@ -21,8 +21,9 @@ import { inGroups } from './inGroups.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
+import { waitsForClaude } from './claudeLine.ts';
 import { cleanForLoan, postLoanOffer } from './cleanLoan.ts';
-import { AI_CHECK_FAILED, type AutoCheck, FLAG_LABEL, heldPlan, heldWorries, MAX_RUNS, MEDICAL_MIXED, medicalMixed, oddMoneyHeld, personAfter, saysBetting } from './heldAsk.ts';
+import { AI_CHECK_FAILED, AI_CHECK_WAITS, type AutoCheck, FLAG_LABEL, flagsOf, heldPlan, heldWorries, MAX_RUNS, MEDICAL_MIXED, medicalMixed, oddMoneyHeld, personAfter, saysBetting } from './heldAsk.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
@@ -88,6 +89,7 @@ import {
 } from './prescreenV2.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendLinkFor } from './sendLink.ts';
+import { claudeChecksFlags, RED_FLAGS_LINE } from './signupGrader.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { NOT_LOOKED_MARK } from './notLooked.ts';
 import { noCallYetLine, spendingState } from './spendingRule.ts';
@@ -364,7 +366,9 @@ async function geminiJson(
    system: string,
    input: unknown,
    timeoutMs: number,
-   images: Array<{ mime: string; data: string }> = []
+   images: Array<{ mime: string; data: string }> = [],
+   /** Only the red-flag check names one: then Claude's line may answer, or say "waits" (claudeLine.ts). */
+   line?: string
 ): Promise<unknown> {
    const { data: key } = await svc.rpc('gemini_api_key');
    if (typeof key !== 'string' || !key) throw new Error('no Gemini key');
@@ -390,7 +394,7 @@ async function geminiJson(
             thinkingConfig: { thinkingLevel: 'low' }
          }
       })
-   });
+   }, undefined, undefined, line);
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
    logAiUsage('prescreen_ask_more', GEMINI_MODEL, geminiTokens(json));
@@ -935,8 +939,12 @@ export const rowRedFlags = (row: Pick<Row, 'grade' | 'questions' | 'asks' | 'ans
    return plain;
 };
 
-/** Every red flag on this one. When the AI check fails it says so: that counts as a flag (fail closed). */
-async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): Promise<string[]> {
+/**
+ * Every red flag on this one. When the AI check fails it says so: that counts as a flag (fail closed).
+ * `claude` = this call may wait in Claude's line while Gemini is off (signupGrader.ts): 'on' when the switch says so, 'trial' for a
+ * dry look. Then a question that is not answered yet gives AI_CHECK_WAITS, not a failure. Without it: Gemini, as before.
+ */
+async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = [], claude?: 'on' | 'trial'): Promise<string[]> {
    // The income_definitions setting (incomeDefinitions.ts), read next to the checks below.
    const definitions = loadIncomeDefinitions(svc);
    // An agent for a betting site who answered our questions about it: nothing left to ask, a person reads it.
@@ -981,6 +989,7 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
          console.warn('pre-screening red flags: country check failed', err instanceof Error ? err.message : err);
       }
    }
+   const line = claude && (await claudeChecksFlags(svc, { trial: claude === 'trial' })) ? RED_FLAGS_LINE : undefined;
    try {
       const raw = await geminiJson(
          svc,
@@ -991,7 +1000,9 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
             ...(held.length ? { held_before: held, we_asked: asked } : {}),
             ...(replies.length ? { messenger_replies: replies } : {})
          },
-         25_000
+         25_000,
+         [],
+         line
       );
       // The medical grade already covers a sick relative: don't say it twice.
       // Nor what an agent told us themselves (betting found in their history has its own line).
@@ -1000,6 +1011,8 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
       // Money that didn't fit them, now explained: a person reads the answer before any ✅.
       return [...flags, ...personAfter(held, flags).map((w) => `${w.split(' (')[0]} (they answered: read it)`)];
    } catch (err) {
+      // In Claude's line and not answered yet: the batch answers, the wake runs this again (heldAgain.ts wakeHeld).
+      if (line && waitsForClaude(err instanceof Error ? err.message : '')) return [...plain, AI_CHECK_WAITS];
       console.warn('pre-screening red flags: check failed', err instanceof Error ? err.message : err);
       return [...plain, AI_CHECK_FAILED];
    }
@@ -1062,8 +1075,8 @@ export async function warningsForLoan(svc: SupabaseClient, id: string, look: typ
    const row = await loadRow(svc, id);
    if (!row) return null;
    const texts = answerTexts(row.followup_answers);
-   const flags = await look(svc, row, texts);
-   if (flags.includes(AI_CHECK_FAILED) || flags.includes(PAPERS_NOT_COMPARED)) return null;
+   const flags = await look(svc, row, texts, 'on');
+   if (flags.includes(AI_CHECK_FAILED) || flags.includes(AI_CHECK_WAITS) || flags.includes(PAPERS_NOT_COMPARED)) return null;
    const bar = autoAskThreshold(await setting(svc, 'prescreen_auto_ask_below')) ?? 50;
    await saveAutoCheck(svc, row, { stage: 'loan', score: row.score ?? 0, bar, flags });
    return flags;
@@ -1086,10 +1099,12 @@ async function saveAutoCheck(
    row: Pick<Row, 'id' | 'auto_check'>,
    check: { stage: 'grade' | 'answers' | 'loan'; score: number; bar: number; flags: string[] }
 ) {
+   // A check that waits in Claude's line has not run yet: it uses up no try.
+   const ran = check.flags.includes(AI_CHECK_WAITS) ? 0 : 1;
    const { error } = await svc
       .from('pre_screenings')
       .update({
-         auto_check: { ...check, result: check.flags.length ? 'held' : 'approved', at: new Date().toISOString(), runs: (row.auto_check?.runs ?? (row.auto_check ? 1 : 0)) + 1 }
+         auto_check: { ...check, result: check.flags.length ? 'held' : 'approved', at: new Date().toISOString(), runs: (row.auto_check?.runs ?? (row.auto_check ? 1 : 0)) + ran }
       })
       .eq('id', row.id);
    if (error) console.warn('pre-screening auto check: save failed', error.message);
@@ -1100,6 +1115,10 @@ const NEXT: Record<'ask' | 'again' | 'person', string> = {
    again: 'That is our side, not theirs: it is checked again by itself. You can still tap ✅ or ❌.',
    person: 'Your call: ✅ or ❌ on the card.'
 };
+/** Under the card, once: the red-flag check waits for Claude's batch. `seen` = what our own rules found meanwhile. Pure. */
+export const checkWaitsNote = (score: number, seen: string[]) =>
+   `⏳ ${score}/100. The last check (red flags) waits for Claude’s next batch, then this goes on by itself. You can still tap ✅ or ❌.${seen.length ? `\nSeen so far: ${seen.join('; ')}.` : ''}`;
+
 /** Under the card: what stopped the automatic ✅, and who does what next. Pure. */
 export const redFlagNote = (score: number, flags: string[], after: string, next: 'ask' | 'again' | 'person' = 'person') =>
    `🚩 ${score}/100${after}, but not auto-approved — red flag: ${flags.join('; ')}. ${NEXT[next]}`;
@@ -1263,8 +1282,15 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       if (bar == null) return;
       const good = await goodBarOf(svc, bar);
       if (row.score < good) return await autoAskIfWeak(svc, id, card, { force: row.score >= bar ? `${row.score}/100 (auto ✅ needs ${good})` : undefined });
-      const flags = await redFlags(svc, row);
+      const flags = await redFlags(svc, row, [], 'on');
+      const waitedBefore = flagsOf(row.auto_check).includes(AI_CHECK_WAITS);
       await saveAutoCheck(svc, row, { stage: 'grade', score: row.score, bar, flags });
+      // In Claude's line: nothing is decided, asked or sent on half a check. Said once; the wake after the batch runs this again.
+      if (flags.includes(AI_CHECK_WAITS)) {
+         if (!waitedBefore)
+            await sendTelegramMessage(card.chat, checkWaitsNote(row.score, flags.filter((f) => f !== AI_CHECK_WAITS)), { replyToMessageId: card.msg }).catch(() => undefined);
+         return;
+      }
       const plan = heldPlan(flags);
       if (plan !== 'none') {
          const runs = row.auto_check?.runs ?? (row.auto_check ? 1 : 0);
@@ -1311,7 +1337,8 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
 export async function heldPreview(svc: SupabaseClient, id: string) {
    const row = await loadRow(svc, id);
    if (!row) return { ok: false, why: 'not found' };
-   const flags = await redFlags(svc, row);
+   // A dry look may wait in Claude's line before the switch is on: that is how the check is replayed on past sign-ups.
+   const flags = await redFlags(svc, row, [], 'trial');
    const plan = heldPlan(flags);
    const check: AutoCheck = { stage: 'grade', result: 'held', flags };
    const texts = answerTexts(row.followup_answers);
@@ -2166,6 +2193,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       paper_photos: [] as string[],
       late_looks: [] as string[],
       held_again: [] as string[],
+      checks_waiting: 0,
       loan_offers: [] as string[],
       skipped_night: false
    };
@@ -2194,7 +2222,10 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    // 0d4) Papers whose look for "SAMPLE" or garbled print got no answer: looked at again (lateLooks.ts).
    out.late_looks = await (await import('./lateLooks.ts')).startLateLooks(svc, { dry, now });
    // 0e) Held only because our own AI failed, or their question never went out: the check runs again (heldAgain.ts).
-   out.held_again = await (await import('./heldAgain.ts')).startHeldAgain(svc, { dry, now });
+   const heldAgain = await import('./heldAgain.ts');
+   out.held_again = await heldAgain.startHeldAgain(svc, { dry, now });
+   // 0e2) Their red-flag check waits in Claude's line and no wake came after the batch: asked about again, once an hour.
+   out.checks_waiting = (await heldAgain.wakeHeld(svc, { dry, now, gap: heldAgain.CHECK_ASK_AGAIN_MS })).checks;
    // 0f) Everything is in now and nothing is odd: the team is told once, with "Approve for loan" (loanOffer.ts).
    if (teamDaytime(now)) out.loan_offers = await (await import('./loanOffer.ts')).startLoanOffers(svc, { dry });
 

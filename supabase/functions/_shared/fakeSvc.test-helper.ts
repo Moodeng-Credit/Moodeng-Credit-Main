@@ -59,11 +59,16 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
             if (limit != null) out = out.slice(offset, offset + limit);
             return { data: out, error: null };
          };
+         // "auto_check->>at": one key inside a JSON column, as text.
+         const at = (r: Row, c: string): unknown => {
+            const [col, key] = c.split('->>');
+            return key === undefined ? r[c] : (r[col] as Row | null | undefined)?.[key];
+         };
          const b: Record<string, unknown> = {
             select: () => b,
-            eq: (c: string, v: unknown) => (filters.push(`${c}=${v}`), preds.push((r) => r[c] === v), b),
+            eq: (c: string, v: unknown) => (filters.push(`${c}=${v}`), preds.push((r) => at(r, c) === v), b),
             neq: (c: string, v: unknown) => (preds.push((r) => r[c] !== v), b),
-            is: (c: string, v: unknown) => (filters.push(`${c} is ${v}`), preds.push((r) => (r[c] ?? null) === v), b),
+            is: (c: string, v: unknown) => (filters.push(`${c} is ${v}`), preds.push((r) => (at(r, c) ?? null) === v), b),
             gte: (c: string, v: string) => (preds.push((r) => String(r[c] ?? '') >= v), b),
             lte: (c: string, v: string) => (filters.push(`${c}<=${v}`), preds.push((r) => r[c] != null && String(r[c]) <= v), b),
             in: (c: string, v: unknown[]) => (preds.push((r) => v.includes(r[c])), b),

@@ -23,6 +23,11 @@ export const FLAG_LABEL: Record<string, string> = {
    no_real_need: 'doesn’t need a small loan (big income / just testing us)'
 };
 export const AI_CHECK_FAILED = 'the AI red-flag check didn’t run';
+/**
+ * Gemini is off and the check is in Claude's line (signupGrader.ts claudeChecksFlags): the batch answers it, and the wake
+ * (heldAgain.ts wakeHeld) runs the check again. Ours, like a check that did not run, but waiting uses up no try.
+ */
+export const AI_CHECK_WAITS = 'the AI red-flag check waits for Claude’s next batch';
 
 /** Added to the medical flag when their own answers disagree about it. */
 export const MEDICAL_MIXED = 'their answers disagree: no more costs, but the loan is for a coming cost';
@@ -50,7 +55,7 @@ export type HeldKind =
 const BETTING = /gambl|casino|\bbets?\b|betting|okbet|sabong|\bslots?\b|lott?o|bingo|poker|arena ?plus|color game|jili|wager|🎰/i;
 /** Is this flag or question about betting? Pure. */
 export const aboutBetting = (text: string): boolean => BETTING.test(text);
-const OURS = /check didn’t run$|^🎰 Gambling check couldn’t read|couldn’t be checked for gambling$|has not been read yet$|^🔎 Not looked at: /;
+const OURS = /check didn’t run$|check waits for Claude’s next batch$|^🎰 Gambling check couldn’t read|couldn’t be checked for gambling$|has not been read yet$|^🔎 Not looked at: /;
 /** Betting found in the history they sent (statementGambling.gamblingRedFlag). */
 export const HISTORY_BETS = /^🎰 (?:Gambling|Small betting|Betting) in their statement/;
 const isLabel = (flag: string, code: string) => flag.startsWith(FLAG_LABEL[code]);
@@ -129,9 +134,26 @@ export const heldDue = (r: HeldRow, nowPlain: string[], now: number): boolean =>
    if (c?.stage !== 'grade' || c.result !== 'held' || (c.runs ?? 1) >= MAX_RUNS) return false;
    if (!r.graded_at || now - Date.parse(r.graded_at) > RUN_AGAIN_DAYS * 86_400_000) return false;
    if (c.at && now - Date.parse(c.at) < GAP_MS) return false;
+   // In Claude's line: its own wake starts it (waitsForCheck), whatever else holds them.
+   if (flagsOf(c).includes(AI_CHECK_WAITS)) return false;
    const plan = heldPlan(flagsOf(c));
    if (plan === 'ask') return (c.runs ?? 1) < 2;
    if (plan !== 'again') return false;
    // A photo or paper of theirs is still not read: its own retry runs first.
    return !nowPlain.some((f) => heldKind(f) === 'ours');
+};
+
+/** A wake right after the batch: long enough that a run which put the question in the line is over. */
+export const CHECK_WAKE_GAP_MS = 2 * 60_000;
+/**
+ * Does this one's red-flag check wait in Claude's line (AI_CHECK_WAITS), so that it is run again now? Graded, nobody decided,
+ * nothing asked, not started in the last `gap`. Also when another flag already leaves them to a person: the team then reads
+ * the whole list under the card. Waiting uses up no try, so MAX_RUNS does not count here. Pure.
+ */
+export const waitsForCheck = (r: HeldRow, now: number, gap = CHECK_WAKE_GAP_MS): boolean => {
+   const c = r.auto_check;
+   if (r.status !== 'graded' || r.team_decision || !r.user_id || !r.team_card || r.followup_sent_at || askedOnPage(r.asks)) return false;
+   if (c?.stage !== 'grade' || c.result !== 'held' || !flagsOf(c).includes(AI_CHECK_WAITS)) return false;
+   if (!r.graded_at || now - Date.parse(r.graded_at) > RUN_AGAIN_DAYS * 86_400_000) return false;
+   return !c.at || now - Date.parse(c.at) >= gap;
 };

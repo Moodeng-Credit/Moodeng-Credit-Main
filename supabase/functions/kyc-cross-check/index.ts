@@ -16,7 +16,7 @@ import { emailPapersDeps, emailPapersDry, processEmailPapers } from '../_shared/
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
-import { runHeldAgain } from '../_shared/heldAgain.ts';
+import { runHeldAgain, wakeHeld } from '../_shared/heldAgain.ts';
 import { paperTry } from '../_shared/paperTry.ts';
 import { apart } from '../_shared/paperTryNet.ts';
 import { numbersLookDry } from '../_shared/changedNumbers.ts';
@@ -681,7 +681,9 @@ const handle = async (req: Request): Promise<Response> => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       // And the sign-ups that wait for their score (_shared/signupGrader.ts): each is graded in a call of its own.
       const signups = await wakeSignups(svc, { dry: body.dry === true });
-      return jsonResponse({ ...(await wakeClaudePapers(svc, { dry: body.dry === true })), ...signups });
+      // And the people whose red-flag check waited (_shared/heldAgain.ts wakeHeld): the check runs again, each in a call of its own.
+      const checks = await wakeHeld(svc, { dry: body.dry === true });
+      return jsonResponse({ ...(await wakeClaudePapers(svc, { dry: body.dry === true })), ...signups, ...checks });
    }
    // Claude's batch has saved its suggestions: each goes to the team as one post (_shared/claudeReadsPost.ts). {"dry": true} = only count.
    if (body.claude_reads_post === true) {
