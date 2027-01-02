@@ -84,7 +84,7 @@ type Button = { title: string; url: string };
 export type NextStepReply = { text: string; cardTitle: string; buttons: Button[] };
 
 // Every link carries the language, so the site opens in it (the app reads ?lang=).
-const withLang = (url: string, locale: BotLocale) => `${url}${url.includes('?') ? '&' : '?'}lang=${locale}&utm_source=messenger&utm_medium=bot_menu`;
+export const withLang = (url: string, locale: BotLocale) => `${url}${url.includes('?') ? '&' : '?'}lang=${locale}&utm_source=messenger&utm_medium=bot_menu`;
 
 const BACK = { en: 'Type "menu" to go back.', fil: 'I-type ang "menu" para bumalik.' };
 // When the Messenger booking bot answers this person (bookingBotSwitch.ts): they can book the call right here.
@@ -281,6 +281,8 @@ export type LoanState = {
    requested: boolean;
    /** The funded loan they're paying back now, if any. */
    active: { owed: number; due: string | null; timeZone: string | null } | null;
+   /** Of several funded loans, the one due first (the menu's repay answer). */
+   dueFirst?: LoanState['active'];
    /** Loans fully paid back. */
    repaidCount: number;
 };
@@ -334,7 +336,7 @@ const SECOND_STEP_NO_WALLET = {
    fil: 'I-connect ang Messenger, magkuwento tungkol sa iyo'
 };
 
-const formatDue = (due: string | null, timeZone: string | null, locale: BotLocale) => {
+export const formatDue = (due: string | null, timeZone: string | null, locale: BotLocale) => {
    if (!due) return null;
    try {
       return new Intl.DateTimeFormat(locale === 'fil' ? 'fil-PH' : 'en-US', {
@@ -347,7 +349,7 @@ const formatDue = (due: string | null, timeZone: string | null, locale: BotLocal
    }
 };
 
-const money = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
+export const money = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
 
 export type BorrowReply = NextStepReply & { imageUrl?: string };
 
@@ -446,7 +448,7 @@ export const borrowReply = (
    return { text: `${hi}${header}\n\n${list}\n\n${nowLine}\n\n${back}`, cardTitle, buttons };
 };
 
-const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
+export const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
    const { data, error } = await svc
       .from('loans')
       .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
@@ -459,16 +461,18 @@ const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
    }
    const rows = await withFeeDiscounts(svc, data as Array<Record<string, unknown>>);
    const live = rows.filter((l) => !l.refunded_at);
-   const active = live.find((l) => l.funded_at && !l.repaid_at && l.repayment_status !== 'Paid');
+   const open = live.filter((l) => l.funded_at && !l.repaid_at && l.repayment_status !== 'Paid');
+   const asOpen = (l: Record<string, unknown>) => ({
+      owed: borrowerOwes(l), // total − repaid (− an attached fee discount)
+      due: (l.due_date as string | null) ?? null,
+      timeZone: (l.due_timezone as string | null) ?? null
+   });
+   const dueAt = (l: Record<string, unknown>) => Date.parse(String(l.due_date ?? '')) || Infinity;
+   const first = [...open].sort((a, b) => (dueAt(a) < dueAt(b) ? -1 : 1))[0];
    return {
       requested: live.some((l) => !l.funded_at && l.loan_status === 'Requested'),
-      active: active
-         ? {
-              owed: borrowerOwes(active), // total − repaid (− an attached fee discount)
-              due: (active.due_date as string | null) ?? null,
-              timeZone: (active.due_timezone as string | null) ?? null
-           }
-         : null,
+      active: open[0] ? asOpen(open[0]) : null,
+      dueFirst: first ? asOpen(first) : null,
       repaidCount: live.filter((l) => l.repaid_at || l.repayment_status === 'Paid').length
    };
 };

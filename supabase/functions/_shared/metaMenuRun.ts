@@ -1,7 +1,8 @@
 // The ☰ menu on our own app, the part that talks to the database and to Meta. See metaMenu.ts.
-import { loadBorrowSteps, loadNextStep, loadPerson } from './botNextStep.ts';
+import { loadBorrowSteps, loadLoanState, loadNextStep, loadPerson, type NextStepReply } from './botNextStep.ts';
 import { saveBotLocale } from './messengerSupport.ts';
-import { languageContent, languageSavedText, type MenuAction, menuContent, type OwnMenuMode, ownMenuMode } from './metaMenu.ts';
+import { afterRepayContent, languageContent, languageSavedText, type MenuAction, menuContent, type OwnMenuMode, ownMenuMode } from './metaMenu.ts';
+import { loadRepay, nothingToRepayText } from './repayMenu.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -31,19 +32,40 @@ export const answerMenuTap = async (svc: Svc, action: MenuAction, contactId: str
       const sent = await sendMessengerMessage(contactId, { ...content, answers: true });
       if (!sent.ok) throw new Error(`send failed: ${sent.reason}`);
    };
-   if (action === 'verify' || action === 'borrow') {
-      const { reply } = action === 'verify' ? await loadNextStep(svc, contactId) : await loadBorrowSteps(svc, contactId);
+   const sendReply = (reply: NextStepReply) => {
       const [button, ...moreButtons] = reply.buttons;
       const imageUrl = (reply as { imageUrl?: string }).imageUrl;
       const card = button ? { title: reply.cardTitle, ...(imageUrl ? { imageUrl } : {}), button, moreButtons } : undefined;
       return send({ text: reply.text, card });
+   };
+   if (action === 'verify' || action === 'borrow') {
+      const { reply } = action === 'verify' ? await loadNextStep(svc, contactId) : await loadBorrowSteps(svc, contactId);
+      return sendReply(reply);
    }
    if (action === 'lang_en' || action === 'lang_fil') {
       const locale = action === 'lang_fil' ? 'fil' : 'en';
       await saveBotLocale(svc, contactId, locale);
-      const menu = menuContent(locale);
+      const { user } = await loadPerson(svc, contactId);
+      const owes = user ? Boolean((await loadLoanState(svc, user.id)).dueFirst?.owed) : false;
+      const menu = menuContent(locale, null, owes);
       return send({ text: `${languageSavedText(locale)}\n\n${menu.text}`, quickReplies: menu.quickReplies });
    }
-   const { locale, firstName } = await loadPerson(svc, contactId);
+   const { user, locale, firstName } = await loadPerson(svc, contactId);
+   // An open loan: the menu starts with paying it back (repayMenu.ts), then the rest of the menu. It is never only the
+   // row of quick replies, which said nothing about paying and is gone with the next message.
+   if (action !== 'language') {
+      const repay = await loadRepay(svc, user, locale, firstName).catch((err) => {
+         console.error('[menu] repay answer failed', err instanceof Error ? err.message : err);
+         return null;
+      });
+      if (repay) {
+         await sendReply(repay);
+         return send(afterRepayContent(locale));
+      }
+      if (action === 'repay') {
+         const menu = menuContent(locale);
+         return send({ text: `${nothingToRepayText(locale)}\n\n${menu.text}`, quickReplies: menu.quickReplies });
+      }
+   }
    return send(action === 'language' ? languageContent(locale) : menuContent(locale, action === 'get_started' ? { name: firstName } : null));
 };
