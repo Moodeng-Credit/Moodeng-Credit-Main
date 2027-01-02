@@ -88,7 +88,7 @@ export const viWithdraw: Record<string, string> = {
    'Sell for euros, withdraw to your bank': 'Bán lấy euro, rút về ngân hàng của bạn',
    'SEPA bank transfer · same day': 'Chuyển khoản SEPA · trong ngày',
    'Send on Base · 30 min–hours': 'Gửi trên Base · 30 phút–vài giờ',
-   'No fees · GCash balance · ~5 min': 'Không mất phí · số dư GCash · ~5 phút',
+   'Low fees · GCash balance · ~5 min': 'Phí thấp · số dư GCash · ~5 phút',
    'Send USDC to Maya, sell for pesos there': 'Gửi USDC đến Maya, bán lấy peso tại đó',
    'Fee ≈ $0.03 · a few seconds': 'Phí ≈ $0.03 · vài giây',
    'Read the cash-out guide': 'Đọc hướng dẫn rút tiền',

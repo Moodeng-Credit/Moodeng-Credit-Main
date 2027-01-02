@@ -787,14 +787,14 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
          icon: <PdaxAppIcon className="w-[46px] h-[46px]" />,
          name: 'PDAX',
          line1: 'Sell for pesos, withdraw to bank or e-wallet',
-         line2: 'Bank, GCash or Maya · ~30 min'
+         line2: 'Low fees · bank, GCash or Maya · ~30 min'
       },
       gcash: {
          recommended: othersLead && gcryptoFirst,
          icon: <GCashAppIcon className="w-[46px] h-[46px]" />,
          name: 'GCrypto',
          line1: 'Cash out straight to your GCash',
-         line2: gcryptoFirst ? 'No fees · GCash balance · ~5 min' : 'GCash balance · ~5 min'
+         line2: 'Low fees · GCash balance · ~5 min'
       },
       maya: {
          icon: <MayaIcon />,
@@ -923,7 +923,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                {showList && !isIndo && (
                   <>
                      {!COINS_PH_SUSPENDED && row('coinsph')}
-                     {/* Order (2026-12-04): GCrypto (recommended, "No fees"), PDAX, then Maya.
+                     {/* Order (2026-12-04): GCrypto, PDAX, then Maya. "Low fees", never "No fees" (owner, 2027-01-02).
                          In Europe Kraken leads, so PDAX comes before GCrypto there. */}
                      {COINS_PH_SUSPENDED && !gcryptoFirst && row('pdax')}
                      {row('gcash')}

@@ -570,6 +570,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'GCash balance · ~5 min': 'GCash balance · ~5 min',
    'Sell for pesos, withdraw to bank or e-wallet': 'Ibenta para sa pesos, mag-withdraw sa bangko o e-wallet',
    'Bank, GCash or Maya · ~30 min': 'Bangko, GCash o Maya · ~30 min',
+   'Low fees · bank, GCash or Maya · ~30 min': 'Mababang fee · Bangko, GCash o Maya · ~30 min',
    'Sell for local currency via P2P marketplace': 'Ibenta para sa local currency gamit ang P2P marketplace',
    'GCash, Maya or Bank · 30 min–hours': 'GCash, Maya o Bangko · 30 min–ilang oras',
    'External option · buy and sell via their own process': 'External na opsyon · bibili at magbebenta ka ayon sa sarili nilang proseso',

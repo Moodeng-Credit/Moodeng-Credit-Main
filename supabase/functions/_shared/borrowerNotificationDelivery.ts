@@ -155,7 +155,7 @@ export const buildMessengerContent = (
       // Not for Indonesia (cashOut null) or Walt loans: their money isn't turned into pesos.
       const pesos = loan.funding_method === 'walt_manual' ? null : cashOut;
       const followUpText = pesos ? cashOutQuestion(pesos, firstLoan) : undefined;
-      // The video is one tap away the moment the money arrives (George, 2026-12-28). GCrypto, the way we recommend;
+      // The video is one tap away the moment the money arrives (George, 2026-12-28). It shows GCrypto;
       // its page links to PDAX.
       const moreButtons = pesos ? [CASH_OUT_BUTTON, watchButton('gcrypto', pesos)] : [CASH_OUT_BUTTON];
       const repay = toNumber(loan.total_repayment_amount) > 0 ? `Repay ${formatUsdcAmount(loan.total_repayment_amount)} USDC` : 'Repay on time';

@@ -1044,6 +1044,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'GCash balance · ~5 min': 'Số dư GCash · ~5 phút',
    'Sell for pesos, withdraw to bank or e-wallet': 'Bán lấy peso, rút về ngân hàng hoặc ví điện tử',
    'Bank, GCash or Maya · ~30 min': 'Ngân hàng, GCash hoặc Maya · ~30 phút',
+   'Low fees · bank, GCash or Maya · ~30 min': 'Phí thấp · Ngân hàng, GCash hoặc Maya · ~30 phút',
    'Sell for local currency via P2P marketplace': 'Bán lấy tiền địa phương qua sàn P2P',
    'GCash, Maya or Bank · 30 min–hours': 'GCash, Maya hoặc ngân hàng · 30 phút–vài giờ',
    'External option · buy and sell via their own process': 'Lựa chọn bên ngoài · bạn tự mua bán theo quy trình riêng của họ',

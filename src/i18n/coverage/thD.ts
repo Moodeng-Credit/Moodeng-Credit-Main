@@ -8,6 +8,7 @@ export const thaiCoverageD: Record<string, string> = {
    'GCash balance · ~5 min': 'ยอดเงิน GCash · ~5 นาที',
    'Sell for pesos, withdraw to bank or e-wallet': 'ขายเพื่อรับเปโซ ถอนไปยังธนาคารหรือ e-wallet',
    'Bank, GCash or Maya · ~30 min': 'ธนาคาร, GCash หรือ Maya · ~30 นาที',
+   'Low fees · bank, GCash or Maya · ~30 min': 'ค่าธรรมเนียมต่ำ · ธนาคาร, GCash หรือ Maya · ~30 นาที',
    'Sell for local currency via P2P marketplace': 'ขายเพื่อรับสกุลเงินท้องถิ่นผ่านตลาด P2P',
    'GCash, Maya or Bank · 30 min–hours': 'GCash, Maya หรือธนาคาร · 30 นาที–หลายชั่วโมง',
    'External option · buy and sell via their own process': 'ตัวเลือกภายนอก · คุณซื้อขายเองตามขั้นตอนของผู้ให้บริการ',
