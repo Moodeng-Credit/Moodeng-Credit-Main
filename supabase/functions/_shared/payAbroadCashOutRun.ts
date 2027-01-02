@@ -12,7 +12,6 @@ import {
    alikeSales,
    buyerFor,
    CASH_MAX_USD,
-   cashMin,
    CASH_WIPED,
    cashAskedPost,
    type CashCard,
@@ -21,6 +20,7 @@ import {
    cashHeld,
    cashLive,
    cashLockedPost,
+   cashMin,
    cashOffer,
    cashPaidText,
    type CashProblem,
@@ -186,13 +186,18 @@ export const post = async (
    svc: Svc,
    text: string,
    userId: string,
-   buttons: Array<Array<{ text: string; url: string }>> = []
+   buttons: Array<Array<{ text: string; url: string }>> = [],
+   /** The cash-out it is about: the button then opens that one alone, with everything about it (George, 2027-01-02). */
+   cashId?: string
 ): Promise<string | null> => {
    try {
       const chat = await setting(svc, 'team_group_chat_id');
       if (!chat) return null;
       await sendTelegramMessage(chat, text, {
-         inlineKeyboard: [...buttons, [{ text: 'Open Repay from abroad', url: PAGE }]],
+         inlineKeyboard: [
+            ...buttons,
+            [cashId ? { text: 'Open this cash-out', url: `${PAGE}?cash=${cashId}` } : { text: 'Open Repay and cash out', url: PAGE }]
+         ],
          aboutUserIds: [userId]
       });
       return chat;
@@ -254,7 +259,11 @@ const readyToSell = async (svc: Svc, row: CashRow): Promise<void> => {
       console.warn('cashOut buyer at lock', err instanceof Error ? err.message : err);
       // Never with the buyer of the ask: nobody looked whether that one is busy.
       locked = { ...locked, buyer: null, adv_no: null };
-      await svc.from('pay_abroad_cash_outs').update({ buyer: null, adv_no: null, pay_minutes: null }).eq('id', row.id).eq('status', 'locked');
+      await svc
+         .from('pay_abroad_cash_outs')
+         .update({ buyer: null, adv_no: null, pay_minutes: null })
+         .eq('id', row.id)
+         .eq('status', 'locked');
    }
    // Waiting for its turn is not something the team has to do: they hear of it when it can be sold.
    if (waits) return;
@@ -262,7 +271,8 @@ const readyToSell = async (svc: Svc, row: CashRow): Promise<void> => {
       svc,
       cashLockedPost(await nameOfUser(svc, row.user_id), locked),
       row.user_id,
-      locked.adv_no ? [[{ text: `Sell to ${locked.buyer} in Binance`, url: buyLink(locked.adv_no) }]] : []
+      locked.adv_no ? [[{ text: `Sell to ${locked.buyer} in Binance`, url: buyLink(locked.adv_no) }]] : [],
+      row.id
    );
 };
 
@@ -299,9 +309,13 @@ export const nextInLine = async (svc: Svc, find: typeof findSellers = findSeller
          // The next one in this same round must see that this buyer is busy now.
          Object.assign(row, set);
          started += 1;
-         await post(svc, cashLockedPost(await nameOfUser(svc, row.user_id), row), row.user_id, [
-            [{ text: `Sell to ${buyer.seller} in Binance`, url: buyLink(buyer.advNo) }]
-         ]);
+         await post(
+            svc,
+            cashLockedPost(await nameOfUser(svc, row.user_id), row),
+            row.user_id,
+            [[{ text: `Sell to ${buyer.seller} in Binance`, url: buyLink(buyer.advNo) }]],
+            row.id
+         );
       }
    } catch (err) {
       console.error('cashOut next in line', err instanceof Error ? err.message : err);
@@ -479,7 +493,7 @@ export const askCashOut = async (
       return { ok: false, why: error?.code === '23505' ? 'running' : 'error' };
    }
    const row = made as CashRow;
-   await post(svc, cashAskedPost(await nameOfUser(svc, userId), row), userId);
+   await post(svc, cashAskedPost(await nameOfUser(svc, userId), row), userId, [], row.id);
    return { ok: true, card: cashCard(row, now) };
 };
 
@@ -534,7 +548,7 @@ export const cashGot = async (svc: Svc, userId: string, id: unknown, path: unkno
       .maybeSingle();
    if (!saved) return { ok: false, why: 'changed' };
    try {
-      const chat = await post(svc, cashGotPost(await nameOfUser(svc, userId), row), userId);
+      const chat = await post(svc, cashGotPost(await nameOfUser(svc, userId), row), userId, [], row.id);
       if (chat) {
          const bytes = new Uint8Array(await (file as Blob).arrayBuffer());
          await sendTelegramFiles(chat, [{ name: path.split('/').pop() ?? 'proof', mime: (file as Blob).type || 'image/jpeg', bytes }]);
@@ -695,7 +709,7 @@ const applyStep = async (svc: Svc, row: CashRow, step: CashStep): Promise<boolea
    console.log(JSON.stringify({ evt: 'cash_out_binance_step', id: row.id, from: row.status, to: step.to }));
    if (step.to === 'paid') await tellPaid(svc, row);
    if (step.to === 'problem' && step.problem === 'released_early')
-      await post(svc, cashReleasedEarlyPost(await nameOfUser(svc, row.user_id), row), row.user_id);
+      await post(svc, cashReleasedEarlyPost(await nameOfUser(svc, row.user_id), row), row.user_id, [], row.id);
    return true;
 };
 
@@ -708,7 +722,7 @@ export const watchCoins = (svc: Svc, deps: Partial<CoinDeps> = {}): Promise<numb
          if (row?.status === 'locked') await readyToSell(svc, row);
       },
       stuck: async (coin, why) => {
-         await post(svc, coinStuckPost(await nameOfUser(svc, coin.user_id), coin.usd, why), coin.user_id);
+         await post(svc, coinStuckPost(await nameOfUser(svc, coin.user_id), coin.usd, why), coin.user_id, [], coin.id);
       }
    });
 

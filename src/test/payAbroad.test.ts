@@ -73,7 +73,7 @@ describe('the page in the menu', () => {
       const tools = navGroups.find((g) => g.id === 'other');
       expect(tools?.items.find((i) => i.id === 'pay-abroad')).toEqual({
          id: 'pay-abroad',
-         label: 'Repay from abroad',
+         label: 'Repay and cash out',
          section: 'Money',
          hidden: true
       });

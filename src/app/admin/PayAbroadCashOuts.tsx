@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 
 import { BentoState } from '@/app/admin/bento/Bento';
-import { MoneyNote } from '@/app/admin/moneyLook';
+import { MoneyNote, MoneyWait } from '@/app/admin/moneyLook';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { localMoney, usd } from '@/lib/payAbroad';
 import { type CashMove, type CashProblem, loadCashOuts, moveCashOut, type TeamCashOut } from '@/lib/payAbroadCashOut';
@@ -125,7 +125,7 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
             <span className="money-num">{usd(usdt)}</span>
          </header>
          <p className="abroad-order-line">
-            Gets about {gets} to their {row.app}.
+            {who} sends {usd(usdt)} and gets about {gets} in their {row.app}.
          </p>
 
          {row.status === 'asked' ? (
@@ -162,6 +162,12 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
                   do yet. Telegram tells you when you can sell.
                </p>
             )
+         ) : null}
+         {changing && !back && row.buyer && row.local_amount !== null ? (
+            <p className="abroad-order-line" data-testid="cash-best-now">
+               Best buyer right now: {row.buyer}, {localMoney(Number(row.local_amount) / usdt, row.fiat)} for 1 USDT. It is checked again before you
+               sell, and then the button to that buyer is here.
+            </p>
          ) : null}
          {(row.status === 'asked' || changing || (row.status === 'locked' && !row.adv_no && !row.waitsFor) || row.status === 'paid' || row.status === 'got') &&
          !back ? (
@@ -347,7 +353,8 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
    );
 }
 
-export default function PayAbroadCashOuts() {
+/** `only`: the one cash-out a Telegram button names (?cash=…). Nothing else is on the page then. */
+export default function PayAbroadCashOuts({ only }: { only?: string }) {
    const [rows, setRows] = useState<TeamCashOut[] | null>(null);
    /** The reading key is linked and Binance answers: the steps it can see are links, not buttons. */
    const [auto, setAuto] = useState(false);
@@ -382,6 +389,21 @@ export default function PayAbroadCashOuts() {
    }, [load]);
 
    if (error && !rows) return <MoneyNote tone="bad">{error}</MoneyNote>;
+   if (only) {
+      if (!rows) return <MoneyWait>Opening this cash-out</MoneyWait>;
+      const one = rows.find((r) => r.id === only);
+      return (
+         <section className="money-section" data-testid="abroad-one-cash-out">
+            {one ? (
+               <ul className="abroad-orders">
+                  <CashBox auto={auto} onChange={() => void load()} row={one} />
+               </ul>
+            ) : (
+               <MoneyNote tone="warn">This cash-out was finished or stopped more than two days ago.</MoneyNote>
+            )}
+         </section>
+      );
+   }
    if (!rows?.length) return null;
    return (
       <section className="money-section" data-testid="abroad-cash-outs">
