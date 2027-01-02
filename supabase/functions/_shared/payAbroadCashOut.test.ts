@@ -5,6 +5,7 @@ import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import type { Choice } from './payAbroad.ts';
 import type { BinanceOrder } from './payAbroadBinance.ts';
 import {
+   alikeSales,
    buyerFor,
    cashAskedPost,
    cashCard,
@@ -21,7 +22,7 @@ import {
    readCashAsk,
    sendMinutesLeft
 } from './payAbroadCashOut.ts';
-import { cashGot, cashSent, type Chain, moveCashOut, watchCashOuts } from './payAbroadCashOutRun.ts';
+import { cashGot, cashSent, type Chain, moveCashOut, nextInLine, teamCashOuts, watchCashOuts } from './payAbroadCashOutRun.ts';
 
 const T = Date.parse('2027-02-10T10:00:00Z');
 const HER = '0x00000000000000000000000000000000000000a1';
@@ -196,6 +197,8 @@ Deno.test('the posts say which step it is, and their account is never in a post'
    for (const p of all) assertEquals(p.includes('6600 1234'), false);
    assertEquals(all[1].includes('Sell 20 USDT to buyer-one') && all[1].includes('MOP$ 160.00'), true);
    assertEquals(cashLockedPost('Maria Santos', { ...r, buyer: null }).includes('No buyer is free'), true);
+   // Whose account it is, and enough of it to check: the last four, never the whole number.
+   assertEquals(all[1].includes('give the buyer THIS account: M Pay, Maria Santos, number ending in 1234.'), true);
    const text = cashPaidText('Maria Santos', 'MOP', 160, 'M Pay');
    assertEquals(text.startsWith('Maria, MOP$ 160.00 should be in your M Pay now.') && text.includes('"I got it"'), true);
    assertEquals(/https?:|6600|Binance/.test(text), false);
@@ -403,4 +406,121 @@ Deno.test('at home in the Philippines: from $8, a real GCash number, and a bank 
    assertEquals(cashOffer([choice({ apps: ['Bank Transfer'] })], 'PHP'), null);
    assertEquals(cashOffer([choice({ apps: ['Bank Transfer'] })], 'MOP')?.length, 1);
    assertEquals(cashNumberProblem('MOP', 'M Pay', '6600 1234'), null);
+});
+
+// --- two people at the same moment -----------------------------------------------------------------------------------
+/** A made-up database with more than one cash-out, and the database's own rule: one Binance order, one cash-out. */
+const crowd = (rows: CashRow[]) => {
+   const names: Record<string, string> = { u1: 'Maria Santos', u2: 'Ana Reyes', u3: 'Joy Cruz' };
+   const from = (table: string) => {
+      let set: Record<string, unknown> | null = null;
+      const tests: Array<(r: Record<string, unknown>) => boolean> = [];
+      const all = () => (table === 'pay_abroad_cash_outs' ? (rows as unknown as Record<string, unknown>[]) : []).filter((r) => tests.every((t) => t(r)));
+      const run = () => {
+         if (table === 'users')
+            return { data: Object.entries(names).map(([id, display_name]) => ({ id, display_name })).filter((r) => tests.every((t) => t(r))), error: null };
+         const hit = all();
+         if (!set) return { data: hit.map((r) => ({ ...r })), error: null };
+         const order = set.binance_order_no;
+         if (order && rows.some((r) => r.binance_order_no === order && !hit.includes(r as unknown as Record<string, unknown>)))
+            return { data: null, error: { code: '23505' } };
+         for (const r of hit) Object.assign(r, set);
+         return { data: hit.map((r) => ({ id: r.id })), error: null };
+      };
+      // deno-lint-ignore no-explicit-any
+      const api: any = {
+         select: () => api,
+         order: () => api,
+         limit: () => api,
+         in: (k: string, v: unknown[]) => (tests.push((r) => v.includes(r[k])), api),
+         eq: (k: string, v: unknown) => (tests.push((r) => r[k] === v), api),
+         is: (k: string, v: unknown) => (tests.push((r) => (r[k] ?? null) === v), api),
+         update: (v: Record<string, unknown>) => ((set = v), api),
+         maybeSingle: () => {
+            const out = run();
+            return Promise.resolve({ ...out, data: Array.isArray(out.data) ? (out.data[0] ?? null) : null });
+         },
+         then: (done: (v: unknown) => unknown) => Promise.resolve(run()).then(done)
+      };
+      return api;
+   };
+   // deno-lint-ignore no-explicit-any
+   return { from, rpc: () => Promise.resolve({ data: null, error: null }) } as any;
+};
+const AD1 = '77777777777777777777';
+const AD2 = '88888888888888888888';
+const ready = (over: Partial<CashRow>) => locked({ coin_state: 'ready', fiat: 'PHP', app: 'Gcash', local_amount: 1280, ...over });
+const maria = (over: Partial<CashRow> = {}) => ready({ id: 'maria', user_id: 'u1', ...over });
+const ana = (over: Partial<CashRow> = {}) => ready({ id: 'ana', user_id: 'u2', pay_to_name: 'Ana Reyes', pay_to_number: '0918 765 4321', ...over });
+const market = (...ads: string[]) =>
+   ((q: { fiat: string }) =>
+      Promise.resolve({
+         ok: true,
+         fiat: q.fiat,
+         side: 'cash_out',
+         usdt: 20,
+         bankRate: 64,
+         listed: ads.length,
+         choices: ads.map((advNo, i) => choice({ advNo, seller: `buyer-${i + 1}`, apps: ['Gcash'], local: 1280 - i }))
+      })) as unknown as Parameters<typeof nextInLine>[1];
+
+Deno.test('two people, the same amount, one buyer: the second waits, and is next by itself when the first is finished', async () => {
+   const rows = [maria(), ana({ adv_no: null, buyer: null })];
+   const svc = crowd(rows);
+   assertEquals(await nextInLine(svc, market(AD1)), 0);
+   assertEquals(rows[1].adv_no, null);
+   // The team's page says behind whom she waits; Maria's own box does not.
+   assertEquals((await teamCashOuts(svc, chain(), T + 120_000)).map((r) => r.waitsFor), [null, 'Maria Santos']);
+   // All the way until Maria's is released.
+   for (const status of ['selling', 'paid', 'got', 'problem'] as const) {
+      rows[0].status = status;
+      assertEquals(await nextInLine(svc, market(AD1)), 0);
+   }
+   rows[0].status = 'done';
+   assertEquals(await nextInLine(svc, market(AD1)), 1);
+   assertEquals([rows[1].adv_no, rows[1].buyer], [AD1, 'buyer-1']);
+   // Told once: the next look finds nothing to start.
+   assertEquals(await nextInLine(svc, market(AD1)), 0);
+});
+
+Deno.test('with a second buyer nobody waits, and three at once get three turns', async () => {
+   const rows = [maria(), ana({ adv_no: null, buyer: null })];
+   assertEquals(await nextInLine(crowd(rows), market(AD1, AD2)), 1);
+   assertEquals([rows[0].adv_no, rows[1].adv_no], [AD1, AD2]);
+   const three = [maria({ adv_no: null }), ana({ adv_no: null }), ready({ id: 'joy', user_id: 'u3', adv_no: null })];
+   assertEquals(await nextInLine(crowd(three), market(AD1, AD2)), 2);
+   assertEquals(three.map((r) => r.adv_no), [AD1, AD2, null]);
+});
+
+Deno.test('another amount is never mistaken, so it does not wait; money that is not USDT yet blocks nobody', async () => {
+   const rows = [maria(), ana({ usd: 35, adv_no: null })];
+   assertEquals(await nextInLine(crowd(rows), market(AD1)), 1);
+   assertEquals(alikeSales(maria(), [ana({ usd: 20.3 })]).length, 1);
+   assertEquals(alikeSales(maria(), [ana({ usd: 21 })]).length, 0);
+   assertEquals(alikeSales(maria(), [ana({ coin_state: 'converting' })]).length, 0);
+   const early = [maria(), ana({ coin_state: 'converting', adv_no: null })];
+   assertEquals(await nextInLine(crowd(early), market(AD1, AD2)), 0);
+});
+
+Deno.test('if two sales look the same all the same, nobody guesses whose it is; with two buyers each gets her own', async () => {
+   const same = [maria(), ana()];
+   const one = sale({ fiat: 'PHP', advNo: AD1, orderStatus: 'BUYER_PAYED' });
+   await watchCashOuts(crowd(same), { now: T + 700_000, read: () => Promise.resolve([one]) });
+   assertEquals(same.map((r) => [r.status, r.binance_order_no]), [['locked', null], ['locked', null]]);
+   const apart = [maria(), ana({ adv_no: AD2 })];
+   const second = sale({ fiat: 'PHP', advNo: AD2, orderNumber: '30000000000000000002' });
+   await watchCashOuts(crowd(apart), { now: T + 700_000, read: () => Promise.resolve([second]) });
+   assertEquals(apart.map((r) => [r.status, r.binance_order_no]), [['locked', null], ['selling', '30000000000000000002']]);
+});
+
+Deno.test('the sale of the one before is never taken for the next one', async () => {
+   const first = '30000000000000000001';
+   const rows = [maria({ status: 'done', binance_order_no: first }), ana()];
+   const old = sale({ fiat: 'PHP', orderNumber: first, orderStatus: 'COMPLETED' });
+   await watchCashOuts(crowd(rows), { now: T + 900_000, read: () => Promise.resolve([old]) });
+   assertEquals([rows[1].status, rows[1].binance_order_no], ['locked', null]);
+   // Her own, newer one is.
+   const hers = sale({ fiat: 'PHP', orderNumber: '30000000000000000003', createTime: T + 800_000 });
+   await watchCashOuts(crowd(rows), { now: T + 950_000, read: () => Promise.resolve([old, hers]) });
+   assertEquals([rows[1].status, rows[1].binance_order_no], ['selling', '30000000000000000003']);
 });

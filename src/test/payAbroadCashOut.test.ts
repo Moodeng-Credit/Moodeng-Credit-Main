@@ -404,6 +404,17 @@ describe('the team’s box for a cash-out', () => {
       expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', { body: { payAbroad: 'cash_move', id: ID, to: 'selling' } });
    });
 
+   it('says who goes first when two look the same, and shows no account to give away meanwhile', async () => {
+      io.invoke.mockResolvedValue({
+         data: { cashOuts: [row({ buyer: null, adv_no: null, waitsFor: 'Ana Reyes' })], binance: { linked: true, ok: true } },
+         error: null
+      });
+      await show(h(PayAbroadCashOuts));
+      expect(text('[data-testid="cash-waits"]')).toContain('finish Ana’s first');
+      expect(box.querySelector('[data-testid="cash-account"]')).toBeNull();
+      expect(box.querySelector('[data-cash]')?.getAttribute('data-tone')).toBe('white');
+   });
+
    it('says so when nobody is buying for her app, and looks again on a tap', async () => {
       list([row({ buyer: null, adv_no: null })]);
       await show(h(PayAbroadCashOuts));

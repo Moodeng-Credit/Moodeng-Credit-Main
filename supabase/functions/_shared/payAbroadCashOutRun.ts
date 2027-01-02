@@ -7,8 +7,9 @@
 import { buyLink } from './payAbroad.ts';
 import type { BinanceOrder } from './payAbroadBinance.ts';
 import { binanceLinked, readHistory } from './payAbroadBinanceRun.ts';
-import { binanceDeposit, type CoinDeps, coinsReady, coinStuckPost, coinTick } from './payAbroadCashIn.ts';
+import { binanceDeposit, type CoinDeps, coinStuckPost, coinTick } from './payAbroadCashIn.ts';
 import {
+   alikeSales,
    buyerFor,
    CASH_MAX_USD,
    cashMin,
@@ -28,8 +29,10 @@ import {
    type CashRow,
    type CashStep,
    cashStepFor,
+   coinsReady,
    matchSell,
    mayCashMove,
+   onSale,
    readCashAsk,
    sendMinutesLeft,
    type TeamMove
@@ -202,13 +205,31 @@ const post = async (
 
 // --- their USDC reached the float -----------------------------------------------------------------------------------
 
-/** It can be sold now: read the buyer again, because the one picked at the ask may be gone, and tell the team. */
+/** Every cash-out that holds somebody's money: the ones this sale could be mistaken for are among them. */
+const heldNow = async (svc: Svc): Promise<CashRow[]> => {
+   const { data } = await svc
+      .from('pay_abroad_cash_outs')
+      .select(FIELDS)
+      .in('status', ['locked', 'selling', 'paid', 'got', 'problem'])
+      .order('created_at', { ascending: true })
+      .limit(100);
+   return (data ?? []) as CashRow[];
+};
+
+/**
+ * It can be sold now: read the buyer again, because the one picked at the ask may be gone, and tell the team. A buyer who
+ * is busy with a sale that looks the same is left out (payAbroadCashOut.ts, "one at a time"). With nobody else it waits
+ * without a buyer, and nextInLine tries again every minute.
+ */
 const readyToSell = async (svc: Svc, row: CashRow): Promise<void> => {
+   let waits = false;
    // The buyer for the moment the money is really there.
    let locked: CashRow = row;
    try {
       const found = await findSellers({ fiat: row.fiat, owedUsd: Number(row.usd), side: 'cash_out' });
-      const buyer = found.ok ? buyerFor(found.choices, row.app) : null;
+      const alike = alikeSales(row, await heldNow(svc));
+      const buyer = found.ok ? buyerFor(found.choices, row.app, new Set(alike.map((o) => String(o.adv_no)))) : null;
+      waits = !buyer && found.ok && buyerFor(found.choices, row.app) !== null;
       const set = buyer
          ? {
               buyer: buyer.seller,
@@ -218,7 +239,7 @@ const readyToSell = async (svc: Svc, row: CashRow): Promise<void> => {
               extra_usd: buyer.extraUsd,
               bank_rate: found.ok ? found.bankRate : null
            }
-         : // Nobody for their app this minute: the team looks again from the page.
+         : // Nobody for their app this minute, or the only one is busy with a sale like it.
            { buyer: null, adv_no: null, pay_minutes: null };
       await svc
          .from('pay_abroad_cash_outs')
@@ -231,13 +252,61 @@ const readyToSell = async (svc: Svc, row: CashRow): Promise<void> => {
       };
    } catch (err) {
       console.warn('cashOut buyer at lock', err instanceof Error ? err.message : err);
+      // Never with the buyer of the ask: nobody looked whether that one is busy.
+      locked = { ...locked, buyer: null, adv_no: null };
+      await svc.from('pay_abroad_cash_outs').update({ buyer: null, adv_no: null, pay_minutes: null }).eq('id', row.id).eq('status', 'locked');
    }
+   // Waiting for its turn is not something the team has to do: they hear of it when it can be sold.
+   if (waits) return;
    await post(
       svc,
       cashLockedPost(await nameOfUser(svc, row.user_id), locked),
       row.user_id,
       locked.adv_no ? [[{ text: `Sell to ${locked.buyer} in Binance`, url: buyLink(locked.adv_no) }]] : []
    );
+};
+
+/**
+ * The ones that wait without a buyer, the oldest first: does one have a buyer now? Told once, by the look that gave it the
+ * buyer. Runs every minute. Never throws.
+ */
+export const nextInLine = async (svc: Svc, find: typeof findSellers = findSellers): Promise<number> => {
+   let started = 0;
+   try {
+      const held = await heldNow(svc);
+      for (const row of held) {
+         if (row.status !== 'locked' || row.adv_no || !coinsReady(row.coin_state)) continue;
+         const found = await find({ fiat: row.fiat, owedUsd: Number(row.usd), side: 'cash_out' });
+         const buyer = found.ok ? buyerFor(found.choices, row.app, new Set(alikeSales(row, held).map((o) => String(o.adv_no)))) : null;
+         if (!found.ok || !buyer) continue;
+         const set = {
+            buyer: buyer.seller,
+            adv_no: buyer.advNo,
+            pay_minutes: buyer.payMinutes,
+            local_amount: buyer.local,
+            extra_usd: buyer.extraUsd,
+            bank_rate: found.bankRate
+         };
+         const { data: saved } = await svc
+            .from('pay_abroad_cash_outs')
+            .update({ ...set, updated_at: nowIso() })
+            .eq('id', row.id)
+            .eq('status', 'locked')
+            .is('adv_no', null)
+            .select('id')
+            .maybeSingle();
+         if (!saved) continue;
+         // The next one in this same round must see that this buyer is busy now.
+         Object.assign(row, set);
+         started += 1;
+         await post(svc, cashLockedPost(await nameOfUser(svc, row.user_id), row), row.user_id, [
+            [{ text: `Sell to ${buyer.seller} in Binance`, url: buyLink(buyer.advNo) }]
+         ]);
+      }
+   } catch (err) {
+      console.error('cashOut next in line', err instanceof Error ? err.message : err);
+   }
+   return started;
 };
 
 /**
@@ -478,7 +547,14 @@ export const cashGot = async (svc: Svc, userId: string, id: unknown, path: unkno
 
 // --- the team's side ------------------------------------------------------------------------------------------------
 
-export type TeamCashOut = CashRow & { name: string; wallet: string | null; proofUrl: string | null; minutesLeft: number | null };
+export type TeamCashOut = CashRow & {
+   name: string;
+   wallet: string | null;
+   proofUrl: string | null;
+   minutesLeft: number | null;
+   /** It waits for its turn behind this person: a sale that looks the same. */
+   waitsFor: string | null;
+};
 
 /** The cash-outs that are running and the ones closed in the last two days. */
 export const teamCashOuts = async (svc: Svc, chain: Chain = baseChain(), now = Date.now()): Promise<TeamCashOut[]> => {
@@ -494,6 +570,11 @@ export const teamCashOuts = async (svc: Svc, chain: Chain = baseChain(), now = D
    const names = new Map<string, string>(
       ((users ?? []) as Array<Record<string, unknown>>).map((u) => [String(u.id), String(u.display_name || u.username || 'No name')])
    );
+   const waitsFor = (r: CashRow): string | null => {
+      if (r.status !== 'locked' || r.adv_no || !coinsReady(r.coin_state)) return null;
+      const before = alikeSales(r, rows)[0];
+      return before ? (names.get(before.user_id) ?? 'No name') : null;
+   };
    return Promise.all(
       rows.map(async (r) => {
          let proofUrl: string | null = null;
@@ -506,7 +587,8 @@ export const teamCashOuts = async (svc: Svc, chain: Chain = baseChain(), now = D
             name: names.get(r.user_id) ?? 'No name',
             wallet: r.from_wallet,
             proofUrl,
-            minutesLeft: r.status === 'asked' ? sendMinutesLeft(r, now) : null
+            minutesLeft: r.status === 'asked' ? sendMinutesLeft(r, now) : null,
+            waitsFor: waitsFor(r)
          };
       })
    );
@@ -538,14 +620,17 @@ export const moveCashOut = async (
          .eq('coin_state', row.coin_state)
          .select('id')
          .maybeSingle();
-      return saved ? { ok: true } : { ok: false, why: 'changed' };
+      if (!saved) return { ok: false, why: 'changed' };
+      await readyToSell(svc, { ...row, coin_state: 'by_hand' });
+      return { ok: true };
    }
    if (to === 'refresh') {
       if (row.status !== 'locked') return { ok: false, why: 'not_allowed' };
       const found = await findSellers({ fiat: row.fiat, owedUsd: Number(row.usd), side: 'cash_out' });
       if (!found.ok) return { ok: false, why: found.why === 'binance_down' ? 'binance_down' : 'error' };
-      const buyer = buyerFor(found.choices, row.app);
-      if (!buyer) return { ok: false, why: 'no_buyer' };
+      const busy = new Set(alikeSales(row, await heldNow(svc)).map((o) => String(o.adv_no)));
+      const buyer = buyerFor(found.choices, row.app, busy);
+      if (!buyer) return { ok: false, why: buyerFor(found.choices, row.app) ? 'waits' : 'no_buyer' };
       await svc
          .from('pay_abroad_cash_outs')
          .update({
@@ -648,7 +733,7 @@ export const watchCashOuts = async (
          .in('status', ['locked', 'selling', 'paid', 'got'])
          .order('created_at', { ascending: true })
          .limit(30);
-      const rows = ((data ?? []) as CashRow[]).filter((r) => r.adv_no && r.locked_at);
+      const rows = ((data ?? []) as CashRow[]).filter((r) => onSale(r) && r.locked_at);
       if (!rows.length) return { asked: false, moved: 0 };
       const since = Math.min(...rows.map((r) => Date.parse(String(r.locked_at)))) - 3600_000;
       let list: BinanceOrder[];
@@ -660,6 +745,12 @@ export const watchCashOuts = async (
       const taken = new Set(rows.map((r) => r.binance_order_no).filter((n): n is string => Boolean(n)));
       let moved = 0;
       for (const row of rows) {
+         // Two that look the same with one buyer should not exist (see "one at a time"). If they do, nobody guesses whose
+         // sale it is: the team's own taps on the page say it.
+         if (!row.binance_order_no && alikeSales(row, rows).some((o) => !o.binance_order_no && o.adv_no === row.adv_no)) {
+            console.warn(JSON.stringify({ evt: 'cash_out_alike', id: row.id }));
+            continue;
+         }
          const found = matchSell(row, list, taken);
          if (!found) continue;
          taken.add(found.orderNumber);

@@ -49,6 +49,7 @@ import {
    moveCashOut,
    myCashCard,
    teamCashOuts,
+   nextInLine,
    watchCashOuts,
    watchCoins
 } from '../_shared/payAbroadCashOutRun.ts';
@@ -225,10 +226,12 @@ export const handlePayAbroadTick = async (
          const cashOuts = await watchCashOuts(svc);
          // Their USDC in Binance becomes the USDT that is sold (payAbroadCashIn.ts).
          const coins = await watchCoins(svc);
+         // Who waited for a buyer, or for a sale that looks the same, may be next now.
+         const next = await nextInLine(svc);
          // While money is moving, keep looking every few seconds until the next minute's job: nobody waits a minute.
          const more = watchFast(svc);
          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(more);
-         return json({ ok: true, ...paidIn, cashOuts, coins });
+         return json({ ok: true, ...paidIn, cashOuts, coins, next });
       }
       // The two tests: reads only, to know a key works before a real payment needs it.
       if (which === 'binance_test') return json({ ok: true, test: await testBinance(svc) });

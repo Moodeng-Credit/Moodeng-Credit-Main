@@ -13,6 +13,7 @@
 // answer never came is looked up, never repeated. Same key, same way out (the database's fixed address and its short list of
 // Binance addresses, which lets this one move coins from Spot to Funding and nowhere else).
 // Nothing here sells anything and nothing here sends a coin out of Binance.
+import { coinsReady } from './payAbroadCashOut.ts';
 import { type Answer, binanceCall, type Call, MAX_TRIES, refillLinked, refused, swapEnded } from './payAbroadRefill.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -42,8 +43,7 @@ export type CoinRow = {
 export const COIN_FIELDS =
    'id, user_id, status, usd, tx_hash, locked_at, float_wallet, coin_state, coin_quote_id, coin_quote_until, coin_convert_id, coin_usdt, coin_asked_at, coin_move_id, coin_attempts, coin_error, coin_person_at, coin_at';
 
-/** May the team sell now? A cash-out through the float (no coin_state) never waited for this. */
-export const coinsReady = (state: string | null | undefined): boolean => !state || state === 'ready' || state === 'by_hand';
+export { coinsReady };
 
 const WALLET = /^0x[0-9a-f]{40}$/;
 /** A quote that gives less than this for a dollar is not taken: the two coins are worth the same, give or take a tenth of a percent. */
