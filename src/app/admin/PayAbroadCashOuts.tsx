@@ -139,27 +139,35 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
             stuck ? (
                <>
                   <p className="abroad-next" data-testid="cash-coins-stuck">
-                     {who}’s USDC is in your Binance, but the program could not get it ready. In Binance: change {usdt} USDC to USDT, then
-                     move it from Spot to Funding.
+                     {who}’s USDC is in your Binance, but the program stopped. Press “Try again by itself”. If it stops again, do it in Binance:
+                     change {usdt} USDC to USDT, then move it from Spot to Funding.
                   </p>
                   {row.coin_error ? <p className="abroad-order-line">What Binance said: {row.coin_error}</p> : null}
                   <div className="abroad-acts">
                      <button
                         className="bento-btn"
                         data-kind="go"
+                        data-testid="cash-coins-retry"
+                        disabled={busy}
+                        onClick={() => void move('coins_retry')}
+                        type="button"
+                     >
+                        Try again by itself
+                     </button>
+                     <button
+                        className="bento-btn"
                         data-testid="cash-coins-ready"
                         disabled={busy}
                         onClick={() => void move('coins_ready')}
                         type="button"
                      >
-                        The USDT is ready
+                        I did it by hand: the USDT is ready
                      </button>
                   </div>
                </>
             ) : (
                <p className="abroad-next" data-testid="cash-coins">
-                  {who} sent their USDC. Binance has to free it first, then it is changed to USDT by itself: about 15 minutes in all. Nothing to
-                  do yet. Telegram tells you when you can sell.
+                  {who} sent their USDC. It is being changed to USDT in your Binance by itself, usually in 2 or 3 minutes. Nothing to do yet. Telegram tells you when you can sell.
                </p>
             )
          ) : null}

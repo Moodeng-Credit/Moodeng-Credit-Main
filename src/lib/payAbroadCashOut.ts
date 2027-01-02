@@ -166,7 +166,7 @@ const MOVE_WHY: Record<string, string> = {
    no_order: 'That cash-out is not there any more.'
 };
 
-export type CashMove = 'selling' | 'paid' | 'got' | 'done' | 'problem' | 'locked' | 'cancelled' | 'given_back' | 'refresh' | 'coins_ready';
+export type CashMove = 'selling' | 'paid' | 'got' | 'done' | 'problem' | 'locked' | 'cancelled' | 'given_back' | 'refresh' | 'coins_ready' | 'coins_retry';
 
 export const moveCashOut = async (id: string, to: CashMove, extra: { problem?: CashProblem; backTx?: string } = {}): Promise<void> => {
    const got = await call<{ ok?: boolean; why?: string }>({ payAbroad: 'cash_move', id, to, ...extra });

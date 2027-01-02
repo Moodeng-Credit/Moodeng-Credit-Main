@@ -524,3 +524,16 @@ Deno.test('the sale of the one before is never taken for the next one', async ()
    await watchCashOuts(crowd(rows), { now: T + 950_000, read: () => Promise.resolve([old, hers]) });
    assertEquals([rows[1].status, rows[1].binance_order_no], ['selling', '30000000000000000003']);
 });
+
+Deno.test('"Try again by itself" starts a stopped one again where it stopped, and nothing else', async () => {
+   const w = world(row({ status: 'locked', tx_hash: TX, coin_state: 'coming', coin_person_at: new Date(T).toISOString(), coin_error: 'late' }));
+   assertEquals(await moveCashOut(w.svc, ID, 'coins_retry'), { ok: true });
+   assertEquals([w.r.coin_state, w.r.coin_person_at, w.r.coin_error, w.r.coin_attempts], ['coming', null, null, 0]);
+   // Running by itself already, ready, or sold: there is nothing to try again.
+   assertEquals(await moveCashOut(w.svc, ID, 'coins_retry'), { ok: false, why: 'not_allowed' });
+   for (const over of [{ coin_state: 'ready' }, { coin_state: 'coming', status: 'selling' as const }])
+      assertEquals(
+         await moveCashOut(world(row({ status: 'locked', coin_person_at: new Date(T).toISOString(), ...over })).svc, ID, 'coins_retry'),
+         { ok: false, why: 'not_allowed' }
+      );
+});

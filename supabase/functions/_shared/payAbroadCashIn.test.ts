@@ -107,7 +107,7 @@ Deno.test('all goes well: deposit, change, move, and the team is told once', asy
 
 Deno.test('a deposit still confirming waits; after 30 minutes a person is called, once', async () => {
    const r = row();
-   const w = world(r, { ...GOOD, 'GET deposit/hisrec': ok([{ ...DEPOSIT[0], status: 6 }]) });
+   const w = world(r, { ...GOOD, 'GET deposit/hisrec': ok([{ ...DEPOSIT[0], status: 0 }]) });
    await coinTick(w.svc, w.deps);
    assertEquals([r.coin_state, w.asked], ['coming', ['GET deposit/hisrec']]);
    w.later(31 * 60_000);
@@ -211,4 +211,36 @@ Deno.test('the test only reads, and shows no whole address', async () => {
    });
    assertEquals(asked, ['GET', 'GET', 'GET']);
    assertEquals([got.address, got.deposit?.counts, got.moves?.ok], ['…bcde', 'in', false]);
+});
+
+Deno.test('credited but not free to withdraw (6): it is changed at once, nobody waits for 1', async () => {
+   const r = row();
+   const w = world(r, { ...GOOD, 'GET deposit/hisrec': ok([{ ...DEPOSIT[0], status: 6 }]) });
+   await coinTick(w.svc, w.deps);
+   assertEquals([r.coin_state, w.said.ready], ['ready', 1]);
+});
+
+Deno.test('a no while it is held back costs no try: it goes on by itself, and only after 30 minutes a person is called', async () => {
+   let status = 6;
+   let quote: Answer = { status: 400, body: { code: -9000, msg: 'not available yet' } };
+   const answers = { ...GOOD, 'GET deposit/hisrec': () => ok([{ ...DEPOSIT[0], status }]), 'POST convert/getQuote': () => quote };
+   const r = row();
+   const w = world(r, answers);
+   for (let i = 0; i < 6; i += 1) {
+      await coinTick(w.svc, w.deps);
+      w.later(60_000);
+   }
+   assertEquals([r.coin_state, r.coin_attempts, r.coin_person_at, w.said.stuck.length], ['coming', 0, null, 0]);
+   status = 1;
+   quote = GOOD['POST convert/getQuote'];
+   await coinTick(w.svc, w.deps);
+   assertEquals([r.coin_state, w.said.ready], ['ready', 1]);
+   // Never freed: one call, with what Binance said.
+   const stuck = row();
+   const s = world(stuck, { ...answers, 'GET deposit/hisrec': ok([{ ...DEPOSIT[0], status: 6 }]), 'POST convert/getQuote': { status: 400, body: { code: -9000, msg: 'no' } } });
+   await coinTick(s.svc, s.deps);
+   s.later(31 * 60_000);
+   await coinTick(s.svc, s.deps);
+   await coinTick(s.svc, s.deps);
+   assertEquals(s.said.stuck, ['-9000 no']);
 });
