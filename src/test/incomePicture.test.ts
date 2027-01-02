@@ -68,6 +68,19 @@ describe('deductionType', () => {
       expect(deductionType('QuickPeso Inc.')).toBe('unexplained');
    });
 
+   it('knows the loans and contributions that print a short name', () => {
+      for (const loan of ['SSS SL', 'HDMFSL', 'HDMF SL', 'SAVII', 'Savii (LESS)', 'MTSLA', 'PayWatch EWA']) {
+         expect([loan, deductionType(loan)]).toEqual([loan, 'loans']);
+         expect(isLoanLine(loan)).toBe(true);
+      }
+      for (const own of ['SSSEE', 'HDMFEE', 'PHICEE', 'PHIL EE', 'HMDF', 'MPF EMPLOYEE', 'SSS MPF EE', 'WISP Employee contribution'])
+         expect([own, deductionType(own)]).toEqual([own, 'government']);
+      expect(deductionType('MySSS PenBoost EE Contrib')).toBe('company');
+      // Not a loan: a fee, savings, a contribution, a word that only looks like it.
+      for (const no of ['MTSLA-MEMBERSHIP', 'CS/SAVINGS', 'SSS', 'SSS SLP Contribution', 'Slippers'])
+         expect([no, isLoanLine(no)]).toEqual([no, false]);
+   });
+
    // George, 2026-12-24: two real loans were filed as government money and as savings.
    it('a loan is a loan however it is printed, and the name of a bank does not make it savings', () => {
       expect(deductionType('SSS SLOAN')).toBe('loans');
@@ -521,5 +534,48 @@ describe('payslips that print only a pay date', () => {
       expect(paySeenOf(picture(send(plain, bonus)), landing)).toMatch(/^Seen arriving \(1 of 2\): ₱15,000 on 29 Dec/);
       expect(paySeenOf(picture(send(plain, bonus)), { ...landing, payslip_net: 9999 })).toBeNull();
       expect(paySeenOf(income, { ...landing, from_self: true })).toBeNull();
+   });
+});
+
+describe('every payslip of a send has its own deductions', () => {
+   const one = (end: string, net: number, deductions: Array<[string, number]>) => ({
+      employer: 'Sample School',
+      gross_pay: 20000,
+      net_pay: net,
+      total_deductions: 20000 - net,
+      period_start: null,
+      period_end: end,
+      deductions: deductions.map(([label, amount]) => ({ label, amount, kind: 'other' }))
+   });
+   const newest = one('2026-12-31', 18000, [
+      ['SSS', 1500],
+      ['Bank Loan', 500]
+   ]);
+   const older = one('2026-12-15', 15000, [
+      ['Withholding Tax', 3000],
+      ['Bank Loan', 2000]
+   ]);
+   const doc = payslipDoc(
+      {},
+      {
+         extracted: {
+            currency: 'PHP',
+            period_end: '2026-12-31',
+            payslip: { ...newest, deductions: undefined },
+            slips: [newest, older].map(({ deductions: _d, ...s }) => s)
+         }
+      }
+   );
+
+   it('the month has the lines of both, the same loan added up', () => {
+      const month = buildIncomePicture({ docs: [doc], scans: [scan({ payslip: newest, payslips: [newest, older] })] })?.payslipsMonth;
+      expect(month).toMatchObject({ count: 2, net: 33000, detail: 'lines' });
+      expect(month?.bar.find((b) => b.key === 'loans')).toMatchObject({ php: 2500, lines: [{ label: 'Bank Loan', php: 2500 }] });
+      expect(month?.bar.find((b) => b.key === 'government')?.php).toBe(4500);
+      expect(month?.bar.find((b) => b.key === 'unexplained')).toBeUndefined();
+   });
+   it('an older read with the lines of the newest only is still a total for the other', () => {
+      const month = buildIncomePicture({ docs: [doc], scans: [scan({ payslip: newest })] })?.payslipsMonth;
+      expect(month).toMatchObject({ count: 2, net: 33000, detail: 'total', listed: { count: 1, totalOnly: 1 } });
    });
 });

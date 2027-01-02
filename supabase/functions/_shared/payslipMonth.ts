@@ -18,6 +18,8 @@ export type Slip = {
    /** What was taken out, for the sum check only (payslipSum.ts). Absent when not read. */
    total_deductions?: number;
    deduction_sections?: Array<{ label: string; amount: number }>;
+   /** Every deduction line as printed, on the scan copy only (SCAN_NOTE in incomeDocs.ts): never in the sums, never on the Documents page's read. */
+   deduction_lines?: Array<{ label: string; amount: number }>;
    /** 13th month and bonuses on it, inside the pay above. The month is added up without them (oneTimePay.ts). */
    one_time_pay?: PayLine[];
 };
@@ -69,14 +71,19 @@ const sameEmployer = (a: Slip, b: Slip) => {
 };
 const key = (s: Slip) => `${s.period_end ?? s.period_start ?? ''}|${s.net_pay ?? ''}|${s.gross_pay ?? ''}`;
 
-/** Each payslip once. A copy whose bonus lines were read gives them to the one that is kept. Pure. */
+/** Each payslip once. A copy whose bonus or deduction lines were read gives them to the one that is kept. Pure. */
 export const slipsOnce = (all: Slip[], keyOf: (s: Slip) => string): Slip[] => {
    const kept = new Map<string, Slip>();
    for (const s of all) {
       const k = keyOf(s);
       const had = kept.get(k);
-      if (!had) kept.set(k, s);
-      else if (!had.one_time_pay?.length && s.one_time_pay?.length) kept.set(k, { ...had, one_time_pay: s.one_time_pay });
+      if (!had) {
+         kept.set(k, s);
+         continue;
+      }
+      const bonus = !had.one_time_pay?.length && s.one_time_pay?.length ? { one_time_pay: s.one_time_pay } : {};
+      const lines = !had.deduction_lines?.length && s.deduction_lines?.length ? { deduction_lines: s.deduction_lines } : {};
+      kept.set(k, { ...had, ...bonus, ...lines });
    }
    return [...kept.values()];
 };

@@ -11,6 +11,7 @@ import { isLoanLine } from './deductionType.ts';
 import { nameLevel } from './nameLevel.ts';
 import { oneTimeLines } from './oneTimePay.ts';
 import { type Payslip, slipPeriod } from './payslipMath.ts';
+import type { Slip } from './payslipMonth.ts';
 import { cameBack } from './cameBack.ts';
 import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
 import { type WebRun, webRuns } from './webPays.ts';
@@ -26,11 +27,14 @@ type Extracted = {
    period_start: string | null;
    period_end: string | null;
    payslip: Payslip | null;
+   slips?: Slip[] | null;
    fields: Array<{ key: string; label: string; value: string }>;
    transactions: Array<{ date: string; description: string; amount: number; source_text: string }>;
 };
 
 export type DeductionKind = 'tax_contribution' | 'loan_advance' | 'other';
+/** One payslip of several: the same words as `payslip`. */
+export type PayslipFacts = Omit<NonNullable<ScanFacts['payslip']>, 'hire_date' | 'ytd_gross'>;
 export type ScanFacts = {
    /** Up to 5 largest incoming rows that are not the holder putting in their own money. */
    top_in: Array<{ php: number; date: string | null; sender: string | null; text: string }>;
@@ -54,6 +58,8 @@ export type ScanFacts = {
       period_start: string | null;
       period_end: string | null;
    };
+   /** Every payslip of a send with several, each with its own deductions (George 2027-01-02). `payslip` above is the newest. Absent = one, or an older read. */
+   payslips?: PayslipFacts[];
    sss: null | { employer: string | null; months: number; first: string | null; last: string | null };
    /** The same round amount to a QR code with no name, 3 times or more on one day (unnamedPays.ts). Only when there is one. */
    unnamed_pays?: UnnamedRun[];
@@ -266,15 +272,42 @@ export const hireDateOf = (doc: Pick<Extracted, 'payslip' | 'fields'> | null | u
    }
 };
 
-const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
-   const p = doc.payslip;
-   if (!p || typeof p !== 'object') return null;
-   const lines = Array.isArray(p.deduction_lines) && p.deduction_lines.length ? p.deduction_lines : Array.isArray(p.deduction_sections) ? p.deduction_sections : [];
-   const deductions = lines
+type Lines = ReadonlyArray<{ label: string; amount: number }> | null | undefined;
+/** Every line, else the block subtotals. */
+const deductionsOf = (every: Lines, blocks: Lines): NonNullable<ScanFacts['payslip']>['deductions'] =>
+   (Array.isArray(every) && every.length ? every : Array.isArray(blocks) ? blocks : [])
       .map((x) => ({ label: clean(str(x?.label)).slice(0, 60), amount: num(x?.amount) }))
       .filter((x): x is { label: string; amount: number } => x.amount != null && x.amount > 0)
       .map((x) => ({ label: x.label, amount: round2(x.amount), kind: deductionKind(x.label) }));
-   const oneTime = oneTimeLines(p.one_time_pay).map((x) => ({ label: clean(str(x.label)).slice(0, 60), amount: round2(x.amount) }));
+const oneTimeFacts = (lines: Parameters<typeof oneTimeLines>[0]) =>
+   oneTimeLines(lines).map((x) => ({ label: clean(str(x.label)).slice(0, 60), amount: round2(x.amount) }));
+
+/** A send can hold a payslip for each payday of some months: more than this is not one person's pay. */
+const MAX_PAYSLIPS = 12;
+const payslipsFacts = (doc: Extracted): PayslipFacts[] => {
+   const slips = doc.doc_type === 'payslip' && Array.isArray(doc.slips) ? doc.slips : [];
+   if (slips.length < 2) return [];
+   return slips.slice(0, MAX_PAYSLIPS).map((s) => {
+      const oneTime = oneTimeFacts(s.one_time_pay);
+      return {
+         employer: s.employer ? clean(str(s.employer)).slice(0, 80) : null,
+         gross_pay: num(s.gross_pay),
+         net_pay: num(s.net_pay),
+         ...(oneTime.length ? { one_time_pay: oneTime } : {}),
+         total_deductions: num(s.total_deductions),
+         // The lines themselves or nothing: block subtotals would pass for lines, and push out a copy that has them.
+         deductions: deductionsOf(s.deduction_lines, null),
+         period_start: isoDay(s.period_start),
+         period_end: isoDay(s.period_end)
+      };
+   });
+};
+
+const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
+   const p = doc.payslip;
+   if (!p || typeof p !== 'object') return null;
+   const deductions = deductionsOf(p.deduction_lines, p.deduction_sections);
+   const oneTime = oneTimeFacts(p.one_time_pay);
    const period = slipPeriod(doc);
    return {
       employer: p.employer ? clean(str(p.employer)).slice(0, 80) : null,
@@ -337,6 +370,7 @@ export const scanFacts = (doc: Extracted | null | undefined, opts: { holderName?
          .map((g) => ({ sender: g.sender, total_php: round2(g.total), count: g.count, months: [...g.months].sort() }));
       const payer = [...groups].filter((g) => g.months.size >= 2).sort((a, b) => b.months.size - a.months.size || b.total - a.total || a.first - b.first)[0] ?? null;
 
+      const payslips = payslipsFacts(doc);
       return {
          top_in,
          cash_in,
@@ -344,6 +378,7 @@ export const scanFacts = (doc: Extracted | null | undefined, opts: { holderName?
          pay_sender: payer?.sender ?? null,
          months_with_pay: payer ? [...payer.months].sort() : [],
          payslip: payslipFacts(doc),
+         ...(payslips.length ? { payslips } : {}),
          sss: doc.doc_type === 'sss_contributions' ? sssFacts(doc) : null,
          ...unnamedFacts(doc, opts.holderName)
       };

@@ -6,6 +6,18 @@ every payslip we hold. Written 2026-12-14 from the live data. Numbers are rounde
 Why it matters: the money that repays us is what is left **after** deductions. Two people on the same gross
 pay can have very different money left. The kind of deduction says why.
 
+## The rule: every payslip, every line (George, 2027-01-02)
+
+"Make these clear deductions so we take net income vs deductions better", for everybody, by itself.
+
+- The reader copies **every deduction line of every payslip** in a send, not only of the newest (`SCAN_NOTE` in `incomeDocs.ts`).
+  They are kept in `document_scans.facts.payslips`, one entry a payslip, and the lines of one payslip should come to its total.
+- A month is the payslips of that month **added up**, each with its own deductions. Never one half times two: tax and loans
+  are often taken from one half only.
+- A 13th month or a bonus is not part of a normal month (`oneTimePay.ts`).
+- Where only a total was read, the page says so. It never says that the payslip does not show it.
+- The take-home pay of each payslip is looked for in the bank history payday by payday, never as a month's sum.
+
 ## The four kinds
 
 | Kind                             | Readme                                           | In one line                                             |
