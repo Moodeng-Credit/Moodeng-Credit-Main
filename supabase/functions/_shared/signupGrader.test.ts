@@ -13,7 +13,7 @@ import { askAgain } from './notLooked.ts';
 import { memoryDb } from './paperTryDb.ts';
 import { preScreenCard } from './preScreenCard.ts';
 import { type CatchUpRow, preScreenCatchUp, waitsForScore, WAKE_GAP_MS, wakeSignups } from './preScreenCatchUp.ts';
-import { gradePreScreening, loadTeamExamples } from './preScreening.ts';
+import { dryExtras, gradePreScreening, loadTeamExamples } from './preScreening.ts';
 import { aiMadeEvidence, aiMadeForNo } from './preScreenLoop.ts';
 import { scanForGambling } from './statementGambling.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
@@ -174,8 +174,50 @@ Deno.test('the switch off, or Gemini on: nothing goes in the line', async () => 
    assertEquals((await net(l, () => grade(tried, { tryGoals: true }))).out.waits, true);
    l.answer(answers());
    const again = await net(l, () => grade(tried, { tryGoals: true }));
-   assertEquals([again.out.ok, again.out.by_goals.score, again.posts.length], [true, 70, 0]);
+   assertEquals([again.out.ok, again.out.by_goals.score, again.posts.length, again.out.by, again.out.unheard, again.out.betting.saved], [true, 70, 0, CLAUDE_MODEL, 0, null]);
    assertEquals(tried.tables.pre_screenings[0], before);
+});
+
+const bet = (name: string, php: number): Any => ({ count: 2, names: [{ name, count: 2 }], lines: [], checked: { pdfs: 0, images: 1, lines: 9, skipped: 0 }, bet: { php, lines: 2 } });
+const betLines = (q: LineQuestion): unknown =>
+   q.feature === 'prescreen_gambling' ? { lines: [1, 2].map((n) => ({ text: 'Payment to BingoPlus', betting: true, name: 'BingoPlus', amount: 1500, dir: 'out', when: `2026-12-0${n} 10:00` })) } : answers()(q);
+
+Deno.test('a dry run by Claude scans for betting itself: what it finds now counts, what is saved is only shown', async () => {
+   const dry = async (saved: Any, give: (q: LineQuestion) => unknown) => {
+      const l = line();
+      const m = world([person({ status: 'graded', team_decision: 'good', grade: { answers: [], overall: 50, gambling: saved } })], { on: false });
+      const before = structuredClone(m.tables.pre_screenings);
+      const first = await net(l, () => grade(m, { tryGoals: true }));
+      assertEquals([first.out.waits, l.waiting()], [true, ['garbled_words', 'prescreen_gambling', 'prescreen_grade', 'sample_papers']]);
+      // The score alone is not enough: the scan is waited for.
+      l.answer(give, (q) => q.feature !== 'prescreen_gambling');
+      assertEquals((await net(l, () => grade(m, { tryGoals: true }))).out.waits, true);
+      l.answer(give);
+      const { out, posts } = await net(l, () => grade(m, { tryGoals: true }));
+      assertEquals([out.ok, posts.length, m.tables.pre_screenings, m.writes.filter((w: Any) => w.table !== 'ai_usage')], [true, 0, before, []]);
+      return out;
+   };
+   const found = await dry(null, betLines);
+   assertEquals([found.by_goals.score, found.betting.saved, found.betting.now.count, found.betting.now.php, found.betting.now.names], [49, null, 2, 3000, ['BingoPlus']]);
+   // Betting on the row that the scan does not find: shown, and it does not lower the score.
+   const clean = await dry({ ...bet('OKBet', 5000), error: 'old' }, answers());
+   assertEquals([clean.by_goals.score, clean.betting.saved, clean.betting.now.count, clean.betting.now.names], [70, { count: 2, php: 5000, names: ['OKBet'], checked: { pdfs: 0, images: 1, lines: 9, skipped: 0 }, error: 'old' }, 0, []]);
+});
+
+Deno.test('a real grade is as it was: the find on the row stays, and none of the dry parts come back', async () => {
+   const l = line();
+   // What an earlier grade found in a locked PDF that this one cannot open.
+   const m = world([person({ grade: { answers: [], gambling: bet('OKBet', 5000) }, income_files: [] })]);
+   await net(l, () => grade(m, { quiet: true }));
+   l.answer(answers({ income: null }));
+   const { out } = await net(l, () => grade(m, { quiet: true }));
+   assertEquals(Object.keys(out).sort(), ['ok', 'problems', 'score', 'verdict']);
+   assertEquals([m.tables.pre_screenings[0].grade.gambling.names[0].name, out.score], ['OKBet', 49]);
+});
+
+Deno.test('the extra parts of a dry run', () => {
+   const answers = [{ q: 'a', video: 'v' }, { q: 'b', audio: 's' }, { q: 'c', text: 'typed', video: 'v' }, { q: 'd', text: 'typed' }, { q: 'e', video: 'v' }];
+   assertEquals(dryExtras({ saved: undefined, now: null, merchants: [], answers, transcripts: { a: 'hello', b: null, c: null, e: ' ' }, by: undefined }), { betting: { saved: null, now: null }, unheard: 2, by: null });
 });
 
 Deno.test('the score question stays the same: what the team decides later does not change it, what it decided before is in it', async () => {

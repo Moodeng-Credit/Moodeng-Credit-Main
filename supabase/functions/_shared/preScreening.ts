@@ -915,6 +915,26 @@ async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: read
    }
 }
 
+type BettingSide = { count: number; php: number | null; names: string[]; checked: StatementGambling['checked'] | null; error: string | null };
+const bettingSide = (g: StatementGambling | null | undefined, merchants: readonly string[]): BettingSide | null =>
+   g ? { count: g.count, php: g.bet?.php ?? null, names: listedGamblingNames(g, merchants), checked: g.checked ?? null, error: g.error ?? null } : null;
+/**
+ * What a dry run by Claude adds to its answer: the betting on the row next to what a scan finds now, how many recorded answers gave no
+ * words, and who graded. null on a side = nothing was checked. Pure.
+ */
+export const dryExtras = (o: {
+   saved: StatementGambling | null | undefined;
+   now: StatementGambling | null;
+   merchants: readonly string[];
+   answers: ReadonlyArray<Pick<PreScreenAnswer, 'q' | 'video' | 'audio' | 'text'>>;
+   transcripts: Record<string, string | null>;
+   by: string | undefined;
+}) => ({
+   betting: { saved: bettingSide(o.saved, o.merchants), now: bettingSide(o.now, o.merchants) },
+   unheard: o.answers.filter((a) => (a.video || a.audio) && !a.text?.trim() && !o.transcripts[a.q]?.trim()).length,
+   by: o.by ?? null
+});
+
 export async function gradePreScreening(
    svc: SupabaseClient,
    id: string,
@@ -1019,6 +1039,8 @@ export async function gradePreScreening(
    // four batches, so the usual grade it is, in one question. What that switch does to the score by itself stays (goalsCount).
    const claudes = geminiIsOff(geminiKey) && (trial || (await claudeScores(svc, geminiKey)));
    const line = claudes ? { line: true } : {};
+   // A dry run by Claude scans for betting too, so it says what a real grade would give today.
+   const scanDry = claudes && trial;
    const byGoals = claudes ? Promise.resolve(false) : goalsOn;
    let sideScan: Promise<StatementGambling | null> = Promise.resolve(null);
    /** Do the checks beside the score still wait? Every one of them has put its question in the line by then, so one batch answers all. */
@@ -1172,7 +1194,7 @@ export async function gradePreScreening(
                : null;
          const lockedRead = pdfRead?.readable ? pdfRead : unlocked && carried ? carried : (pdfRead ?? null);
          // late: what they sent at Send was checked then and stays as it was found.
-         const scanning = late || trial
+         const scanning = late || (trial && !scanDry)
             ? Promise.resolve(row.grade?.gambling ?? null)
             : scanForGambling({
                  files: files.filter((_, i) => !latePaths.has(incomeFiles[i].path)),
@@ -1450,7 +1472,7 @@ export async function gradePreScreening(
          })
    );
    // A re-grade that can't open the locked PDF again keeps what the earlier check found in it.
-   const gamblingNow = keepEarlierGambling(gambling, row.grade?.gambling);
+   const gamblingNow = scanDry ? gambling : keepEarlierGambling(gambling, row.grade?.gambling);
    // Goal check on: names on the team's gambling list (what turns someone down) also keep the score down, whoever graded.
    // Not a little betting, under ₱1,000 in all (betSize.ts): that is a line for the team and no automatic ✅.
    const goalsCount = late ? !!row.grade?.goal_check : await goalsOn;
@@ -1555,7 +1577,7 @@ export async function gradePreScreening(
    if (trial) {
       const short = (g: PreScreenGrade | null | undefined) =>
          g ? { score: g.overall, repay_chance: g.repay_chance ?? null, flags: g.flags ?? [], summary: g.summary, answers: (g.answers ?? []).map((a) => ({ q: a.q, score: a.score })), income: g.income?.score ?? null, health: g.medical?.severity ?? null } : null;
-      return { ok: true, dry: true, team_decision: row.team_decision ?? null, now: short(row.grade), by_goals: short(grade), check: grade.goal_check, problems };
+      return { ok: true, dry: true, team_decision: row.team_decision ?? null, now: short(row.grade), by_goals: short(grade), check: grade.goal_check, problems, ...(scanDry ? dryExtras({ saved: row.grade?.gambling, now: gambling, merchants: await merchants, answers: row.answers, transcripts, by: grade.graded_by }) : {}) };
    }
    if (late) {
       if (late.dry) return { ok: true, dry: true, score: grade.overall, verdict: grade.verdict, grade, problems };
