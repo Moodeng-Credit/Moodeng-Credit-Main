@@ -125,13 +125,14 @@ const world = (row: Any, each: number | 'down', key: string | null = 'switched-o
       }
    );
    const downloads: string[] = [];
+   const lighter: string[] = [];
    const inner = m.svc.storage.from;
    const names = ['intro.webm', 'work.jpg', 'slip1.jpg', 'slip2.jpg', 'slip3.jpg', 'slip4.jpg', 'slip5.jpg'];
    m.svc.storage.from = (b: string) => {
       const box = inner(b);
       return {
          ...box,
-         download: (p: string) => (downloads.push(p), box.download(p)),
+         download: (p: string, o?: Any) => (downloads.push(p), o?.transform && lighter.push(p), box.download(p)),
          list: (_folder: string, o: Any) =>
             Promise.resolve(
                each === 'down' && o?.limit === 1000
@@ -140,7 +141,7 @@ const world = (row: Any, each: number | 'down', key: string | null = 'switched-o
             )
       };
    };
-   return { ...m, downloads };
+   return { ...m, downloads, lighter };
 };
 /** Runs it with no network. Back comes what was posted to the team and every address that was called. */
 const net = async (l: ReturnType<typeof line>, go: () => Promise<unknown>) => {
@@ -165,23 +166,26 @@ const net = async (l: ReturnType<typeof line>, go: () => Promise<unknown>) => {
    }
 };
 const grade = (m: Any, over: Any = {}) => gradePreScreening(m.svc, ID, 'd', over);
-const LOAD = { bytes: 36 * MB, files: 7, limit: GRADE_MAX_BYTES };
+// So big that lighter photos do not fit either.
+const HUGE = 20 * MB;
+const LOAD = { bytes: 7 * HUGE + MB, files: 7, limit: GRADE_MAX_BYTES };
+const HUGE_LINE = tooBigLine(LOAD);
 
 Deno.test('too big and no score yet: nothing is downloaded, no AI is asked, and the team gets one card that says why', async () => {
    // The same with Gemini off, on and without a key, and it waits for no second try.
    for (const key of ['switched-off', 'a-real-key', null]) {
       const l = line();
-      const m = world(person(), 5 * MB, key);
+      const m = world(person(), HUGE, key);
       const { out, posts, urls } = await net(l, () => grade(m));
       const row = m.tables.pre_screenings[0];
       assertEquals([m.downloads, l.rows.size], [[], 0], String(key));
       // Only the team's chat and our own database.
       assert(urls.every((u) => /^https:\/\/(api\.telegram\.org|db\.test\/rest)\//.test(u)), urls.join(' '));
-      assertEquals([row.status, row.score, row.verdict, row.grade.too_big, row.grade_error], ['failed', null, null, LOAD, LINE]);
-      assertEquals(out, { ok: false, score: null, verdict: null, problems: [LINE], too_big: LOAD });
+      assertEquals([row.status, row.score, row.verdict, row.grade.too_big, row.grade_error], ['failed', null, null, LOAD, HUGE_LINE]);
+      assertEquals(out, { ok: false, score: null, verdict: null, problems: [HUGE_LINE], too_big: LOAD });
       // One post, with the buttons to decide, and nothing decided or asked by itself.
       assertEquals(posts.length, 1);
-      assertEquals(posts[0].text.split(LINE).length, 2, 'the line is there once');
+      assertEquals(posts[0].text.split(HUGE_LINE).length, 2, 'the line is there once');
       // Nothing says a second time that the papers were not looked at, or that we look again: we do not. The mark that holds a yes stays.
       assertEquals(posts[0].text.match(/^• /gm)?.length, 1);
       assertEquals(row.grade.not_looked.files.length, 5);
@@ -195,7 +199,7 @@ Deno.test('too big, and papers that came later are not called read', async () =>
    const l = line();
    const row = person();
    row.income_files[4].added_at = ago(10);
-   const m = world(row, 5 * MB);
+   const m = world(row, HUGE);
    await net(l, () => grade(m, { quiet: true }));
    assertEquals([m.downloads, m.tables.pre_screenings[0].grade.late_papers], [[], { files: [], scored: [] }]);
 });
@@ -204,10 +208,10 @@ Deno.test('too big with a score, a try-out, a second read or papers sent later: 
    const graded = { status: 'graded', score: 70, verdict: 'good', graded_at: ago(20), grade: { overall: 70, answers: [] } };
    for (const [over, opts] of [[graded, {}], [graded, { tryGoals: true }], [{}, { tryGoals: true }], [graded, { mainOnly: true, quiet: true }], [graded, { late: { marks: [] } }]]) {
       const l = line();
-      const m = world(person(over), 5 * MB);
+      const m = world(person(over), HUGE);
       const before = structuredClone(m.tables.pre_screenings);
       const { out, urls } = await net(l, () => grade(m, opts));
-      assertEquals(out, { ok: false, error: 'files too big for the AI', too_big: LOAD, problems: [LINE] });
+      assertEquals(out, { ok: false, error: 'files too big for the AI', too_big: LOAD, problems: [HUGE_LINE] });
       assertEquals([m.tables.pre_screenings, m.writes, m.downloads, l.rows.size, urls], [before, [], [], 0, []], JSON.stringify(opts));
    }
 });
@@ -229,13 +233,35 @@ Deno.test('files that fit, or sizes nobody could list: graded as always', async 
    }
 });
 
+Deno.test('too big as they are, but photos can be lighter: graded, and only the photos come as lighter copies', async () => {
+   const l = line();
+   const m = world(person(), 5 * MB);
+   const first = await net(l, () => grade(m));
+   assertEquals([first.out.waits, first.posts.length], [true, 0]);
+   l.answer();
+   const { out, posts } = await net(l, () => grade(m));
+   const row = m.tables.pre_screenings[0];
+   assertEquals([out.ok, row.status, row.score, 'too_big' in row.grade], [true, 'graded', 70, false]);
+   assert(posts[0].text.includes('AI score 70/100') && !posts[0].text.includes('too big'));
+   const lighter = new Set(m.lighter);
+   assertEquals([...lighter].sort(), ['tok/slip1.jpg', 'tok/slip2.jpg', 'tok/slip3.jpg', 'tok/slip4.jpg', 'tok/slip5.jpg', 'tok/work.jpg']);
+   assert(m.downloads.includes('tok/intro.webm'));
+});
+
+Deno.test('which photos may be lighter: big JPEGs only, and only when that is enough', () => {
+   const sizes = new Map([['a.jpg', 20 * MB], ['b.JPEG', 8 * MB], ['c.png', 6 * MB], ['d.jpg', MB - 1], ['e.webm', 6 * MB], ['f.pdf', 20 * MB], ['g.jpg', 26 * MB]]);
+   const light = (...p: string[]) => gradeLoadOf(p, sizes).light;
+   assertEquals(light('a.jpg', 'b.JPEG', 'c.png', 'd.jpg', 'e.webm'), ['a.jpg', 'b.JPEG']);
+   assertEquals([light('a.jpg'), light('f.pdf', 'e.webm'), light('a.jpg', 'f.pdf', 'c.png'), light('g.jpg')], [undefined, undefined, undefined, undefined]);
+});
+
 // ── the card ───────────────────────────────────────────────────────────────────────────────────────────────────────
 Deno.test('the card: the reason is the first check and is said once; any other sign-up without a score reads as before', () => {
    const text = (grade: Any) => toTelegram(preScreenCard({ row: { ...person(), grade }, url: 'https://example.test/card', account: null, buttons: [] }));
    const noScore = { overall: null, unheard: 2, answers: [], flags: ['🎥 something'], gambling: { count: 2, names: [{ name: 'OKBet', count: 2 }] } };
    const big = text({ ...noScore, too_big: LOAD });
-   assertEquals(big.split(LINE).length, 2);
-   assert(big.indexOf(LINE) < big.indexOf('OKBet'), 'before the red ones');
+   assertEquals(big.split(HUGE_LINE).length, 2);
+   assert(big.indexOf(HUGE_LINE) < big.indexOf('OKBet'), 'before the red ones');
    assertStringIncludes(big, 'No AI score');
    assert(!/watch the answers|not heard/.test(big));
    const other = text(noScore);
