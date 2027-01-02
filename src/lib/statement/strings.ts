@@ -250,8 +250,8 @@ export const STATEMENT_STRINGS = {
    // NEW (fix round 2026-11-30, could-not-check): not in the design's STRINGS.md; Taglish needs the native check.
    p_nocheck: { en: 'I couldn’t check it just now. Not your fault.', fil: 'Hindi ko ito ma-check ngayon. Hindi mo kasalanan.' },
    p_nocheck2: {
-      en: 'I still can’t check it. Not your fault. A teammate will look at it.',
-      fil: 'Hindi ko pa rin ma-check. Hindi mo kasalanan. Titingnan ito ng teammate.'
+      en: 'I can’t check it right now. Not your fault. A teammate will look at it.',
+      fil: 'Hindi ko ma-check ngayon. Hindi mo kasalanan. Titingnan ito ng teammate.'
    },
    // Not here: their own send page (moodeng.app/send/…) in Chrome / Safari, no sign-in. FIL: native check
    b_open: { en: 'Open in {b}', fil: 'Buksan sa {b}' },

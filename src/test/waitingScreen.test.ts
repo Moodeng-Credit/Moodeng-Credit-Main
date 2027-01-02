@@ -201,8 +201,10 @@ describe('the first tap locks', () => {
       await act(async () => pick(input(), [png('1.png')]));
       await settle(60);
       expect(wait()).toBeNull();
+      // Continue is the gold button at once; Try again is the quiet link (nothing reads while they wait).
       const again = button('Try again')!;
-      expect(again.hasAttribute('data-main')).toBe(true);
+      expect(again.hasAttribute('data-main')).toBe(false);
+      expect(button('Continue')!.hasAttribute('data-main')).toBe(true);
       api.readStatement.mockReturnValue(new Promise(() => undefined));
       await act(async () => (again.click(), again.click()));
       expect(title()).toBe('Reading your papers…');

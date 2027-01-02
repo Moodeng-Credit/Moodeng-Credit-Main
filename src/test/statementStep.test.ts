@@ -300,12 +300,10 @@ describe('the gate and the cards\' rules', () => {
       expect(viewAfterRead(null)).toBe('nocheck');
       expect([1, 2, 3].map(viewAfterWrongPassword)).toEqual(['lock', 'lock', 'lock3']);
    });
-   it('could not check: Try again until two retries failed, then Continue (Try again stays as a quiet link)', () => {
-      expect(MAX_READ_RETRIES).toBe(2);
-      expect(noCheckButtons(0)).toEqual({ main: 'retry', retryLink: false });
-      expect(noCheckButtons(1)).toEqual({ main: 'retry', retryLink: false });
-      expect(noCheckButtons(2)).toEqual({ main: 'continue', retryLink: true });
-      expect(noCheckButtons(5)).toEqual({ main: 'continue', retryLink: true });
+   it('could not check: Continue at once, Try again stays as a quiet link (nothing reads while they wait)', () => {
+      expect(MAX_READ_RETRIES).toBe(0);
+      expect(noCheckButtons(0)).toEqual({ main: 'continue', retryLink: true });
+      expect(noCheckButtons(3)).toEqual({ main: 'continue', retryLink: true });
    });
    it('team line: gave files but our read kept failing → "could not check", not "no statement"', () => {
       expect(statementTeamLine({ status: 'no_statement', alternative: 'none', problems: ['read_failed'] }, true)).toBe(STATEMENT_COULD_NOT_CHECK);

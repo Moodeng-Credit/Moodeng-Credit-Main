@@ -521,6 +521,13 @@ export default function IntakeFlow({
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once when it applies
    }, [strict]);
+   // The history was sent but nothing could read it (history_in), and the server counts it as proof: on a reload the step
+   // is not shown again, the cards go on as when proof comes another way.
+   useEffect(() => {
+      if (!strict || !proofIn || statementGiven || !statement.state?.history_in) return;
+      onStatement({ status: 'proof_in', statementId: statement.state.open_id, paths: [], intakeRead: null });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when both are known
+   }, [strict, proofIn, statement.state?.history_in]);
    const hasProof = readsHaveProof(reads) || proofIn;
    const [proofMisses, setProofMisses] = useState(0);
    const [meterEvent, setMeterEvent] = useState<MeterEvent>(null);

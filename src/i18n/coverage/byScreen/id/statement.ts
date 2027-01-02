@@ -122,7 +122,7 @@ export const idStatement: Record<string, string> = {
    'Photo with another phone': 'Foto dengan HP lain',
    'Oh no, your pictures did not open here. Not your fault!': 'Aduh, fotomu tidak terbuka di sini. Bukan salahmu!',
    'I couldn’t check it just now. Not your fault.': 'Aku belum bisa mengeceknya sekarang. Bukan salahmu.',
-   'I still can’t check it. Not your fault. A teammate will look at it.':
+   'I can’t check it right now. Not your fault. A teammate will look at it.':
       'Aku masih belum bisa mengeceknya. Bukan salahmu. Tim kami akan memeriksanya.',
    'Let’s add it in Chrome. No sign-in needed.': 'Kita tambahkan di Chrome, ya. Tidak perlu masuk lagi.',
    'Let’s add it in Safari. No sign-in needed.': 'Kita tambahkan di Safari, ya. Tidak perlu masuk lagi.',
