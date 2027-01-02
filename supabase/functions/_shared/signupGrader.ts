@@ -23,3 +23,26 @@ export const claudeScores = async (svc: SupabaseClient, key?: string | null): Pr
       return false;
    }
 };
+
+export const SIGNUP_FLAGS_KEY = 'signup_red_flags';
+/** The name of the red-flag check in Claude's line (claude_line.feature). The paid Claude API never takes it: claude_line_late(). */
+export const RED_FLAGS_LINE = 'prescreen_red_flags';
+
+/**
+ * Does the red-flag check after the score (preScreeningAsk.ts redFlags) wait in Claude's line too? Only while Claude scores the
+ * sign-ups (above), and with a switch of its own: telegram_bot_settings.signup_red_flags = 'claude'. `trial` = a dry look at one
+ * person ({"prescreen_held": id, "dry": true}): the line is used whenever Gemini is off, so the check can be replayed on past
+ * sign-ups before the switch is on. Not readable = no. Never throws.
+ */
+export const claudeChecksFlags = async (svc: SupabaseClient, opts: { trial?: boolean } = {}): Promise<boolean> => {
+   try {
+      const { data: key } = await svc.rpc('gemini_api_key');
+      if (typeof key !== 'string' || !geminiIsOff(key)) return false;
+      if (opts.trial) return true;
+      if (!(await claudeScores(svc, key))) return false;
+      const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', SIGNUP_FLAGS_KEY).maybeSingle();
+      return readerIsClaude((data as { value?: unknown } | null)?.value);
+   } catch {
+      return false;
+   }
+};
