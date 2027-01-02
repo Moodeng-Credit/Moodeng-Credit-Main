@@ -106,6 +106,8 @@ const ALL_BANKS = new RegExp(BANKS.source, 'gi');
 const BANK_WORDS = /\b(bank|banking|account|acct|savings?|of|the|islands?|philippines?|national|digital|inc|corp|corporation)\b/gi;
 const OWN = /\b(goal\s?save|gsave|my\s?savings?|savings?|time deposit|to my|own account|self)\b/i;
 const CASH = /\b(atm|withdrawal|withdraw|cash[\s-]?out|w\/d|wdl|papiwdl|encash\w*)\b/i;
+/** A debit card used in a shop: BDO writes "POS W/D" for it, and no cash comes out. */
+const CARD_IN_SHOP = /\bpos\s+(w\/d|wdl|withdrawal)\b/i;
 const BILLS =
    /\b(bills? payment|biller|meralco|electric|water|maynilad|manila water|pldt|globe|smart|converge|dito|sky\s?cable|load|internet|rent|tuition|sss|pag-?ibig|philhealth)\b/i;
 const SHOPS =
@@ -174,6 +176,7 @@ export function sortLine(text: string, own: ReadonlySet<string> = new Set()): So
    const lender = matchLender(t);
    if (lender) return { kind: 'lender', key: `lender:${lender.toLowerCase()}`, label: title(lender) };
    if (BILLS.test(t)) return { kind: 'bills', key: 'bills', label: GOES_LABEL.bills };
+   if (CARD_IN_SHOP.test(t)) return { kind: 'shops', key: 'shops', label: GOES_LABEL.shops };
    if (CASH.test(t)) return { kind: 'cash', key: 'cash', label: GOES_LABEL.cash };
 
    const wallet = WALLET.exec(t);

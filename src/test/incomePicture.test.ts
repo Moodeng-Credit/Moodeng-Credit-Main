@@ -2,6 +2,7 @@
 // held and what is missing. Every person, employer, lender and amount here is invented.
 import { describe, expect, it } from 'vitest';
 
+import { buildHouseholdBudget, paySeenOf } from '@/app/admin/scorecard/householdBudget';
 import { buildIncomePicture, deductionType, moneyText, type PictureDoc } from '@/app/admin/scorecard/incomePicture';
 import type { ScanRow } from '@/lib/evidence/teamView';
 
@@ -446,5 +447,79 @@ describe('two half-month payslips in one send', () => {
          }
       );
       expect(buildIncomePicture({ docs: [doc], scans: [] })?.payslip).toMatchObject({ net: 12000, periodDays: 30, period: '2026-11-30' });
+   });
+});
+
+// A school's payslips (invented numbers) that print one date each, the second December payday paid with the first.
+describe('payslips that print only a pay date', () => {
+   const dated = (end: string, net: number, over: Record<string, unknown> = {}) => ({
+      employer: 'Sample School',
+      period_start: null,
+      period_end: end,
+      gross_pay: 20000,
+      net_pay: net,
+      total_deductions: 20000 - net,
+      ...over
+   });
+   const bonus = dated('2026-12-15', 42000, {
+      gross_pay: 50000,
+      total_deductions: 8000,
+      one_time_pay: [{ label: '13th Month Pay', amount: 30000 }]
+   });
+   const plain = dated('2026-12-31', 15000);
+   const send = (...slips: Array<ReturnType<typeof dated>>) =>
+      payslipDoc({}, { extracted: { currency: 'PHP', period_end: slips[0].period_end, payslip: slips[0], slips } });
+   const bank = (...rows: Array<[string, number, string?]>) =>
+      history(
+         rows.map(([date, amount, description = 'PAYROLL']) => ({ date, amount, description })),
+         {},
+         ['2026-12-04', '2027-01-04']
+      );
+   const both = bank(['2026-12-15', 15000], ['2026-12-15', 42000]);
+   const picture = (...docs: PictureDoc[]) => buildIncomePicture({ docs, scans: [] });
+
+   it('two of them half a month apart are one month, without the 13th month', () => {
+      expect(picture(send(plain, bonus))?.payslipsMonth).toMatchObject({ count: 2, net: 57000, oneTime: { php: 30000, normalNet: 27000 } });
+   });
+   it('one alone, two a month apart, or two employers are no month', () => {
+      expect(picture(send(plain))?.payslipsMonth).toBeNull();
+      expect(picture(send(plain, dated('2026-11-30', 15000)))?.payslipsMonth).toBeNull();
+      expect(picture(send(plain, { ...bonus, employer: 'Other Trading' }))?.payslipsMonth).toBeNull();
+   });
+   it('finds each payslip on its own line, and says which one came early', () => {
+      // The same history sent twice is still one line.
+      expect(picture(send(plain, bonus), both, both)?.landed).toEqual([
+         { net: 15000, period: '2026-12-31', date: '2026-12-15', early: true, named: true },
+         { net: 42000, period: '2026-12-15', date: '2026-12-15', early: false, named: true }
+      ]);
+   });
+   it('the payday before is never taken for an early one', () => {
+      // The same pay every payday: one line on the 15th is the 15th's.
+      const same = dated('2026-12-15', 15000);
+      const once = bank(['2026-12-15', 15000]);
+      expect(picture(send(plain, same), once)?.landed).toEqual([
+         { net: 15000, period: '2026-12-15', date: '2026-12-15', early: false, named: true }
+      ]);
+      expect(picture(send(plain), once)?.landed).toEqual([]);
+   });
+   it('other amounts, money out and another currency are no match', () => {
+      expect(picture(send(plain), bank(['2026-12-31', 14800], ['2026-12-31', -15000]))?.landed).toEqual([]);
+   });
+   it('the box says where the pay arrived and what was left out', () => {
+      const income = picture(send(plain, bonus), both);
+      const h = buildHouseholdBudget({ user: { pay_answers: null }, income, goes: null });
+      expect(h).toMatchObject({
+         payMonth: 27000,
+         payFrom: 'payslip',
+         paySource: 'from 2 payslips of one month',
+         paySeen: 'Seen arriving: ₱42,000 and ₱15,000 on 15 Dec. ₱30,000 of the pay was a 13th month or bonus, left out here'
+      });
+      expect(paySeenOf(picture(send(plain, bonus), bank(['2026-12-15', 42000])))).toMatch(/^Seen arriving \(1 of 2\): ₱42,000 on 15 Dec/);
+      expect(paySeenOf(picture(send(plain, bonus)))).toBeNull();
+      // The server also reads histories the page does not hold; money under their own name is not pay arriving.
+      const landing = { status: 'landed', payslip_net: 15000, landed_on: '2026-12-29' };
+      expect(paySeenOf(picture(send(plain, bonus)), landing)).toMatch(/^Seen arriving \(1 of 2\): ₱15,000 on 29 Dec/);
+      expect(paySeenOf(picture(send(plain, bonus)), { ...landing, payslip_net: 9999 })).toBeNull();
+      expect(paySeenOf(income, { ...landing, from_self: true })).toBeNull();
    });
 });

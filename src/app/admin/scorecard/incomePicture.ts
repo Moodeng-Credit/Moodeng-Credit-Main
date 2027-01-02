@@ -116,6 +116,17 @@ export type PayslipsTotal = {
 };
 
 export type PayLanding = { php: number; date: string | null; text: string; paper: string; named: boolean; from?: PaperRef };
+/** One payslip's own pay, found to the peso on one line of a money history. */
+export type SlipLanded = {
+   net: number;
+   /** The payslip's last day (or the one date it prints) and the day the money came. */
+   period: string;
+   date: string;
+   /** It came more than a few days before the payslip's own date: both December paydays on the 15th. */
+   early: boolean;
+   /** The line itself says payroll or salary. */
+   named: boolean;
+};
 export type HistoryWindow = { days: number; paper: string; from?: PaperRef };
 export type MissingItem = { key: string; text: string; why: string };
 
@@ -132,6 +143,8 @@ export type IncomePicture = {
    payslipUnreadable: boolean;
    /** Pay seen arriving in a money history. `named` = the line itself says payroll or salary. */
    landing: PayLanding | null;
+   /** Each payslip whose own pay is on a line of a history, newest pay period first. Who sent it is not checked. */
+   landed?: SlipLanded[];
    /** The longest money history we hold. */
    history: HistoryWindow | null;
    /** The payslip's net pay is the amount seen landing (within 2%). null = cannot compare. */
@@ -434,6 +447,67 @@ const sameEmployer = (a: string | null, b: string | null) => {
 
 /** A payslip ends this many days early or late and is still the one right before the next (payMonth in payslipMonth.ts). */
 const NEXT_TO_DAYS = 4;
+/** Two payslips that print one date each, this far apart, are the two halves of a month (payMonth in payslipMonth.ts). */
+const HALF_APART = { min: 12, max: 18 };
+const HALF_DAYS = 15;
+/** Many payslips print only a pay date: alone it says nothing of the days covered, two of them side by side do. Newest first. Pure. */
+function datedHalves(all: Drawn[]): Drawn[] {
+   const out = [...all];
+   for (let i = 0; i + 1 < out.length; i++) {
+      const [a, b] = [out[i].pic, out[i + 1].pic];
+      const apart = (ms(a.period) - ms(b.period)) / DAY;
+      if (a.periodDays != null || b.periodDays != null || !(apart >= HALF_APART.min && apart <= HALF_APART.max)) continue;
+      if (!sameEmployer(a.employer, b.employer)) continue;
+      for (const k of [i, i + 1])
+         out[k] = { read: { ...out[k].read, periodDays: HALF_DAYS }, pic: { ...out[k].pic, periodDays: HALF_DAYS } };
+   }
+   return out;
+}
+
+/** Pay comes this many days before or after the payslip's date without being early or late (payRoute.ts, payLanding.ts). */
+const ON_TIME = { early: 4, late: 10 };
+/** December's second payday is often paid with the first one. */
+const EARLIEST_DAYS = 20;
+
+/**
+ * Each payslip's printed net pay, to the peso, on its own line of a history. The nearest day first, and one line is the pay of one
+ * payslip only: with the same pay every payday, the 15th's money is never taken for the 30th's. Early counts only when another
+ * payslip has its own line on that day or before: else the line is most likely the payday before, whose payslip we do not hold. Pure.
+ */
+function slipsLanded(all: Drawn[], docs: PictureDoc[], currency: string): SlipLanded[] {
+   const lines = new Map<string, { php: number; date: string; named: boolean }>();
+   for (const d of docs)
+      for (const a of accountsOf(d)) {
+         if (!a.doc_type || !HISTORY_TYPES.has(a.doc_type) || currencyOf(a.extracted) !== currency.toUpperCase()) continue;
+         for (const t of list(obj(a.extracted).transactions).map(obj)) {
+            const php = num(t.amount);
+            const date = str(t.date)?.slice(0, 10);
+            if (php == null || php <= 0 || !date || !Number.isFinite(ms(date))) continue;
+            const key = `${date}|${php}`;
+            lines.set(key, { php, date, named: lines.get(key)?.named || isPayLine(str(t.description) ?? '') });
+         }
+      }
+   const slips = all.filter((x) => x.pic.period && (x.read.currency ?? currency).toUpperCase() === currency.toUpperCase());
+   const pairs = slips
+      .flatMap((x) =>
+         [...lines]
+            .map(([key, l]) => ({ x, key, l, days: (ms(l.date) - ms(x.pic.period)) / DAY }))
+            .filter((p) => Math.abs(p.l.php - x.pic.net) <= 1)
+      )
+      .filter((p) => p.days >= -EARLIEST_DAYS && p.days <= ON_TIME.late)
+      .sort((a, b) => Math.abs(a.days) - Math.abs(b.days));
+   const mine = new Map<Drawn, SlipLanded>();
+   const used = new Set<string>();
+   for (const { x, key, l, days } of pairs) {
+      if (mine.has(x) || used.has(key)) continue;
+      const early = days < -ON_TIME.early;
+      if (early && ![...mine].some(([o, m]) => ms(o.pic.period) < ms(x.pic.period) && ms(m.date) <= ms(l.date))) continue;
+      used.add(key);
+      mine.set(x, { net: x.pic.net, period: x.pic.period as string, date: l.date, early, named: l.named });
+   }
+   return slips.flatMap((x) => mine.get(x) ?? []);
+}
+
 /** Nothing taken = nothing to read: a payday with no deductions does not hide the kinds on the other one. */
 const kindsRead = (p: PayslipPicture) => p.detail === 'lines' || !p.bar.some((b) => b.key === 'unexplained');
 
@@ -676,7 +750,7 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
    const { payslip, unreadable } = bestPayslip(reads);
    // Its own list: the payslips listed one by one never change which one is read best.
    const allPapers = theirs.flatMap(slipsFromDoc);
-   const all = payslipsOnce([...allPapers, ...scanReads.map((s) => scanDays(s, allPapers))]);
+   const all = datedHalves(payslipsOnce([...allPapers, ...scanReads.map((s) => scanDays(s, allPapers))]));
    const { payslipsMonth, monthShort } = monthOf(all, currency);
    const landing = landingOf(theirs, scans, obj(input.intakeReads), currency);
    const history = historyOf(docs, input.statements ?? []);
@@ -737,6 +811,7 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
       monthShort,
       payslipUnreadable: unreadable,
       landing,
+      landed: slipsLanded(all, theirs, currency),
       history,
       agree,
       missing,

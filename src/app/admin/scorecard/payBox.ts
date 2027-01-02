@@ -54,6 +54,8 @@ export type PayBox = {
    lands: number;
    landsSource: PaySource;
    landsFrom: string | null;
+   /** The payslips' pay on the lines of their history; null = not seen. */
+   landsSeen: string | null;
    /** What they said they earn, when the paper shows another figure: a line to read. */
    landsSaid: StatedPay | null;
    /** Every figure made from the pay is "about". */
@@ -375,6 +377,7 @@ export function payBoxOf(h: HouseholdBudget): PayBox | null {
       lands,
       landsSource: h.payFrom === 'payslip' ? 'payslip' : h.payFrom === 'seen' ? 'history' : 'they said',
       landsFrom: h.paySource,
+      landsSeen: h.paySeen,
       landsSaid: h.statedPay,
       about: h.payAbout || h.slip?.scaled === true,
       taken,
