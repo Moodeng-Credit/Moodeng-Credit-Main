@@ -45,6 +45,7 @@ import { type ReadSaveResult, runMetaReads } from '../_shared/metaReads.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
 import { runSigninInbound, signinInboundDeps } from '../_shared/messengerSignin.ts';
+import { handleSigninAsk } from '../_shared/messengerSigninAsk.ts';
 import { metaTaps, quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
 import { answerMenuTap, ownMenuAnswers, readOwnMenuMode } from '../_shared/metaMenuRun.ts';
 import { handleStillInterested } from '../_shared/stillInterestedCall.ts';
@@ -530,7 +531,9 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
             );
          }
       }
-      if (isSupportMessage({ ...event, codes: event.typedCodes })) {
+      // "Hi, please send my sign-in link", and no link waits for this chat: they hear at once how they get in, and need no ticket.
+      const toldHowToSignIn = !event.isPostback && !event.hasAttachment && (await handleSigninAsk(svc, contactId, known?.userId ?? null, opts.metaPsid ?? null, event.text));
+      if (!toldHowToSignIn && isSupportMessage({ ...event, codes: event.typedCodes })) {
          await openMessengerTicket(svc, {
             contactId,
             facebookName: remembered.facebookName,

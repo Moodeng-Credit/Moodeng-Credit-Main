@@ -45,7 +45,7 @@ Deno.test('texts: Messenger has the continue link + sign-in hint; WhatsApp is on
    const en = startNudgeText(1, 'en', 'Maria');
    assert(en.startsWith('Hi Maria! '));
    assert(en.includes('/continue?via=nudge'));
-   assert(en.includes('number or email you signed up with'));
+   assert(en.includes('Facebook, email or number you signed up with'));
    assert(startNudgeText(2, 'fil', null).includes('Bukas pa ang slot mo'));
    for (const n of [1, 2] as const) {
       const wa = startNudgeWhatsAppText(n);
