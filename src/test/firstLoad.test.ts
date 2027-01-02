@@ -151,7 +151,8 @@ describe('the first script', () => {
    });
 
    it('drops an old wallet connection once, in the config, and no WagmiProvider does it again', () => {
-      expect(readFileSync('src/config/wagmiConfig.tsx', 'utf8')).toContain('hydrate(config, { reconnectOnMount: false }).onMount()');
+      // That it really drops it: savedWalletDropped.test.ts.
+      expect(readFileSync('src/config/wagmiConfig.tsx', 'utf8')).toContain('onFinishHydration(dropSavedWallet)');
       for (const at of ['src/components/WalletStack.tsx', 'src/components/providers.tsx'])
          expect(readFileSync(at, 'utf8')).not.toMatch(/<WagmiProvider/);
    });
