@@ -8,9 +8,15 @@ export type DeductionType = 'government' | 'loans' | 'attendance' | 'company' | 
 // how some payslips print the Pag-IBIG multi-purpose loan, "SLOAN" the SSS and Pag-IBIG salary loan.
 const LOAN =
    /\b[gs]?loans?\b|\blns?\b|\bsal(?:ary)?\.?\s*loan|\bcalamity\b|\bcash\s*adv(?:ance)?\.?|\badvances?\b|(?:^|[^a-z])c\.?\s?\/?\s?a\.?(?:$|[^a-z])|\bvale\b|\bamorti[sz]ation\b|\bamort\.?(?:$|[^a-z])|\bmpl\b|\butang\b|\bpautang\b/i;
+/** Loans that do not say so, from real payslips (2027-01-02): "SSS SL" and "HDMFSL" are the salary loan, SAVii and MTSLA (the teachers'
+ * savings and loan association) lend through the payroll, PayWatch pays wages before payday and takes them back. A membership fee is no loan. */
+const LOAN_BY_NAME =
+   /\b(?:sss|gsis|hdmf|pag[\s-]?ibig)[\s-]*s\.?l\.?(?:$|[^a-z])|\bsavi{2,}\b|\bmtsla\b(?!.*\bmember)|\bpay\s?watch\b|\bewa\b/i;
+/** Printed without the space, or shortened: "SSSEE", "PHIL EE", "MPF EMPLOYEE" (the SSS provident fund everybody pays). */
+const GOVERNMENT_SHORT = /\b(?:sss|hdmf|phic|phil)\s*ee\b|\bhmdf\b|\bmpf\b|\bwisp\b|\bnhip\b/i;
 const ATTENDANCE =
    /\blate\b|\btard(?:y|iness)\b|\bunder\s?time\b|\babsen(?:t|ce|ces)\b|\bawol\b|\bl\.?w\.?o\.?p\b|(?:^|[^a-z])lop(?:$|[^a-z])|\bleave without pay\b/i;
-const SAVINGS = /\bmp2\b|\bsavings?\b|\bshare\b|\bprovident\b/i;
+const SAVINGS = /\bmp2\b|\bpen\s?boost\b|\bsavings?\b|\bshare\b|\bprovident\b/i;
 /** "SSS Contribution Employee Share": their part of a government contribution, not a share in a co-op or a savings plan. */
 const OWN_PART = /\b(?:employee|employer|ee|er|emp)\.?'?s?\s*share\b/i;
 const GOVERNMENT =
@@ -27,11 +33,11 @@ const NOT_A_DEDUCTION = /\bde\s?minimis\b|\ballowances?\b/i;
 export function deductionType(label: string): DeductionType | null {
    const s = label.trim();
    if (!s || TOTAL.test(s) || NOT_A_DEDUCTION.test(s)) return null;
-   if (LOAN.test(s)) return 'loans';
+   if (LOAN.test(s) || LOAN_BY_NAME.test(s)) return 'loans';
    if (ATTENDANCE.test(s)) return 'attendance';
    if (OWN_PART.test(s) && GOVERNMENT.test(s) && !/\bmp2\b/i.test(s)) return 'government';
    if (SAVINGS.test(s)) return 'company';
-   if (GOVERNMENT.test(s)) return 'government';
+   if (GOVERNMENT.test(s) || GOVERNMENT_SHORT.test(s)) return 'government';
    if (COMPANY.test(s)) return 'company';
    return 'unexplained';
 }

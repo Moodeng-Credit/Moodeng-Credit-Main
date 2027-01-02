@@ -295,7 +295,8 @@ const payslipsFacts = (doc: Extracted): PayslipFacts[] => {
          net_pay: num(s.net_pay),
          ...(oneTime.length ? { one_time_pay: oneTime } : {}),
          total_deductions: num(s.total_deductions),
-         deductions: deductionsOf(s.deduction_lines, s.deduction_sections),
+         // The lines themselves or nothing: block subtotals would pass for lines, and push out a copy that has them.
+         deductions: deductionsOf(s.deduction_lines, null),
          period_start: isoDay(s.period_start),
          period_end: isoDay(s.period_end)
       };

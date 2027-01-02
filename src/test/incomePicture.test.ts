@@ -68,6 +68,18 @@ describe('deductionType', () => {
       expect(deductionType('QuickPeso Inc.')).toBe('unexplained');
    });
 
+   it('knows the loans and contributions that print a short name', () => {
+      for (const loan of ['SSS SL', 'HDMFSL', 'HDMF SL', 'SAVII', 'Savii (LESS)', 'MTSLA', 'PayWatch EWA']) {
+         expect([loan, deductionType(loan)]).toEqual([loan, 'loans']);
+         expect(isLoanLine(loan)).toBe(true);
+      }
+      for (const own of ['SSSEE', 'HDMFEE', 'PHICEE', 'PHIL EE', 'HMDF', 'MPF EMPLOYEE', 'SSS MPF EE', 'WISP Employee contribution'])
+         expect([own, deductionType(own)]).toEqual([own, 'government']);
+      expect(deductionType('MySSS PenBoost EE Contrib')).toBe('company');
+      // Not a loan: a fee, savings, a contribution, a word that only looks like it.
+      for (const no of ['MTSLA-MEMBERSHIP', 'CS/SAVINGS', 'SSS', 'SSS SLP Contribution', 'Slippers']) expect([no, isLoanLine(no)]).toEqual([no, false]);
+   });
+
    // George, 2026-12-24: two real loans were filed as government money and as savings.
    it('a loan is a loan however it is printed, and the name of a bank does not make it savings', () => {
       expect(deductionType('SSS SLOAN')).toBe('loans');
