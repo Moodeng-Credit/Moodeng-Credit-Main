@@ -21,16 +21,20 @@ type Svc = any;
 
 export type OpenLoan = NonNullable<LoanState['active']>;
 
-/** Where a payment in their own money stands: being set up (nothing sent yet), or sent and being checked. */
-export type Running = 'setting_up' | 'sent' | null;
+/** Where a payment in their own money stands: being set up (nothing sent yet), sent and being checked, or out of time. */
+export type Running = 'setting_up' | 'sent' | 'time_up' | null;
+export type OrderLook = { status: string; pay_by?: string | null; updated_at?: string | null };
+/** As long as their Repay page says "the time ran out" (payAbroadOrdersRun.ts). */
+const TIME_UP_MS = 24 * 3600_000;
 
 /** The order's state as the borrower needs it. Before their receipt: not paid. From their receipt on: never pay again. Pure. */
-export const runningFrom = (statuses: string[]): Running =>
-   statuses.some((s) => s !== 'picked' && s !== 'open' && (LIVE as readonly string[]).includes(s))
-      ? 'sent'
-      : statuses.some((s) => s === 'picked' || s === 'open')
-        ? 'setting_up'
-        : null;
+export const runningFrom = (orders: OrderLook[], now = Date.now()): Running => {
+   if (orders.some((o) => o.status !== 'picked' && o.status !== 'open' && (LIVE as readonly string[]).includes(o.status))) return 'sent';
+   const shut = (o: OrderLook) => o.status === 'open' && Boolean(o.pay_by) && Date.parse(o.pay_by as string) <= now;
+   if (orders.some((o) => o.status === 'picked' || (o.status === 'open' && !shut(o)))) return 'setting_up';
+   if (orders.some((o) => shut(o) || (o.status === 'expired' && Date.parse(o.updated_at ?? '') > now - TIME_UP_MS))) return 'time_up';
+   return null;
+};
 
 const hoursFil = (place: string) => (place === 'Philippine' ? 'oras sa Pilipinas' : `${place} time`);
 
@@ -83,7 +87,16 @@ export const repayReply = (
    if (p.indonesia) return { text: `${head}\n\n${stuck}`, cardTitle, buttons: open('Repay now') };
 
    const parts = [head];
-   const c = p.choice;
+   // Out of time: their page says so and offers nothing else, and money sent now would reach a seller whose order is over.
+   const c: BeforeCard = p.running === 'time_up' ? { state: 'none' } : p.choice;
+   if (p.running === 'time_up') {
+      parts.push(
+         say(
+            '⏰ The time for the payment you started ran out. Do not send money there now. Did you send it already? Tell us here, and do not pay again.',
+            '⏰ Naubos na ang oras ng sinimulan mong bayad. Huwag nang magpadala ng pera doon. Naipadala mo na ba? Sabihin sa amin dito, at huwag nang magbayad ulit.'
+         )
+      );
+   }
    if (c.state === 'offer') {
       const gcash = c.apps.some((a) => /gcash/i.test(a.app));
       const h = c.hours;
@@ -167,9 +180,9 @@ export const loadRepay = async (
    const loan = (await loadLoanState(svc, user.id)).dueFirst;
    if (!loan || !(loan.owed > 0)) return null;
    const [{ data: orders }, choice] = await Promise.all([
-      svc.from('pay_abroad_orders').select('status').eq('user_id', user.id).in('status', [...LIVE]),
+      svc.from('pay_abroad_orders').select('status, pay_by, updated_at').eq('user_id', user.id).in('status', [...LIVE, 'expired']),
       inTime<BeforeCard>(myChoice(svc, user.id), CHOICE_MS, { state: 'none' })
    ]);
-   const running = runningFrom(((orders ?? []) as Array<{ status: string }>).map((o) => o.status));
+   const running = runningFrom((orders ?? []) as OrderLook[]);
    return repayReply({ loan, choice, running, indonesia: user.market === 'ID' }, locale, firstName);
 };
