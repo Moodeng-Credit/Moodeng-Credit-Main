@@ -8,7 +8,7 @@
 import { type BinanceOrder, binanceWhy, historyQuery, matchBinance, readBinanceOrders, stepFor } from './payAbroadBinance.ts';
 import { movingNow } from './payAbroadKnown.ts';
 import { type OrderRow, readySeconds } from './payAbroadOrders.ts';
-import { applyBinance, openFromFile, ordersToWatch } from './payAbroadOrdersRun.ts';
+import { applyBinance, nudgeSlowSellers, openFromFile, ordersToWatch } from './payAbroadOrdersRun.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -137,6 +137,8 @@ export const watchBinance = async (
             // Bought a second ago from a seller whose account is on file: the borrower's card opens by itself.
          } else if (current.status === 'picked' && (await openFromFile(svc, current, found, now))) moved += 1;
       }
+      // After this look: a seller who released a second ago is not called slow.
+      await nudgeSlowSellers(svc, await ordersToWatch(svc), now);
       return { asked: true, moved };
    } catch (err) {
       console.error('payAbroad binance watch', err instanceof Error ? err.message : err);
