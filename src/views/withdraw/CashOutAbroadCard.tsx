@@ -116,6 +116,16 @@ function Problem({ children }: { children: string }) {
    );
 }
 
+/** The last button says where the money goes, in their own app's name. The coin is never named: the app sends the right one. */
+function SendTo({ app }: { app: string }) {
+   if (/^bank transfer$/i.test(app.trim())) return <span>Send to my bank account</span>;
+   return (
+      <span>
+         <span>Send to my</span> <span data-i18n-skip="">{payAppName(app)}</span>
+      </span>
+   );
+}
+
 /** "I got it": their own screenshot of the money in their account. Not the gold button: nothing is paid by this tap. */
 function GotIt({ id, onDone }: { id: string; onDone: () => void }) {
    const fileRef = useRef<HTMLInputElement | null>(null);
@@ -264,12 +274,12 @@ function Ask({
          <h2 className="text-[20px] font-extrabold">{title}</h2>
          <p className="mt-[6px] text-[15px] leading-[21px]">
             {pesos
-               ? 'You send us your USDC. We turn it into pesos. The pesos go to your account.'
-               : 'You send us your USDC. We turn it into your own money. It goes to your account.'}
+               ? 'We turn your money into pesos and send the pesos to your account.'
+               : 'We turn it into the money of the country you are in and send it to your account.'}
          </p>
 
          <label className="mt-[14px] block text-[15px] font-bold" htmlFor="cash-abroad-amount">
-            How much? (USDC)
+            How much? (in dollars)
          </label>
          <input
             autoComplete="off"
@@ -501,19 +511,19 @@ export default function CashOutAbroadCard({ isPreview, spendable, send, preview,
       };
       return (
          <section aria-live="polite" className={BOX} data-state="send" data-testid="cash-abroad-card">
-            <h2 className="text-[20px] font-extrabold">{sentUnseen ? 'We are checking your payment' : 'Send your USDC to start'}</h2>
+            <h2 className="text-[20px] font-extrabold">{sentUnseen ? 'We are checking your payment' : 'Is this right?'}</h2>
             {sentUnseen ? (
                <p className="mt-[8px] text-[16px]">This takes a minute. Keep this page open. Do not send again.</p>
             ) : (
                <>
                   <p className="mt-[8px] text-[16px]">
                      {card.fiat === 'PHP'
-                        ? 'Your USDC goes to Moodeng first. Then the pesos are sent to your account.'
-                        : 'Your USDC goes to Moodeng first. Then someone pays you in your own money.'}
+                        ? 'Your money goes to Moodeng first. Then the pesos are sent to your account.'
+                        : 'Your money goes to Moodeng first. Then it is sent to your account.'}
                   </p>
                   <p className="mt-[12px] text-[15px] text-[var(--text-muted)]">You send</p>
                   <p className="text-[24px] font-extrabold leading-tight tabular-nums" data-i18n-skip="">
-                     {usd(card.usd)} USDC
+                     {usd(card.usd)}
                   </p>
                   <p className="mt-[10px] text-[15px] text-[var(--text-muted)]">
                      <span>You get about, paid to your</span> <span data-i18n-skip="">{payAppName(card.app)}</span>
@@ -522,7 +532,7 @@ export default function CashOutAbroadCard({ isPreview, spendable, send, preview,
                   {problem ? <Problem>{problem}</Problem> : null}
                   <div className="mt-[14px]" data-testid="cash-abroad-send">
                      <GoldButton busy={busy} onClick={() => void start()}>
-                        Send my USDC to start
+                        <SendTo app={card.app} />
                      </GoldButton>
                   </div>
                   <p className="mt-[8px] text-[14px] text-[var(--text-muted)]">
@@ -539,7 +549,7 @@ export default function CashOutAbroadCard({ isPreview, spendable, send, preview,
          <section aria-live="polite" className={BOX} data-state="waiting" data-testid="cash-abroad-card">
             <h2 className="text-[20px] font-extrabold">We are finding someone to pay you</h2>
             <p className="mt-[8px] text-[16px]">
-               We have your USDC. A person on our team does this by hand, so at night it can take until morning.
+               We have your money. A person on our team does this by hand, so at night it can take until morning.
             </p>
             <p className="mt-[12px] text-[15px] text-[var(--text-muted)]">
                <span>You get about, paid to your</span> <span data-i18n-skip="">{payAppName(card.app)}</span>
@@ -585,8 +595,8 @@ export default function CashOutAbroadCard({ isPreview, spendable, send, preview,
    if (card.state === 'given_back') {
       return (
          <section className={BOX} data-state="given_back" data-testid="cash-abroad-card">
-            <h2 className="text-[20px] font-extrabold">Your USDC is back in your wallet</h2>
-            <p className="mt-[8px] text-[16px]">We could not pay you this time, so we sent your USDC back.</p>
+            <h2 className="text-[20px] font-extrabold">Your money is back in your wallet</h2>
+            <p className="mt-[8px] text-[16px]">We could not pay you this time, so we sent it back.</p>
          </section>
       );
    }

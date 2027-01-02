@@ -82,7 +82,7 @@ export const viWithdraw: Record<string, string> = {
       'Bạn có thể sửa hoặc xóa yêu cầu này bất cứ lúc nào trước khi có moo-lender cấp vốn.',
    "Since this is your first cash-out, we ask for a ten-second face check to confirm it's really you. We never store your photo.":
       'Vì đây là lần rút tiền đầu tiên của bạn, chúng tôi cần bạn quét khuôn mặt mười giây để xác nhận đúng là bạn. Chúng tôi không bao giờ lưu ảnh của bạn.',
-   '5 USDC available': '5 USDC khả dụng',
+   '$5 available': '$5 khả dụng',
    'Cash out your USDC': 'Rút USDC của bạn',
    'Cash out to pesos': 'Rút ra peso',
    'Sell for euros, withdraw to your bank': 'Bán lấy euro, rút về ngân hàng của bạn',

@@ -164,6 +164,21 @@ describe('at home in the Philippines: to your bank account or GCash', () => {
       });
    });
 
+   it('names their own app on the last button, and never says the name of the coin', async () => {
+      for (const [app, says] of [
+         ['Gcash', 'Send to my GCash'],
+         ['Paymaya', 'Send to my Maya'],
+         ['Banco De Oro (BDO)', 'Send to my BDO'],
+         ['Bank Transfer', 'Send to my bank account']
+      ]) {
+         await show(card({ ...SEND, fiat: 'PHP', local: 1281.8, app } as CashCard));
+         expect(text('[data-testid="cash-abroad-send"] button')).toBe(says);
+         expect(box.textContent).not.toContain('USDC');
+      }
+      await openForm();
+      expect(box.textContent).not.toContain('USDC');
+   });
+
    it('does not take a paste in the second box: a copy would copy the mistake', async () => {
       await openForm();
       const second = box.querySelector<HTMLInputElement>('[data-testid="cash-abroad-number-again"]');
@@ -232,7 +247,7 @@ describe('her card: to your bank account or e-wallet', () => {
          body: { payAbroadMine: 'cash_ask', usd: '35', app: 'M Pay', name: 'Maria Santos', number: '6600 1234' }
       });
       // The next step is on the screen at once: send the USDC.
-      expect(text('[data-testid="cash-abroad-card"]')).toContain('Send your USDC to start');
+      expect(text('[data-testid="cash-abroad-card"]')).toContain('Is this right?');
    });
 
    it('says in her words why an ask was not taken', async () => {
@@ -253,11 +268,11 @@ describe('her card: to your bank account or e-wallet', () => {
       });
       io.invoke.mockResolvedValue({ data: { ok: true }, error: null });
       await show(card(SEND, send));
-      expect(text('[data-testid="cash-abroad-card"]')).toContain('$20.00 USDC');
+      expect(text('[data-testid="cash-abroad-card"]')).toContain('$20.00');
       expect(text('[data-testid="cash-abroad-card"]')).toContain('MOP$ 160.00');
       // The one gold button of the card: this is the step that moves her money.
       const gold = box.querySelector<HTMLButtonElement>('[data-testid="cash-abroad-send"] button');
-      expect(gold?.textContent).toBe('Send my USDC to start');
+      expect(gold?.textContent).toBe('Send to my MPay');
       await act(async () => gold?.click());
       for (let i = 0; i < 5; i++) await act(async () => void (await Promise.resolve()));
       expect(send).toHaveBeenCalledTimes(1);
@@ -295,7 +310,7 @@ describe('her card: to your bank account or e-wallet', () => {
          [{ state: 'paying', id: ID, usd: 20, fiat: 'MOP', local: 160, app: 'M Pay', paid: true }, 'Your money was sent'],
          [{ state: 'checking', id: ID, fiat: 'MOP', local: 160 }, 'You do not need to do anything more.'],
          [{ state: 'done', id: ID, fiat: 'MOP', local: 160 }, 'You got your money'],
-         [{ state: 'given_back', id: ID, usd: 20 }, 'Your USDC is back in your wallet'],
+         [{ state: 'given_back', id: ID, usd: 20 }, 'Your money is back in your wallet'],
          [{ state: 'problem', id: ID, kind: 'buyer_waits', canConfirm: false }, 'Your money is safe'],
          [{ state: 'problem', id: ID, kind: 'released_early', canConfirm: true }, 'Did the money reach your account?']
       ];

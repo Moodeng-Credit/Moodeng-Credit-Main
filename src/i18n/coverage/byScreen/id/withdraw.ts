@@ -84,7 +84,7 @@ export const idWithdraw: Record<string, string> = {
       'Kamu bisa mengubah atau menghapus permintaan ini kapan saja sebelum didanai moo-lender.',
    "Since this is your first cash-out, we ask for a ten-second face check to confirm it's really you. We never store your photo.":
       'Karena ini pencairan pertamamu, kami minta cek wajah sepuluh detik untuk memastikan ini benar-benar kamu. Kami tidak pernah menyimpan fotomu.',
-   '5 USDC available': '5 USDC tersedia',
+   '$5 available': '$5 tersedia',
    'Cash out your USDC': 'Cairkan USDC kamu',
    'Cash out to pesos': 'Cairkan jadi peso',
    'Sell for euros, withdraw to your bank': 'Jual jadi euro, tarik ke bank kamu',

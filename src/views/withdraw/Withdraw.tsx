@@ -857,7 +857,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
          : 'Connect your wallet to see your balance'
       : spendable == null
         ? 'Checking your balance…'
-        : `${spendable} USDC available`;
+        : `$${spendable} available`;
 
    return (
       <div className="absolute inset-0 bg-[var(--surface)] flex flex-col">
@@ -2764,7 +2764,7 @@ const PROVIDER_TITLES: Record<Provider, string> = {
 };
 
 /* ─── Ours: paid in local money to their own account (CashOutAbroadCard.tsx) ─── */
-// /withdraw-preview?own=ph shows it with made-up numbers; the real card always comes from the server.
+// /withdraw-preview?own=ph (the offer) and ?own=send (the last step) show it with made-up numbers; the real card always comes from the server.
 const PREVIEW_OWN: CashCard = {
    state: 'offer',
    fiat: 'PHP',
@@ -2778,8 +2778,19 @@ const PREVIEW_OWN: CashCard = {
       { app: 'GoTyme Bank', local: 1260, extraUsd: 0.42 }
    ]
 };
+const PREVIEW_OWN_SEND: CashCard = {
+   state: 'send',
+   id: 'preview',
+   usd: 20,
+   fiat: 'PHP',
+   local: 1281.8,
+   app: 'Gcash',
+   floatWallet: '0x0000000000000000000000000000000000000000',
+   minutes: 30
+};
+const PREVIEWS: Record<string, CashCard | undefined> = { ph: PREVIEW_OWN, send: PREVIEW_OWN_SEND };
 const previewOwn = (isPreview: boolean): CashCard | undefined =>
-   isPreview && new URLSearchParams(window.location.search).get('own') === 'ph' ? PREVIEW_OWN : undefined;
+   isPreview ? PREVIEWS[new URLSearchParams(window.location.search).get('own') ?? ''] : undefined;
 
 function CashAbroad({ onShown }: { onShown: (shown: CashShown) => void }) {
    const { isPreview, spendable, send } = useWithdrawData();

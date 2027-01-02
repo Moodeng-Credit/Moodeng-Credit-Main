@@ -84,7 +84,7 @@ export const thWithdraw: Record<string, string> = {
       'คุณแก้ไขหรือลบคำขอนี้ได้ทุกเมื่อ ก่อนที่ Moo-lender จะปล่อยกู้',
    "Since this is your first cash-out, we ask for a ten-second face check to confirm it's really you. We never store your photo.":
       'เนื่องจากนี่คือการถอนเงินครั้งแรกของคุณ เราจึงขอให้สแกนใบหน้าสิบวินาทีเพื่อยืนยันว่าเป็นคุณจริง ๆ เราไม่เก็บรูปของคุณ',
-   '5 USDC available': 'ใช้ได้ 5 USDC',
+   '$5 available': 'ใช้ได้ $5',
    'Cash out your USDC': 'ถอน USDC ของคุณเป็นเงินสด',
    'Cash out to pesos': 'ถอนเป็นเงินเปโซ',
    'Sell for euros, withdraw to your bank': 'ขายเพื่อรับยูโร ถอนไปยังธนาคารของคุณ',
