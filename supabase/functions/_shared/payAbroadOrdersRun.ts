@@ -1018,6 +1018,63 @@ const MONEY_SIGN: Record<string, string> = { MOP: 'MOP$', HKD: 'HK$' };
 const local = (o: Pick<OrderRow, 'fiat' | 'local_amount'>) =>
    `${MONEY_SIGN[o.fiat] ?? o.fiat} ${Number(o.local_amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/**
+ * What to paste into the seller's chat, ready to copy (Telegram takes 256 characters at most). The program can not write
+ * there: Binance has no door for it. It says openly that a friend paid, because many sellers ask whose account it was.
+ */
+export const sellerPaidText = (o: Pick<OrderRow, 'fiat' | 'local_amount'>): string =>
+   `Hello! The payment of ${local(o)} is sent, here is the receipt. A friend paid it for me from their own account. Is that OK? If not, please send it back to the same account. Thank you!`;
+
+/** The seller has the money and does not release. Kind the first time, clear the second. Pure. */
+export const sellerNudgeText = (o: Pick<OrderRow, 'fiat' | 'local_amount'>, turn: number): string =>
+   turn <= 1
+      ? `Hello! Could you please check your account? The payment of ${local(o)} was sent and the receipt is above. Please release when you see it. Thank you!`
+      : `Hello again. The payment of ${local(o)} was sent and you have the receipt. Please release now, or tell me what is wrong. Thank you!`;
+
+/** Minutes after "Transferred" at which the team is told that the seller has not released yet. */
+export const NUDGE_AFTER = [5, 12];
+/** Which nudge is due: 0 = none yet. Pure. */
+export const nudgeTurn = (toldAtMs: number, now: number): number => NUDGE_AFTER.filter((m) => now - toldAtMs >= m * 60_000).length;
+
+export const nudgePost = (o: OrderRow, name: string, turn: number, now: number): string =>
+   [
+      `🐢 Seller has not released yet · ${name}`,
+      `🕒 ${clockBkk(new Date(now).toISOString())}, Bangkok time: ${o.seller} has had the payment of ${local(o)} for ${NUDGE_AFTER[turn - 1]} minutes or more.`,
+      turn <= 1
+         ? 'Copy the message below and paste it in the chat of the Binance order.'
+         : 'Copy the message below and paste it in the chat. Still nothing after that: open an appeal in Binance, with the receipt. Do not cancel: the seller has the money.'
+   ].join('\n');
+
+/** The team is told once for each of the two moments. Never throws. */
+export const nudgeSlowSellers = async (svc: Svc, orders: OrderRow[], now = Date.now()): Promise<number> => {
+   let told = 0;
+   for (const o of orders) {
+      try {
+         if (o.status !== 'told_seller') continue;
+         const turn = nudgeTurn(Date.parse(o.updated_at), now);
+         // An hour and more: an old order nobody closed, not a slow seller.
+         if (turn < 1 || now - Date.parse(o.updated_at) > 60 * 60_000) continue;
+         const key = `pay_abroad_slow:${o.id}:${turn}`;
+         if (!(await sayOnce(svc, o.user_id, key, DAY_MIN))) continue;
+         const chat = await getSetting(svc, 'team_group_chat_id');
+         if (!chat) continue;
+         try {
+            await sendTelegramMessage(chat, nudgePost(o, await nameOfUser(svc, o.user_id), turn, now), {
+               inlineKeyboard: [[{ text: 'Step 1: Copy the message', copy_text: { text: sellerNudgeText(o, turn) } }], ...orderButton(o)],
+               aboutUserIds: [o.user_id]
+            });
+            told += 1;
+         } catch (err) {
+            await unsay(svc, o.user_id, key);
+            throw err;
+         }
+      } catch (err) {
+         console.error('payAbroad slow seller', err instanceof Error ? err.message : err);
+      }
+   }
+   return told;
+};
+
 /** The post for the team when the receipt is in. Its first line is the rule in team_post_rules. Pure. */
 export const receiptPost = (o: OrderRow, name: string, late = false, read: Receipt | null | undefined = undefined): string => {
    const limit = o.pay_minutes ? ` (the seller gives ${o.pay_minutes} minutes)` : '';
@@ -1028,8 +1085,8 @@ export const receiptPost = (o: OrderRow, name: string, late = false, read: Recei
       ...(late ? ['The receipt came AFTER their clock ran out. Check that the Binance order is still open before you tap anything.'] : []),
       ...(read === undefined ? [] : receiptLines(o, read)),
       fits
-         ? `Tap "Transferred, notify seller" in the Binance order${limit}. The receipt is below.`
-         : `Look at the receipt below. If it is right, tap "Transferred, notify seller" in the Binance order${limit}.`
+         ? `Tap "Transferred, notify seller" in the Binance order${limit}. Then paste the receipt below and the message in the seller's chat.`
+         : `Look at the receipt below. If it is right, tap "Transferred, notify seller" in the Binance order${limit}. Then paste the receipt and the message in the seller's chat.`
    ].join('\n');
 };
 
@@ -1121,7 +1178,12 @@ export const borrowerSent = async (
          // Binance's history may have shown the order after ours was read: take the number as it is now.
          const now = (await oneOrder(svc, order.id)) ?? order;
          await sendTelegramMessage(chat, receiptPost(order, name, late, read), {
-            inlineKeyboard: [...orderButton(now), [{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]],
+            // In the order they are used: what to paste with the receipt, then the order itself.
+            inlineKeyboard: [
+               [{ text: 'Step 1: Copy the message for the seller', copy_text: { text: sellerPaidText(order) } }],
+               ...orderButton(now),
+               [{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]
+            ],
             aboutUserIds: [userId]
          });
          await sendTelegramFiles(chat, [{ name: path.split('/').pop() ?? 'receipt', mime, bytes }]);

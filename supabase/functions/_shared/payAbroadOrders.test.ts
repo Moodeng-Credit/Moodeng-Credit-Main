@@ -21,6 +21,8 @@ import {
 } from './payAbroadOrders.ts';
 import {
    callText,
+   nudgePost,
+   nudgeTurn,
    openText,
    orderButton,
    problemText,
@@ -29,6 +31,8 @@ import {
    readyPost,
    receiptLines,
    receiptPost,
+   sellerNudgeText,
+   sellerPaidText,
    tellHeaders
 } from './payAbroadOrdersRun.ts';
 
@@ -411,4 +415,21 @@ Deno.test('a cancelled seller: the post names who is next', () => {
       post.includes('The order with wallet-one was cancelled on Binance before anybody paid. The next seller is picked: wallet-two.'),
       true
    );
+});
+
+Deno.test('a seller who does not release: two calls, and words that fit Telegram and are honest', () => {
+   const t = Date.parse('2027-01-02T12:32:30Z');
+   assertEquals(
+      [1, 5, 11, 12, 40].map((m) => nudgeTurn(t, t + m * 60_000)),
+      [0, 1, 1, 2, 2]
+   );
+   const big = { fiat: 'PHP', local_amount: 12345.67 };
+   for (const text of [sellerPaidText(big), sellerNudgeText(big, 1), sellerNudgeText(big, 2)]) {
+      assertEquals(text.length <= 256, true, text);
+      assertEquals(text.includes('PHP 12,345.67'), true, text);
+   }
+   assertEquals(sellerPaidText(big).includes('A friend paid it for me'), true);
+   const o = order({ status: 'told_seller' });
+   assertEquals(nudgePost(o, 'Maria Santos', 1, t).split('\n')[0], '🐢 Seller has not released yet · Maria Santos');
+   assertEquals(nudgePost(o, 'Maria Santos', 2, t).includes('Do not cancel'), true);
 });
