@@ -7,7 +7,8 @@
 // their bank). In this order, so nobody is ever out of pocket:
 //
 //   asked     they chose an amount and an app and gave the name and number of THEIR account; the team is told
-//   locked    their USDC is in the float wallet (seen on Base, the exact amount, from their own wallet): now we can sell
+//   locked    their USDC is with us (seen on Base, the exact amount, from their own wallet). Since 2027-01-02 it goes straight
+//             into the owner's Binance and becomes USDT by itself (payAbroadCashIn.ts); then we can sell
 //   selling   the team opened the sale on Binance and gave the buyer that account
 //   paid      the buyer says they paid
 //   got       the borrower says the money is in their account, with a screenshot: now the team releases the USDT
@@ -60,6 +61,10 @@ export type CashRow = {
    proof_path: string | null;
    binance_order_no: string | null;
    binance_status: string | null;
+   /** How far their USDC is on its way to being USDT (payAbroadCashIn.ts). Null = it went to the float wallet. */
+   coin_state?: string | null;
+   coin_error?: string | null;
+   coin_person_at?: string | null;
    created_at: string;
    updated_at: string;
 };
@@ -201,18 +206,23 @@ export const cashLocal = (fiat: string, amount: number | string | null): string 
 const usdText = (n: number | string) => `$${Number(n).toFixed(2)}`;
 
 /** The three posts, and the loud one. The first line of each is its rule in team_post_rules. */
-export const cashAskedPost = (name: string, row: Pick<CashRow, 'usd' | 'fiat' | 'app' | 'local_amount'>): string =>
+export const cashAskedPost = (name: string, row: Pick<CashRow, 'usd' | 'fiat' | 'app' | 'local_amount' | 'coin_state'>): string =>
    [
       `💵 Wants to cash out abroad · ${name}`,
       `${name} asks to turn ${usdText(row.usd)} into about ${cashLocal(row.fiat, row.local_amount)}, paid to their ${row.app}.`,
-      'Nothing to do yet: their USDC comes to the float first. You get a post the moment it is there.'
+      row.coin_state
+         ? 'Nothing to do yet: their USDC goes to your Binance and is changed to USDT by itself. You get a post when you can sell.'
+         : 'Nothing to do yet: their USDC comes to the float first. You get a post the moment it is there.'
    ].join('\n');
 
 /** Their account's name and number are NOT in the post: they are on the page, for the person who sells. */
-export const cashLockedPost = (name: string, row: Pick<CashRow, 'usd' | 'fiat' | 'app' | 'local_amount' | 'buyer'>): string =>
+export const cashLockedPost = (
+   name: string,
+   row: Pick<CashRow, 'usd' | 'fiat' | 'app' | 'local_amount' | 'buyer' | 'coin_state'>
+): string =>
    [
       `🔒 Cash-out ready to sell · ${name}`,
-      `${name}'s ${usdText(row.usd)} USDC is in the float. They get about ${cashLocal(row.fiat, row.local_amount)} to their ${row.app}.`,
+      `${name}'s ${usdText(row.usd)} ${row.coin_state ? 'is in your Binance as USDT' : 'USDC is in the float'}. They get about ${cashLocal(row.fiat, row.local_amount)} to their ${row.app}.`,
       row.buyer
          ? `Sell ${Number(row.usd)} USDT to ${row.buyer} on Binance, and give the buyer the account that is on the page.`
          : 'No buyer is free for their app right now. Open the page and look again.'

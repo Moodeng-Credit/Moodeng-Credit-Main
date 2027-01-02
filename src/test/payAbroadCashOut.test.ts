@@ -359,13 +359,17 @@ describe('the rules that keep a cash-out safe', () => {
       expect(readFileSync('supabase/functions/_shared/payAbroadCashOut.ts', 'utf8')).toContain("asked: ['cancelled'],");
    });
 
-   it('the payment is read on Base: the exact amount, from HER wallet, to the float wallet', () => {
+   it('the payment is read on Base: the exact amount, from HER wallet, to the wallet on the ask', () => {
       expect(run).toMatch(
          /paid === 'bad' \|\| paid\.unproven \|\| paid\.from !== row\.from_wallet \|\| paid\.to !== row\.float_wallet \|\| paid\.micros !== want\)\s+return 'bad_payment';/
       );
-      // Both wallets are the ones saved when she asked, from her own users row and from settings, never from the app.
+      // Both wallets are the ones saved when she asked: hers from her own users row, ours from Binance itself or from
+      // settings. Never from the app.
       expect(run).toContain('from_wallet: place.wallet,');
-      expect(run).toContain('float_wallet: float');
+      expect(run).toContain('float_wallet: toBinance ?? float,');
+      expect(run).toContain("coin_state: toBinance ? 'coming' : null");
+      // Into Binance: the team is not told to sell before it is USDT.
+      expect(run).toMatch(/if \(!coinsReady\(row\.coin_state\)\) return 'ok';\s+await readyToSell\(/);
    });
 
    it('no browser can read the table or call the lock; her account is wiped when a cash-out closes', () => {
