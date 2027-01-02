@@ -33,7 +33,7 @@ import { bookFromWindow, startWhatsAppBooking } from '../_shared/whatsappBooking
 import { whatsappContactCard } from '../_shared/whatsappContactCard.ts';
 import { facebookStepsDue, sendFacebookConnectedOnWhatsApp, sendFacebookStepsOnWhatsApp, setWhatsAppLocale, whatsappFirstLocale } from '../_shared/whatsappFirst.ts';
 import { alertWhatsAppTaken, WHATSAPP_TAKEN_TEXT, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
-import { alertMessengerTaken, messengerTakenBy, messengerTakenText, recordMessengerTaken, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
+import { alertMessengerTaken, guestGivesUpMessenger, messengerTakenBy, messengerTakenText, recordMessengerTaken, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
 import { bridgeRedirectUrl, handleBridgeInbound } from '../_shared/idWaBridge.ts';
 import { ID_WHATSAPP_CONNECTED_TEXT, ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser, isIdWhatsAppContact, notifyIdNextStep } from '../_shared/idTrack.ts';
 
@@ -620,7 +620,7 @@ serve(async (req) => {
       // One Messenger = one account (12-02): a Messenger already confirmed on another account isn't confirmed
       // again. The code stays unused; the person is told here, the team once a day.
       const takenBy = await messengerTakenBy(svc, String(pending.user_id), contactId);
-      if (takenBy && contactId) {
+      if (takenBy && contactId && !(await guestGivesUpMessenger(svc, String(pending.user_id), takenBy.user_id))) {
          const userId = String(pending.user_id);
          const refused = (async () => {
             const [{ data: me }, replyOk, signIn] = await Promise.all([

@@ -60,6 +60,17 @@ export const recordMessengerTaken = async (svc: Svc, userId: string, ownerId: st
    return (data as OwnerSignIn | null) ?? null;
 };
 
+/**
+ * The Messenger is held by a guest account with the same email as this one (signed up inside Facebook, came back
+ * with Google): nobody can sign in to that guest any more, so it gives its Messenger up (messenger_guest_yield,
+ * migration 20270104090000, decides). False = refuse as before, also on an error.
+ */
+export const guestGivesUpMessenger = async (svc: Svc, userId: string, ownerId: string): Promise<boolean> => {
+   const { data, error } = await svc.rpc('messenger_guest_yield', { p_user: userId, p_guest: ownerId });
+   if (error) console.error('guestGivesUpMessenger failed', error.message);
+   return !error && data === true;
+};
+
 /** The other account holding this Messenger contact, or null (also null on a lookup error: never block on a hiccup). */
 export const messengerTakenBy = async (svc: Svc, userId: string, psid: string | null): Promise<MessengerOwner | null> => {
    if (!psid) return null;
