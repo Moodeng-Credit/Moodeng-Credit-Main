@@ -13,6 +13,7 @@ import { type GoalCheck, type GoalCheckFailed, goalCardLines, isCheckFlag } from
 import { CLAUDE_MODEL } from './claudeLine.ts';
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead, OPTIONS } from './intakeCards.ts';
 import { backupWords, type GamblingBackup, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
+import { type GaveUp, gaveUpLine } from './gaveUp.ts';
 import { type GradeLoad, tooBigLine } from './gradeSize.ts';
 import { HOLD_LABEL, type HoldCode, PROOF_ONLY_HOLDS } from './intakeEvaluate.ts';
 import { type LatePapers, latePapersWords } from './latePapers.ts';
@@ -66,6 +67,8 @@ export type PreScreenCardRow = {
       goal_check?: GoalCheck | GoalCheckFailed | null;
       /** The files were too big to load: nothing was read (gradeSize.ts). */
       too_big?: GradeLoad | null;
+      /** The AI used up its tries and there is no score (gaveUp.ts). */
+      gave_up?: GaveUp | null;
    } | null;
 };
 export type PreScreenCardInput = {
@@ -306,6 +309,8 @@ export const aiNotesOf = (flags: string[]): string[] => {
 export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    const { row } = input;
    const g = row.grade ?? null;
+   // Only without a score: a grade that came after all never says it.
+   const gaveUp = g && g.overall == null ? (g.gave_up ?? null) : null;
    const flags = g?.flags ?? [];
    const bet = gamblingCheck(row);
    const edited = editedCheck(row);
@@ -324,7 +329,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    ].filter((x): x is string => Boolean(x));
    const goals = goalCardLines(g?.goal_check);
    const checks = [
-      g?.too_big ? tooBigLine(g.too_big) : null,
+      g?.too_big ? tooBigLine(g.too_big) : gaveUp ? gaveUpLine(gaveUp) : null,
       ...red,
       webPaysCheck(row),
       backupWords(g),
@@ -347,8 +352,8 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    ].filter((x): x is string => Boolean(x));
    const blind = Boolean(g?.graded_by && !/^(?:gemini|claude)/i.test(g.graded_by));
    const unseen = [blind ? 'see the photo or the video' : null, bet.notChecked ? 'check for gambling' : null].filter(Boolean);
-   // Too big to load: nothing was listened to, and the first check already says why.
-   const unheard = g?.too_big ? 0 : (g?.unheard ?? 0);
+   // Too big to load, or out of tries: nothing was listened to, and the first check already says why.
+   const unheard = g?.too_big || gaveUp ? 0 : (g?.unheard ?? 0);
    const missing = (input.missing ?? []).map((m) => bare(m).replace(/^Missing:\s*/i, '').replace(/\s+—\s+asked\b.*$/i, ''));
    const checklist = checklistFact(input.checklist ?? null, missing, [blind ? 'the photo and the video (our AI could not see them)' : null, bet.notChecked ? 'gambling (our AI could not check it)' : null].filter((x): x is string => Boolean(x)));
    const facts = [
@@ -378,7 +383,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       checks: checks.slice(0, MAX_CHECKS),
       aiNotes: aiNotesOf(g?.goal_check && !('failed' in g.goal_check) ? flags.filter((f) => !isCheckFlag(f)) : flags),
       footer: [
-         g?.overall != null ? `AI score ${g.overall}/100${blind ? ' (from their words only)' : ''}` : g?.too_big ? 'No AI score' : 'No AI score: watch the answers',
+         g?.overall != null ? `AI score ${g.overall}/100${blind ? ' (from their words only)' : ''}` : g?.too_big || gaveUp ? 'No AI score' : 'No AI score: watch the answers',
          unheard ? `${unheard} answer${unheard === 1 ? '' : 's'} not heard` : null,
          goals.footer,
          input.refCode ? `Affiliate link: ${input.refCode}` : null

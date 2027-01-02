@@ -488,6 +488,8 @@ const handle = async (req: Request): Promise<Response> => {
       /** 'run', or one pre-screening id. */
       second_listen?: string;
       goal_check?: string;
+      /** A pre_screenings id that used up its grading tries: saved as "no score", and the team gets its card. */
+      prescreen_gave_up?: string;
       hear_gate?: string;
       /** A pre_screenings id: "That's not right, let me explain" tried on their papers. Writes nothing. */
       interview_try?: string;
@@ -709,6 +711,13 @@ const handle = async (req: Request): Promise<Response> => {
       if (body.second_listen === 'run') return jsonResponse(await secondListenRun(svc, { dry }));
       if (!UUID_RE.test(body.second_listen)) return jsonResponse({ error: 'bad id' }, 400);
       return jsonResponse(await secondListenOne(svc, body.second_listen, { dry }));
+   }
+   // A sign-up that used up its grading tries (_shared/preScreenCatchUp.ts noScoreCards): saved as "no score" and the team gets its card.
+   // Nothing is loaded and no AI is asked. {"dry": true} = say what would be saved and the card's first line, for any sign-up; writes nothing.
+   if (typeof body.prescreen_gave_up === 'string') {
+      if (!UUID_RE.test(body.prescreen_gave_up)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await gradePreScreening(svc, body.prescreen_gave_up, Deno.env.get('DEEPSEEK_API_KEY'), { gaveUp: true, dry: body.dry === true }));
    }
    // One past person graded by goals (_shared/goalCheck.ts) next to the grade they have. Always dry: nothing is saved,
    // posted or sent. Costs one grade.
