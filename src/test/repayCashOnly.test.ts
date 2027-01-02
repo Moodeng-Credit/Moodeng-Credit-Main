@@ -17,6 +17,6 @@ describe('cash only on Repay', () => {
 
    it('no second way while their payment is running, or they could pay twice', () => {
       for (const state of ['getting_ready', 'pay', 'checking', 'problem'] as const) expect(mayUseUsdc(state), state).toBe(false);
-      for (const state of ['offer', 'asked', 'ready_check', 'time_up'] as const) expect(mayUseUsdc(state), state).toBe(true);
+      for (const state of ['none', 'offer', 'asked', 'ready_check', 'time_up', 'done'] as const) expect(mayUseUsdc(state), state).toBe(true);
    });
 });

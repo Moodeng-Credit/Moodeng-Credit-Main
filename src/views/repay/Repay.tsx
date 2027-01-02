@@ -1646,7 +1646,7 @@ export default function Repay() {
       return () => window.clearTimeout(timer);
    }, [isWaltRepay, selectedLoanId, walletLooked]);
    // Cash only (setting repay_usdc_apps, 2027-01-02): the cash card takes the place of the GCrypto and PDAX list. Who holds
-   // USDC already still gets there by a small link.
+   // USDC already still has "I already have USDC" (HaveUsdc.tsx).
    const [cashLook, setCashLook] = useState<CardLook | null>(null);
    // The same answer again (it is asked every few seconds) draws nothing again.
    const lookAtCash = useCallback(
@@ -1654,8 +1654,7 @@ export default function Repay() {
       []
    );
    const cashScene = useMemo(() => (usePreviewLoans ? previewCash(location.search) : undefined), [usePreviewLoans, location.search]);
-   const [hasUsdc, setHasUsdc] = useState(false);
-   const cashFirst = !inIndonesia && cashTakesOver(cashLook) && !hasUsdc;
+   const cashFirst = !inIndonesia && cashTakesOver(cashLook);
    // The card has to read today's sellers first. Not longer than this: then the page shows the ways it always had.
    useEffect(() => {
       if (cashLook !== null) return undefined;
@@ -3808,6 +3807,24 @@ export default function Repay() {
          </ul>
       );
 
+      // Not while their cash payment is being set up or is running, whatever the switch says: they could pay twice.
+      const cashRuns = cashLook !== null && !mayUseUsdc(cashLook.state);
+      const haveUsdc =
+         (wizardStep === 'amount' || wizardStep === 'send') &&
+         repayWalletAddress &&
+         !amountFunded &&
+         !likelyFunded &&
+         !isProcessing &&
+         !cashRuns ? (
+            <HaveUsdc
+               address={repayWalletAddress}
+               copyButton={addressButton}
+               missing={amountShortfall !== null && amountShortfall > 0 ? formatCurrency(amountShortfall) : null}
+               philippineApps={!inIndonesia}
+               onOpen={() => trackRepay('repay_have_usdc_open', { step: wizardStep })}
+            />
+         ) : null;
+
       return (
          <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-4 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
             {/* Only on the first step: never mid-payment or after they come back from buying USDC. */}
@@ -3837,25 +3854,14 @@ export default function Repay() {
                   </div>
                </header>
 
-               {/* Their USDC is bought already: their own address in one tap, before every other way to pay. */}
-               {(wizardStep === 'amount' || wizardStep === 'send') &&
-               repayWalletAddress &&
-               !amountFunded &&
-               !likelyFunded &&
-               !isProcessing ? (
-                  <HaveUsdc
-                     address={repayWalletAddress}
-                     copyButton={addressButton}
-                     missing={amountShortfall !== null && amountShortfall > 0 ? formatCurrency(amountShortfall) : null}
-                     philippineApps={!inIndonesia}
-                     onOpen={() => trackRepay('repay_have_usdc_open', { step: wizardStep })}
-                  />
-               ) : null}
+               {/* Their USDC is bought already: their own address in one tap, before every other way to pay (after cash, when cash comes first). */}
+               {cashFirst ? null : haveUsdc}
 
                {/* A borrower abroad whose payment the team set up (Admin → Repay from abroad): where to send their own money. Nothing for everyone else. */}
                <ReservedSlot slot="repay-abroad" userId={slotUserId}>
                   <PayAbroadCard onLook={lookAtCash} preview={cashScene} />
                </ReservedSlot>
+               {cashFirst ? haveUsdc : null}
 
                {/* Painted scene + caption + the 1-2-3 trail; stays up during the app's own steps too. */}
                {quickPay || likelyFunded || (cashFirst && wizardStep === 'amount') ? null : (
@@ -3926,22 +3932,8 @@ export default function Repay() {
                      {isProcessing ? (
                         // Her one-tap payment is still going and the wallet reads less already: its own wait, never a list to buy more.
                         payControls
-                     ) : cashFirst ? (
-                        // Their payment is being set up or is running: no second way, or they could pay twice.
-                        cashLook && mayUseUsdc(cashLook.state) ? (
-                           <button
-                              type="button"
-                              data-testid="repay-has-usdc"
-                              onClick={() => {
-                                 trackRepay('repay_has_usdc');
-                                 setHasUsdc(true);
-                              }}
-                              className="mx-auto min-h-[48px] px-4 text-[16px] font-bold text-[#6f5f40] underline underline-offset-4 dark:text-[#c9b98f]"
-                           >
-                              I already have USDC in an app
-                           </button>
-                        ) : null
-                     ) : (!inIndonesia && cashLook === null) || geoLoading || myApp.waiting || !walletLooked ? (
+                     ) : cashFirst ? null // The cash card above is the way to pay.
+                     : (!inIndonesia && cashLook === null) || geoLoading || myApp.waiting || !walletLooked ? (
                         <WaitRow>Loading…</WaitRow>
                      ) : offeredApp ? (
                         <MyAppOffer

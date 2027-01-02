@@ -36,7 +36,7 @@ export const cashTakesOver = (look: CardLook | null): boolean =>
 
 /** "I have USDC already": not while their payment is running, or they could pay twice. */
 export const mayUseUsdc = (state: Card['state']): boolean =>
-   state === 'offer' || state === 'asked' || state === 'ready_check' || state === 'time_up';
+   state !== 'getting_ready' && state !== 'pay' && state !== 'checking' && state !== 'problem';
 
 export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];

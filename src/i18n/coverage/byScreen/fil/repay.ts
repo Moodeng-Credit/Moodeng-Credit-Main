@@ -225,7 +225,6 @@ export const filRepay: Record<string, string> = {
    'Messenger opened': 'Nabuksan na ang Messenger',
    '2. Come back here and tap ready': '2. Bumalik dito at i-tap ang handa na',
    'Talk to us on Messenger': 'Kausapin kami sa Messenger',
-   'I already have USDC in an app': 'May USDC na ako sa isang app',
    'The name and number to send to show only here, in the app. We never send them in a chat.':
       'Dito lang sa app lalabas ang pangalan at numerong padadalhan. Hindi namin ito ipinapadala sa chat kahit kailan.',
    'We are checking your payment': 'Tinitingnan namin ang bayad mo',
