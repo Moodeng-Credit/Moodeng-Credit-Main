@@ -122,6 +122,9 @@ const laterPapers = (r: ApplicantRow) => {
 };
 const isNo = (r: ApplicantRow) => r.access === 'rejected' || r.screen?.decision === 'not_fit' || Boolean(r.blocked);
 
+/** "2 of 3 photos couldn’t be checked for gambling": our check failed, nothing was found. */
+const COULD_NOT_CHECK = /n[’']t (?:be )?(?:fully )?(?:checked|read)|not checked/i;
+
 /** Finished, checked, and nobody said yes or no yet: the people on the sorting board. Pure. */
 export const isWaiting = (r: ApplicantRow): boolean =>
    Boolean(r.screen?.sent_at) && r.screen?.status !== 'sent' && !r.screen?.decision && !isNo(r) && r.access !== 'approved' && !r.borrowed;
@@ -154,7 +157,7 @@ const finishedNotes = (r: ApplicantRow, s: ApplicantScreen): Notes => {
    const history = [reads.gcash, reads.proof].find((x) => x?.readable && isHistory(x.doc_type) && (x.history?.lines ?? 0) > 0)?.history ?? null;
    const hasHistory = Boolean(history) || Boolean(read?.readable && isHistory(read.doc_type));
    const when = history ? dateRange(history.from, history.to) : read ? dateRange(read.period_start, read.period_end) : null;
-   const betFound = Boolean(g?.gambling?.count) || Boolean((history?.bet as { count?: number } | undefined)?.count) || card.checks.some((c) => /gambl|betting/i.test(c));
+   const betFound = Boolean(g?.gambling?.count) || Boolean((history?.bet as { count?: number } | undefined)?.count) || card.checks.some((c) => /gambl|betting/i.test(c) && !COULD_NOT_CHECK.test(c));
    const unread = Boolean(g?.gambling?.error || g?.gambling?.checked?.unread_scans || g?.gambling?.checked?.skipped) || /check for gambling/.test(fact('Not checked') ?? '');
    const clean = hasHistory && !betFound && !unread && Boolean(g?.gambling);
 

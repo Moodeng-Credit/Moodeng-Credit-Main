@@ -765,7 +765,7 @@ export const idScreen: Record<string, string> = {
    'Open in Chrome to record': 'Buka di Chrome untuk merekam',
    'Open in Safari to record (you may need to sign in again)': 'Buka di Safari untuk merekam (kamu mungkin perlu masuk lagi)',
    'Open in Safari to record': 'Buka di Safari untuk merekam',
-   'Open GCash. Tap Transactions or Activity': 'Buka GCash. Ketuk Transactions atau Activity',
+   'Open GCash. Tap Transactions or Activity, not Inbox': 'Buka GCash. Ketuk Transactions atau Activity, bukan Inbox',
    'Scroll down. Tap “Request transaction history”': 'Gulir ke bawah. Ketuk “Request transaction history”',
    'Check your email address. Pick the dates: 30 days': 'Cek alamat emailmu. Pilih tanggalnya: 30 hari',
    'Tap Submit Request': 'Ketuk Submit Request',
@@ -773,7 +773,7 @@ export const idScreen: Record<string, string> = {
    'The email can take a few minutes. Look in Spam too.': 'Emailnya bisa butuh beberapa menit. Cek juga folder Spam.',
    'The PDF password is your surname in small letters + the last 4 digits of your mobile number. Example: delacruz1234':
       'Kata sandi PDF-nya: nama belakangmu dengan huruf kecil + 4 angka terakhir nomor HP-mu. Contoh: delacruz1234',
-   'Open GCash. Tap Transactions': 'Buka GCash. Ketuk Transactions',
+   'Open GCash. Tap Transactions, not Inbox': 'Buka GCash. Ketuk Transactions, bukan Inbox',
    'Tap Load More until you see 30 days': 'Ketuk Load More sampai terlihat 30 hari',
    'GCash shows the last 90 days, 15 at a time.': 'GCash menampilkan 90 hari terakhir, 15 transaksi sekali muat.',
    'Open Maya': 'Buka Maya',

@@ -758,7 +758,7 @@ export const thScreen: Record<string, string> = {
    'Open in Chrome to record': 'เปิดใน Chrome เพื่อบันทึกวิดีโอ',
    'Open in Safari to record (you may need to sign in again)': 'เปิดใน Safari เพื่อบันทึกวิดีโอ (คุณอาจต้องเข้าสู่ระบบอีกครั้ง)',
    'Open in Safari to record': 'เปิดใน Safari เพื่อบันทึกวิดีโอ',
-   'Open GCash. Tap Transactions or Activity': 'เปิด GCash แตะ Transactions หรือ Activity',
+   'Open GCash. Tap Transactions or Activity, not Inbox': 'เปิด GCash แตะ Transactions หรือ Activity ไม่ใช่ Inbox',
    'Scroll down. Tap “Request transaction history”': 'เลื่อนลง แตะ “Request transaction history”',
    'Check your email address. Pick the dates: 30 days': 'ตรวจสอบที่อยู่อีเมลของคุณ เลือกวันที่: 30 วัน',
    'Tap Submit Request': 'แตะ Submit Request',
@@ -766,7 +766,7 @@ export const thScreen: Record<string, string> = {
    'The email can take a few minutes. Look in Spam too.': 'อีเมลอาจใช้เวลาไม่กี่นาที ดูในสแปมด้วย',
    'The PDF password is your surname in small letters + the last 4 digits of your mobile number. Example: delacruz1234':
       'รหัสผ่าน PDF คือนามสกุลของคุณเป็นตัวพิมพ์เล็ก + เลข 4 ตัวท้ายของเบอร์มือถือ ตัวอย่าง: delacruz1234',
-   'Open GCash. Tap Transactions': 'เปิด GCash แตะ Transactions',
+   'Open GCash. Tap Transactions, not Inbox': 'เปิด GCash แตะ Transactions ไม่ใช่ Inbox',
    'Tap Load More until you see 30 days': 'แตะ Load More จนกว่าจะเห็นครบ 30 วัน',
    'GCash shows the last 90 days, 15 at a time.': 'GCash แสดง 90 วันล่าสุด ครั้งละ 15 รายการ',
    'Open Maya': 'เปิด Maya',

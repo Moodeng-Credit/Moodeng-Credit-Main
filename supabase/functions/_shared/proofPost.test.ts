@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { NOT_LOOKED } from './notLooked.ts';
 import { checkSummary, summaryOn, SUMMARY_SWITCH } from './plainSummary.ts';
-import { foundLines, IN_SHORT_HEADING, limitWords, paperLine, type ProofPostInput, proofPostText, summaryFacts, whyItWaits } from './proofPost.ts';
+import { foundLines, IN_SHORT_HEADING, limitWords, openLines, paperLine, type ProofPostInput, proofPostText, summaryFacts, whyItWaits } from './proofPost.ts';
 
 // Everyone here is invented.
 const BET_RULE = '⚠️ Betting in their proof of income: ₱640. Not over ₱1,000 that we can see, so nobody is turned down: you decide. Their next loan request will wait for you too.';
@@ -103,6 +103,20 @@ Deno.test('why it waits names the worst thing', () => {
    assertEquals(whyItWaits(base({ betting: null, flags: [], missing: [] })), 'every check passed');
    assertEquals(whyItWaits(base({ flags: [{ code: 'running_balance', severity: 'red', detail: 'x' }] })), 'betting and a serious problem were found');
    assertEquals(whyItWaits(base({ betting: null, missing: [], flags: [{ code: 'garbled_not_checked', severity: 'orange', detail: 'x' }] })), 'we could not check everything ourselves');
+});
+
+Deno.test('a betting check that failed is never "betting was found"', () => {
+   const unchecked = { code: 'gambling_not_checked', severity: 'orange' as const, detail: 'The photos couldn’t be checked for gambling (our check failed, nothing the borrower did). Please look at them yourself.' };
+   const post = base({ betting: null, flags: [unchecked] });
+   assertEquals(whyItWaits(post), 'we could not check for betting');
+   assertEquals(foundLines(post), []);
+   assert(openLines(post)[0].includes('couldn’t be checked for gambling'));
+   assert(!proofPostText(post).includes('betting was found'));
+   // A real find next to it, or the rule's own lines: still said.
+   assertEquals(whyItWaits(base({ betting: null, flags: [unchecked, { code: 'gambling', severity: 'red', detail: 'x' }] })), 'betting was found');
+   assertEquals(whyItWaits(base({ flags: [unchecked] })), 'betting was found');
+   assertEquals(whyItWaits(base({ betting: null, flags: [unchecked, { code: 'gambling_maybe', severity: 'orange', detail: 'x' }] })), 'there may be betting');
+   assertEquals(whyItWaits(base({ betting: null, flags: [unchecked, { code: 'running_balance', severity: 'red', detail: 'x' }] })), 'a check found a serious problem');
 });
 
 Deno.test('the other outcomes', () => {

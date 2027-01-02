@@ -20,6 +20,7 @@ import { CANNOT_REQUEST_LINE, incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl
 import { sendPushToUser } from './pushDelivery.ts';
 import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
 import { nextTimeLine, sendLinkFor } from './sendLink.ts';
+import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
 import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
@@ -105,6 +106,7 @@ import { checkPhotosForGambling, cleanLine, gamblingMerchantsFrom, gamblingName,
 // The photos of a history, read line by line for betting (2026-12-16): what the read means for the send.
 import { flagsForOpinion, GAMBLING_HOLD_FLAGS, GAMBLING_UNCHECKED_FLAG, gamblingHeld, isSaidBet, keepBackupFinds, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, saidBetFlag, within, withPhotoNotes, withWebPayNote } from './incomeDocPhotos.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
+import { INBOX_FLAG, INBOX_PART_FLAG, INBOX_PART_TEXT, INBOX_TEXT, inboxIn } from './gcashInbox.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
 import { receiptFind, type ReceiptRead, tellReceiptBets } from './receiptBets.ts';
@@ -696,9 +698,32 @@ export const pageWithoutList = (x: Partial<Extracted> | null | undefined): boole
    !!x?.doc_type && HISTORY_TYPES.has(x.doc_type) && Array.isArray(x.transactions) && !x.transactions.length && !x.accounts?.length &&
    !!x.period_start && !!x.period_end && x.period_start <= x.period_end &&
    (x.opening_balance == null || x.closing_balance == null || x.opening_balance !== x.closing_balance);
+/** Does a loan of ours still run? Unreadable = yes: then nothing is asked. */
+const owesUs = async (supabase: SupabaseClient, userId: string): Promise<boolean> => {
+   const { count, error } = await supabase
+      .from('loans')
+      .select('id', { count: 'exact', head: true })
+      .eq('borrower_user_id', userId)
+      .eq('loan_status', 'Lent')
+      .neq('repayment_status', 'Paid');
+   return Boolean(error) || (count ?? 0) > 0;
+};
+/** Once a day, on Messenger: the GCash part was the Inbox. Never throws. */
+const tellInboxPart = async (supabase: SupabaseClient, userId: string): Promise<void> => {
+   try {
+      const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', userId).maybeSingle();
+      if (!u?.messenger_psid || !(await sayOnce(supabase, u.messenger_psid, INBOX_PART_FLAG, DAY_MIN))) return;
+      const sent = await sendMessengerMessage(u.messenger_psid, { text: INBOX_PART_TEXT[langOf(u.preferred_locale, u.market) === 'fil' ? 'fil' : 'en'], answers: true });
+      if (!sent.ok) await unsay(supabase, u.messenger_psid, INBOX_PART_FLAG);
+   } catch (err) {
+      console.error('gcash inbox: not told', err instanceof Error ? err.message : err);
+   }
+};
+
 /** What they are told to fix on this paper. Pure. */
 export const resendText = (reason: string | null | undefined, x?: Partial<Extracted> | null): string | null =>
-   reason === 'no_income' && pageWithoutList(x) ? NO_ROWS_TEXT : (RESEND_TEXT[reason as ResendReason] ?? null);
+   reason === 'not_financial' && x?.transactions && inboxIn(x as Extracted) === 'all' ? INBOX_TEXT.en
+   : reason === 'no_income' && pageWithoutList(x) ? NO_ROWS_TEXT : (RESEND_TEXT[reason as ResendReason] ?? null);
 
 /** A printed field the reader kept, by any of the names it uses for it ("account_last4"). */
 const fieldOf = (doc: Extracted, ...keys: string[]) => {
@@ -762,7 +787,7 @@ const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_UNCHECKED_FLAG, GARBLED_UNCHECKED_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account', OTHERS_UNCHECKED_FLAG] },
-   { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
+   { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history', INBOX_FLAG, INBOX_PART_FLAG] },
    { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', NO_INCOME_LEFT, 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
    { key: 'afford', label: 'Can afford the repayment', codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call', 'payslip_loans'] }
 ];
@@ -814,6 +839,8 @@ export const verdictOf = (flags: Flag[], docType: Extracted['doc_type']): { verd
    // Not one that only says our own look got no answer: a problem they can fix is still told to them.
    if (serious.some((f) => fakeCodes.has(f.code) && !NOT_LOOKED.has(f.code))) return { verdict: 'needs_review', reason: null };
    const has = (code: string) => serious.some((f) => f.code === code);
+   // The GCash Inbox instead of the history (gcashInbox.ts): the wrong screen, told with the way to the right one.
+   if (has(INBOX_FLAG)) return { verdict: 'resend', reason: 'not_financial' };
    if (has('no_income_rows')) return { verdict: 'resend', reason: 'no_income' };
    if (has('old_document')) return { verdict: 'resend', reason: 'old_document' };
    // A short history is the team's call, never an automatic "send again" (2026-11-23: a 4-week statement
@@ -3924,7 +3951,7 @@ export const analyseIncomeDocument = async (
       // screenshot, a job photo) may really be a question: open a support ticket so the team sees it, and
       // tell them a person will answer — not the robotic "Let's try that again" (someone
       // may send a screenshot of the page they are stuck on and get "doesn't look like proof of income").
-      const messengerPhoto = reason === 'not_financial' && fromMessenger;
+      const messengerPhoto = reason === 'not_financial' && fromMessenger && !(patch.flags as Flag[] | undefined)?.some((f) => f.code === INBOX_FLAG);
       if (teamOnly || (messengerPhoto && unasked)) {
          // Nobody asked for it and it's already in their support ticket (or it is an older paper): nothing to tell them.
       } else {
@@ -4634,6 +4661,15 @@ export const analyseIncomeDocument = async (
    // Under ₱1,000 in all: a warning, and a person decides (betSize.ts).
    const gambling = sizedGambling(gamblingSeen.red, betsUnder);
    if (gambling) flags.push(gambling);
+   const inbox = HISTORY_TYPES.has(doc.doc_type) ? inboxIn(doc) : null;
+   // A borrower who owes us sends such a screen to show that they paid: never answered with "send your history".
+   const tellInbox = inbox !== null && !(unasked && (await owesUs(supabase, row.user_id)));
+   if (inbox)
+      flags.push({
+         code: inbox === 'all' && tellInbox ? INBOX_FLAG : INBOX_PART_FLAG,
+         severity: 'orange',
+         detail: `The GCash photos show the Inbox (messages), not the history. Bets and many payments are not in it.${tellInbox ? ' We asked them for the real list.' : ''}`
+      });
    // Only the AI calls it betting, or the photos could not be checked: for the team, no automatic approval.
    flags.push(...gamblingSeen.hold);
    const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
@@ -5023,6 +5059,7 @@ export const analyseIncomeDocument = async (
    // Their other undecided sends now say the same (and this one, when two were read side by side).
    await restateSends(supabase, row.user_id);
    if (autoApprove) await notifyIncomeDecision(supabase, id);
+   if (inbox === 'part' && tellInbox && canAsk && !rejectedNow) await tellInboxPart(supabase, row.user_id);
    // They already sent DOCS on Messenger while this was being read: the bot asks the first question there.
    if (questions.length) await askOnMessengerIfWaiting(supabase, id);
    return result;

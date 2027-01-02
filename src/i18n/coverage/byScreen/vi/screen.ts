@@ -772,7 +772,7 @@ export const viScreen: Record<string, string> = {
    'Open in Chrome to record': 'Mở trong Chrome để quay',
    'Open in Safari to record (you may need to sign in again)': 'Mở trong Safari để quay (bạn có thể phải đăng nhập lại)',
    'Open in Safari to record': 'Mở trong Safari để quay',
-   'Open GCash. Tap Transactions or Activity': 'Mở GCash. Nhấn Transactions hoặc Activity',
+   'Open GCash. Tap Transactions or Activity, not Inbox': 'Mở GCash. Nhấn Transactions hoặc Activity, không phải Inbox',
    'Scroll down. Tap “Request transaction history”': 'Cuộn xuống. Nhấn “Request transaction history”',
    'Check your email address. Pick the dates: 30 days': 'Kiểm tra địa chỉ email của bạn. Chọn ngày: 30 ngày',
    'Tap Submit Request': 'Nhấn Submit Request',
@@ -780,7 +780,7 @@ export const viScreen: Record<string, string> = {
    'The email can take a few minutes. Look in Spam too.': 'Email có thể mất vài phút. Hãy xem cả mục Thư rác.',
    'The PDF password is your surname in small letters + the last 4 digits of your mobile number. Example: delacruz1234':
       'Mật khẩu PDF là họ của bạn viết thường + 4 số cuối số điện thoại. Ví dụ: delacruz1234',
-   'Open GCash. Tap Transactions': 'Mở GCash. Nhấn Transactions',
+   'Open GCash. Tap Transactions, not Inbox': 'Mở GCash. Nhấn Transactions, không phải Inbox',
    'Tap Load More until you see 30 days': 'Nhấn Load More đến khi thấy đủ 30 ngày',
    'GCash shows the last 90 days, 15 at a time.': 'GCash hiển thị 90 ngày gần nhất, mỗi lần 15 giao dịch.',
    'Open Maya': 'Mở Maya',

@@ -210,7 +210,7 @@ describe('the proof card names one exact thing', () => {
          expect(steps.some((st) => /Nobyembre 1 hanggang Nobyembre 30/.test(st.fil))).toBe(true);
       }
       expect(monthSteps(howToStepsOf('gcash'), 10, 30).map((st) => st.en)).toEqual([
-         'Open GCash. Tap Transactions',
+         'Open GCash. Tap Transactions, not Inbox',
          'Tap Load More until you see November 1',
          'Screenshot every page from November 1 to November 30'
       ]);
