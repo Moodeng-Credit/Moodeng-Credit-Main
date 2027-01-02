@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { useSelector } from 'react-redux';
 
@@ -88,7 +88,14 @@ function formatWhen(iso: string, locale: string): string {
 
 // DEV-only: the /account-wallet-preview harness feeds mock rows so the design is reviewable
 // without a funded wallet. No effect in prod.
-export default function WalletActivity({ previewRows }: { previewRows?: ActivityRow[] } = {}) {
+export default function WalletActivity({
+   previewRows,
+   onAnswered
+}: {
+   previewRows?: ActivityRow[];
+   /** The list is known (also when it is empty or could not be read), told before it is painted. */
+   onAnswered?: () => void;
+} = {}) {
    const { locale } = useLocalization();
    const user = useSelector((state: RootState) => state.auth.user);
    const [rows, setRows] = useState<ActivityRow[] | null>(previewRows ?? null);
@@ -111,6 +118,11 @@ export default function WalletActivity({ previewRows }: { previewRows?: Activity
          .catch(() => setFailed(true));
       return () => controller.abort();
    }, [address, isInstant, previewRows]);
+
+   const isAnswered = failed || rows !== null;
+   useLayoutEffect(() => {
+      if (isAnswered) onAnswered?.();
+   }, [isAnswered, onAnswered]);
 
    // Quietly absent unless this is an instant wallet with something to show (or loading).
    if (!previewRows && (!address || !isInstant)) return null;
