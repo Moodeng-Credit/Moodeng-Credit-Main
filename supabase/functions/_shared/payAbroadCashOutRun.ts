@@ -638,6 +638,19 @@ export const moveCashOut = async (
       await readyToSell(svc, { ...row, coin_state: 'by_hand' });
       return { ok: true };
    }
+   // "Try again by itself": the program stopped and called a person; now it starts again from where it stopped.
+   if (to === 'coins_retry') {
+      if (row.status !== 'locked' || coinsReady(row.coin_state) || !row.coin_person_at) return { ok: false, why: 'not_allowed' };
+      const { data: saved } = await svc
+         .from('pay_abroad_cash_outs')
+         .update({ coin_person_at: null, coin_error: null, coin_attempts: 0, updated_at: nowIso() })
+         .eq('id', row.id)
+         .eq('status', 'locked')
+         .eq('coin_state', row.coin_state)
+         .select('id')
+         .maybeSingle();
+      return saved ? { ok: true } : { ok: false, why: 'changed' };
+   }
    if (to === 'refresh') {
       if (row.status !== 'locked') return { ok: false, why: 'not_allowed' };
       const found = await findSellers({ fiat: row.fiat, owedUsd: Number(row.usd), side: 'cash_out' });

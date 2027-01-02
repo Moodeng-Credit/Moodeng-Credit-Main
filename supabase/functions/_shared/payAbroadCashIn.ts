@@ -51,6 +51,8 @@ export const LEAST_RATE = 0.995;
 const MINUTE = 60_000;
 /** A deposit on Base is there in about a minute. After this a person looks. */
 const DEPOSIT_LATE = 30 * MINUTE;
+/** Binance keeps a deposit frozen for a good half hour or more. After this a person looks. */
+const FROZEN_LONG = 120 * MINUTE;
 
 // --- reading Binance's answers (pure) ---------------------------------------------------------------------------------
 
@@ -77,10 +79,17 @@ export const depositStands = (body: unknown, row: Pick<CoinRow, 'tx_hash' | 'usd
          d.coin === 'USDC' && String(d.network ?? '').toUpperCase() === 'BASE' && Math.abs(Number(d.amount) - Number(row.usd)) < 0.000001
    );
    if (!right) return 'wrong';
-   // 1 = success. 6 = credited but not free yet, 0 = pending, 8 = waiting for the owner: all still on their way.
-   if (Number(right.status) === 1) return 'in';
+   // 1 = success. 6 = credited, only not free to WITHDRAW yet: it can be changed to USDT at once. Waiting for 1 kept the first
+   // real cash-out standing for more than 20 minutes (2027-01-02). 0 = pending, 8 = waiting for the owner: on their way.
+   if (Number(right.status) === 1 || Number(right.status) === 6) return 'in';
    return Number(right.status) === 7 || Number(right.status) === 2 ? 'wrong' : 'wait';
 };
+
+/** Credited but not free to withdraw. If Binance says no to a change now, that is not a real no: it is asked again later. */
+export const heldBack = (body: unknown, row: Pick<CoinRow, 'tx_hash'>): boolean =>
+   ((Array.isArray(body) ? body : []) as Array<Record<string, unknown>>).some(
+      (d) => String(d.txId ?? '').toLowerCase() === String(row.tx_hash ?? '').toLowerCase() && Number(d.status) === 6
+   );
 
 /** Cut to what Binance moves: 6 decimals, never rounded up. */
 export const moveAmount = (usdt: number): string => (Math.floor(usdt * 1e6 + 1e-3) / 1e6).toFixed(6);
@@ -118,6 +127,7 @@ export const clearNo = (a: Answer): string | null => {
 export const coinWhy = (why: string): string => {
    if (why.startsWith('-1002') || why.startsWith('-2015'))
       return 'The Binance key may not do this. Check its boxes: Spot trading and Permits Universal Transfer.';
+   if (why === 'frozen') return 'The USDC is changed to USDT, but Binance still keeps the deposit frozen after 2 hours.';
    if (why === 'late') return 'The USDC was sent, but Binance does not show the deposit after 30 minutes.';
    if (why === 'wrong') return 'Binance shows this deposit with another amount or state than what was sent.';
    if (why === 'no_usdt') return 'The USDC was changed, but the USDT is in neither the Spot nor the Funding wallet.';
@@ -129,7 +139,7 @@ export const coinStuckPost = (name: string, usd: number | string, why: string): 
       `🛠️ Cash-out waits for Binance · ${name}`,
       `${name}'s $${Number(usd).toFixed(2)} USDC went to your Binance, but it is not ready to sell.`,
       coinWhy(why),
-      'In Binance: change that USDC to USDT, move it to Funding, then tap "The USDT is ready" on the page.'
+      'Open it and press "Try again by itself". If it stops again: in Binance change that USDC to USDT, move it to Funding, then press "I did it by hand".'
    ].join('\n');
 
 // --- the doing --------------------------------------------------------------------------------------------------------
@@ -191,6 +201,10 @@ export const coinStep = async (svc: Svc, r: CoinRow, deps: CoinDeps): Promise<'a
       if (stands === 'wrong') return person('wrong');
       if (stands === 'wait') return r.locked_at && now - Date.parse(r.locked_at) > DEPOSIT_LATE ? person('late') : 'wait';
 
+      // While it is held back a refusal costs no try: after 30 minutes without luck a person is called.
+      const held = heldBack(seen.body, r);
+      if (held && r.coin_error && r.locked_at && now - Date.parse(r.locked_at) > DEPOSIT_LATE) return person(r.coin_error);
+      const tries = held ? r.coin_attempts : r.coin_attempts + 1;
       const quote = await deps.call('POST', '/sapi/v1/convert/getQuote', {
          fromAsset: 'USDC',
          toAsset: 'USDT',
@@ -203,7 +217,7 @@ export const coinStep = async (svc: Svc, r: CoinRow, deps: CoinDeps): Promise<'a
       const gives = Number(quote.body?.toAmount);
       if (!quoteId || !(gives >= Number(r.usd) * LEAST_RATE)) {
          const why = refused(quote) ?? (quoteId ? `Binance gives only ${gives} USDT for it` : 'Binance gave no quote for it');
-         await move({ coin_attempts: r.coin_attempts + 1, coin_error: why });
+         await move({ coin_attempts: tries, coin_error: why });
          return 'wait';
       }
       const until = Number(quote.body?.validTimestamp);
@@ -229,7 +243,7 @@ export const coinStep = async (svc: Svc, r: CoinRow, deps: CoinDeps): Promise<'a
             coin_state: 'coming',
             coin_quote_id: null,
             coin_quote_until: null,
-            coin_attempts: r.coin_attempts + 1,
+            coin_attempts: tries,
             coin_error: refusal
          });
       return 'wait';
@@ -274,6 +288,11 @@ export const coinStep = async (svc: Svc, r: CoinRow, deps: CoinDeps): Promise<'a
    if (state === 'changed') {
       if (r.coin_attempts >= MAX_TRIES) return person(r.coin_error ?? 'Binance refused three times.');
       const amount = moveAmount(Number(r.coin_usdt));
+      // Changing is allowed at once, moving is not: Binance freezes the worth of a deposit until it has all its confirmations
+      // ("temporarily frozen … automatically unfrozen", seen 2027-01-02). So it is not asked before the deposit is free.
+      const seen = await deps.call('GET', '/sapi/v1/capital/deposit/hisrec', { coin: 'USDC', txId: String(r.tx_hash) });
+      if (seen.status === 0) return 'wait';
+      if (heldBack(seen.body, r)) return r.locked_at && now - Date.parse(r.locked_at) > FROZEN_LONG ? person('frozen') : 'wait';
       const spot = await freeIn(deps.call, '/sapi/v3/asset/getUserAsset');
       if (spot === null) return 'wait';
       if (spot + 1e-9 < Number(amount)) {

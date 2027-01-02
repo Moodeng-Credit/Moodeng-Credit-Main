@@ -26,7 +26,7 @@ type Deposit = { tx: string; amount: number };
 export const smallDeposit = (body: unknown): Deposit | null => {
    for (const d of (Array.isArray(body) ? body : []) as Array<Record<string, unknown>>) {
       const amount = Number(d.amount);
-      if (d.coin !== 'USDC' || String(d.network ?? '').toUpperCase() !== 'BASE' || Number(d.status) !== 1) continue;
+      if (d.coin !== 'USDC' || String(d.network ?? '').toUpperCase() !== 'BASE' || ![1, 6].includes(Number(d.status))) continue;
       if (amount >= TRY_LEAST && amount <= TRY_MOST && d.txId) return { tx: String(d.txId), amount };
    }
    return null;
