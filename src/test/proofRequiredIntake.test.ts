@@ -132,6 +132,16 @@ describe('proof required at the income cards', () => {
       expect(container.querySelector('[data-testid=chances-meter]')?.getAttribute('data-zone')).toBe('ok');
    });
 
+   it('a history sent but not read (reader off), then a reload: the history step is not shown again', async () => {
+      gate.state = { ...STRICT, open_id: 's', history_in: true };
+      gate.proof = 'readable';
+      await mount(flow());
+      await settle(450);
+      expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'gcash', { files: [], skipped: true });
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
+   });
+
    it('a statement not due any more (after "payslip instead"): still no skip on the proof card', async () => {
       gate.state = { ...STRICT, stale: false, last_at: '2026-12-01T01:00:00Z' };
       await mount(flow());

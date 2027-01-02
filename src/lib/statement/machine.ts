@@ -19,6 +19,8 @@ export type StatementState = {
    test: boolean;
    /** Proof required at registration (switch proof_required, migration 20261202070000). Missing = off (today). */
    proof_required: boolean;
+   /** A history was sent and could not be read (Gemini off, migration 20270103221000): don't ask for it again. */
+   history_in?: boolean;
 };
 export type Context = 'registration' | 'loan_request';
 export type DocKind = 'home' | 'receipt' | 'qr' | 'id' | 'payslip' | 'bill' | 'other';
@@ -59,7 +61,8 @@ export const parseStatementState = (raw: unknown): StatementState | null => {
       refresh_days: n(r.refresh_days, 30),
       open_id: typeof r.open_id === 'string' ? r.open_id : null,
       test: r.test === true,
-      proof_required: r.proof_required === true
+      proof_required: r.proof_required === true,
+      ...(r.history_in === true ? { history_in: true } : {})
    };
 };
 
