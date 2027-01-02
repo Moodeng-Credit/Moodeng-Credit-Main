@@ -100,7 +100,7 @@ export const HOWTO = {
                {
                   pic: 'menu',
                   en: 'Open GCash. Tap Transactions or Activity, not Inbox',
-                  fil: 'Buksan ang GCash. I-tap ang Transactions o Activity, hindi ang Inbox'
+                  fil: 'Buksan ang GCash. I-tap ang Transactions o Activity, hindi Inbox'
                },
                {
                   pic: 'menu',
@@ -145,7 +145,7 @@ export const HOWTO = {
                {
                   pic: 'menu',
                   en: 'Open GCash. Tap Transactions, not Inbox',
-                  fil: 'Buksan ang GCash. I-tap ang Transactions, hindi ang Inbox'
+                  fil: 'Buksan ang GCash. I-tap ang Transactions, hindi Inbox'
                },
                {
                   pic: 'range',
