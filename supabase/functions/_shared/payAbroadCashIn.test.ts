@@ -213,11 +213,27 @@ Deno.test('the test only reads, and shows no whole address', async () => {
    assertEquals([got.address, got.deposit?.counts, got.moves?.ok], ['…bcde', 'in', false]);
 });
 
-Deno.test('credited but not free to withdraw (6): it is changed at once, nobody waits for 1', async () => {
+Deno.test('credited but not free (6): changed at once, moved only when it is free, and nothing is asked in between', async () => {
+   let status = 6;
    const r = row();
-   const w = world(r, { ...GOOD, 'GET deposit/hisrec': ok([{ ...DEPOSIT[0], status: 6 }]) });
+   const w = world(r, { ...GOOD, 'GET deposit/hisrec': () => ok([{ ...DEPOSIT[0], status }]) });
+   for (let i = 0; i < 40; i += 1) {
+      await coinTick(w.svc, w.deps);
+      w.later(60_000);
+   }
+   assertEquals([r.coin_state, r.coin_attempts, r.coin_person_at], ['changed', 0, null]);
+   assertEquals([w.asked.includes('POST asset/transfer'), w.asked.filter((x) => x === 'POST convert/acceptQuote').length], [false, 1]);
+   status = 1;
    await coinTick(w.svc, w.deps);
    assertEquals([r.coin_state, w.said.ready], ['ready', 1]);
+   // Two hours frozen: a person is called, once.
+   const long = row();
+   const l = world(long, { ...GOOD, 'GET deposit/hisrec': ok([{ ...DEPOSIT[0], status: 6 }]) });
+   await coinTick(l.svc, l.deps);
+   l.later(121 * 60_000);
+   await coinTick(l.svc, l.deps);
+   await coinTick(l.svc, l.deps);
+   assertEquals(l.said.stuck, ['frozen']);
 });
 
 Deno.test('a no while it is held back costs no try: it goes on by itself, and only after 30 minutes a person is called', async () => {

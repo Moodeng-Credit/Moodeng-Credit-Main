@@ -167,7 +167,8 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
                </>
             ) : (
                <p className="abroad-next" data-testid="cash-coins">
-                  {who} sent their USDC. It is being changed to USDT in your Binance by itself, usually in 2 or 3 minutes. Nothing to do yet. Telegram tells you when you can sell.
+                  {who} sent their USDC. It is changed to USDT in your Binance by itself, and moved to Funding when Binance frees the deposit: that can take more than half
+                  an hour. Nothing to do yet. Telegram tells you when you can sell.
                </p>
             )
          ) : null}

@@ -51,6 +51,8 @@ export const LEAST_RATE = 0.995;
 const MINUTE = 60_000;
 /** A deposit on Base is there in about a minute. After this a person looks. */
 const DEPOSIT_LATE = 30 * MINUTE;
+/** Binance keeps a deposit frozen for a good half hour or more. After this a person looks. */
+const FROZEN_LONG = 120 * MINUTE;
 
 // --- reading Binance's answers (pure) ---------------------------------------------------------------------------------
 
@@ -125,6 +127,7 @@ export const clearNo = (a: Answer): string | null => {
 export const coinWhy = (why: string): string => {
    if (why.startsWith('-1002') || why.startsWith('-2015'))
       return 'The Binance key may not do this. Check its boxes: Spot trading and Permits Universal Transfer.';
+   if (why === 'frozen') return 'The USDC is changed to USDT, but Binance still keeps the deposit frozen after 2 hours.';
    if (why === 'late') return 'The USDC was sent, but Binance does not show the deposit after 30 minutes.';
    if (why === 'wrong') return 'Binance shows this deposit with another amount or state than what was sent.';
    if (why === 'no_usdt') return 'The USDC was changed, but the USDT is in neither the Spot nor the Funding wallet.';
@@ -285,6 +288,11 @@ export const coinStep = async (svc: Svc, r: CoinRow, deps: CoinDeps): Promise<'a
    if (state === 'changed') {
       if (r.coin_attempts >= MAX_TRIES) return person(r.coin_error ?? 'Binance refused three times.');
       const amount = moveAmount(Number(r.coin_usdt));
+      // Changing is allowed at once, moving is not: Binance freezes the worth of a deposit until it has all its confirmations
+      // ("temporarily frozen … automatically unfrozen", seen 2027-01-02). So it is not asked before the deposit is free.
+      const seen = await deps.call('GET', '/sapi/v1/capital/deposit/hisrec', { coin: 'USDC', txId: String(r.tx_hash) });
+      if (seen.status === 0) return 'wait';
+      if (heldBack(seen.body, r)) return r.locked_at && now - Date.parse(r.locked_at) > FROZEN_LONG ? person('frozen') : 'wait';
       const spot = await freeIn(deps.call, '/sapi/v3/asset/getUserAsset');
       if (spot === null) return 'wait';
       if (spot + 1e-9 < Number(amount)) {
