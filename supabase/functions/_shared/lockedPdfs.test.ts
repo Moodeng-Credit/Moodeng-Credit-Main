@@ -6,7 +6,7 @@ import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
-const { asOpened, chatPasswords, howOpened, isLocked, openedPdf, openPathOf, openStoredPdfs, withoutPassword } = await import('./lockedPdfs.ts');
+const { asOpened, chatPasswords, howOpened, isLocked, onePagePdfs, openedPdf, openPathOf, openStoredPdfs, withoutPassword } = await import('./lockedPdfs.ts');
 const { askPdfPassword, tryChatPassword } = await import('./lockedPdfChat.ts');
 const { proofPasswordDeps, tryProofPdfPassword } = await import('./proofPdfPassword.ts');
 
@@ -109,6 +109,20 @@ Deno.test('the copy has the same pages and needs no password; a wrong password g
    assert(text.includes('5,000.00'), text);
    assertEquals(await withoutPassword(locked, 'nope1234'), null);
    assertEquals(openPathOf('a/b/x.PDF'), 'a/b/x.open.pdf');
+});
+
+Deno.test('the same page comes out as the same file every time: an answer is found by the file', async () => {
+   const { PDFDocument } = await import('npm:@cantoo/pdf-lib@2.11.1');
+   const made = await PDFDocument.create();
+   for (const words of ['page one', 'page two']) made.addPage([300, 300]).drawText(words);
+   const bytes = await made.save();
+   const first = await onePagePdfs(bytes, undefined, 2);
+   // A time stamp in a PDF counts in seconds.
+   await new Promise((r) => setTimeout(r, 1100));
+   const second = await onePagePdfs(bytes, undefined, 2);
+   assertEquals(first?.length, 2);
+   assertEquals(second, first);
+   assert(first![0].join() !== first![1].join(), 'two pages are two files');
 });
 
 Deno.test('a file is read from its copy only when it is locked and the copy is open; else it comes back as it is', async () => {
