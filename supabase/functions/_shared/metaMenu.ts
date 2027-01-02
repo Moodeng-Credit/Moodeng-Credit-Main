@@ -18,8 +18,8 @@ import { extractMessengerCodes } from './messengerCodes.ts';
 import { META_PAGE_ID } from './metaMessenger.ts';
 import type { BotLocale } from './messengerSupport.ts';
 
-export type MenuAction = 'get_started' | 'menu' | 'verify' | 'borrow' | 'language' | 'lang_en' | 'lang_fil';
-const ACTIONS: MenuAction[] = ['get_started', 'menu', 'verify', 'borrow', 'language', 'lang_en', 'lang_fil'];
+export type MenuAction = 'get_started' | 'menu' | 'repay' | 'verify' | 'borrow' | 'language' | 'lang_en' | 'lang_fil';
+const ACTIONS: MenuAction[] = ['get_started', 'menu', 'repay', 'verify', 'borrow', 'language', 'lang_en', 'lang_fil'];
 
 const PREFIX = 'MDNG_MENU:';
 export const menuPayload = (action: MenuAction) => `${PREFIX}${action}`;
@@ -56,6 +56,7 @@ export const menuActionFor = (tap: { payload?: string | null; title?: string | n
    if (!title) return null;
    if (/^(get started|magsimula|start)$/.test(title)) return 'get_started';
    if (/^(menu|menu help|help|main menu|back to menu)$/.test(title)) return 'menu';
+   if (/\brepay\b|\bmagbayad ng loan\b/.test(title)) return 'repay';
    if (/\bverify\b|\bmag verify\b/.test(title)) return 'verify';
    if (/\bborrow\b|\bumutang\b|\bmanghiram\b/.test(title)) return 'borrow';
    if (/^english$/.test(title)) return 'lang_en';
@@ -131,9 +132,9 @@ export const metaTaps = (body: unknown, now = Date.now()): MetaTap[] => {
 
 // ---------------------------------------------------------------------------------------------------
 // The buttons under the menu message, in English and Filipino.
-const MENU_TITLES: Record<BotLocale, { verify: string; borrow: string; language: string }> = {
-   en: { verify: '✅ How do I verify?', borrow: '📝 How to borrow', language: '🌐 Language' },
-   fil: { verify: '✅ Paano mag-verify?', borrow: '📝 Paano umutang', language: '🌐 Wika' }
+const MENU_TITLES: Record<BotLocale, { repay: string; verify: string; borrow: string; language: string }> = {
+   en: { repay: '💸 Repay my loan', verify: '✅ How do I verify?', borrow: '📝 How to borrow', language: '🌐 Language' },
+   fil: { repay: '💸 Magbayad ng loan', verify: '✅ Paano mag-verify?', borrow: '📝 Paano umutang', language: '🌐 Wika' }
 };
 
 /**
@@ -166,10 +167,19 @@ const MENU_TEXT: Record<BotLocale, { welcome: (name: string | null) => string; m
 /** What the bot sends: text with quick replies, the row of buttons above the message box. */
 export type MenuContent = { text: string; quickReplies: string[] };
 
-/** The menu: its text and three quick replies (the welcome when `greet`). Pure. */
-export const menuContent = (locale: BotLocale, greet: { name: string | null } | null = null): MenuContent => ({
+/**
+ * The menu: its text and three quick replies (the welcome when `greet`). Somebody who `owes` gets "Repay my loan" first
+ * instead of "How do I verify?": they are past that. Pure.
+ */
+export const menuContent = (locale: BotLocale, greet: { name: string | null } | null = null, owes = false): MenuContent => ({
    text: greet ? MENU_TEXT[locale].welcome(greet.name) : MENU_TEXT[locale].menu,
-   quickReplies: [MENU_TITLES[locale].verify, MENU_TITLES[locale].borrow, MENU_TITLES[locale].language]
+   quickReplies: [owes ? MENU_TITLES[locale].repay : MENU_TITLES[locale].verify, MENU_TITLES[locale].borrow, MENU_TITLES[locale].language]
+});
+
+/** Under the repay answer (repayMenu.ts), for somebody with an open loan: the rest of the menu. Pure. */
+export const afterRepayContent = (locale: BotLocale): MenuContent => ({
+   text: locale === 'fil' ? 'May iba ka pang kailangan?' : 'Need something else?',
+   quickReplies: [MENU_TITLES[locale].borrow, MENU_TITLES[locale].language]
 });
 
 const LANGUAGE_REPLIES = ['English', 'Filipino'];
@@ -186,6 +196,7 @@ export const quickReplyAction = (title: string | null | undefined): MenuAction |
    if (!t) return null;
    for (const locale of ['en', 'fil'] as const) {
       const m = MENU_TITLES[locale];
+      if (t === m.repay) return 'repay';
       if (t === m.verify) return 'verify';
       if (t === m.borrow) return 'borrow';
       if (t === m.language) return 'language';
