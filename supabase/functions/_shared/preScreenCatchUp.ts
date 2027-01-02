@@ -55,15 +55,18 @@ export const catchUpKind = (r: CatchUpRow, now: number): CatchUpKind | null => {
 };
 
 /** Grade it again in its own kyc-cross-check call (a grade can take minutes; this run can't wait for it). */
-const fireRegrade = (id: string) => {
+const callRegrade = (id: string): Promise<Response> => {
    const base = Deno.env.get('SUPABASE_URL') ?? '';
    const token = Deno.env.get('ADMIN_API_TOKEN') ?? '';
-   const run = fetch(`${base}/functions/v1/kyc-cross-check`, {
+   return fetch(`${base}/functions/v1/kyc-cross-check`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
       body: JSON.stringify({ prescreen: id }),
       signal: AbortSignal.timeout(140_000)
-   })
+   });
+};
+const fireRegrade = (id: string) => {
+   const run = callRegrade(id)
       .then(async (r) => {
          if (!r.ok) console.error('prescreen catch-up: regrade call', id, r.status, (await r.text().catch(() => '')).slice(0, 200));
          else await r.body?.cancel();
@@ -129,28 +132,76 @@ export async function preScreenCatchUp(svc: SupabaseClient, opts: { dry?: boolea
 export const WAKE_GAP_MS = 5 * MIN;
 /** The sweep asks too, for a wake that never came. */
 const ASK_AGAIN_MS = 55 * MIN;
-const PER_WAKE = 8;
-/** Sent, not scored, not decided, and not started a moment ago. How often it was tried does not matter: waiting is no failure. Pure. */
+/** Graded one after the other: several heavy grades close together run a worker out of memory (546, seen 2027-01-02). The next wake takes the rest. */
+const PER_WAKE = 3;
+/**
+ * Sent, not scored, not decided, not started a moment ago, and with a try left. Waiting uses up no try, a crash does: a sign-up too big for a
+ * worker stops after MAX_TRIES and is on the nightly list (gaveUpRows). Pure.
+ */
 export const waitsForScore = (r: CatchUpRow, now: number, gap = WAKE_GAP_MS): boolean =>
    r.status === 'sent' &&
    !r.team_decision &&
+   (r.ai_retries ?? 0) < MAX_TRIES &&
    now - Date.parse(r.created_at) <= CATCH_UP_DAYS * DAY &&
    olderThan(r.sent_at ?? r.created_at, WAKE_GAP_MS, now) &&
    (!r.ai_retried_at || olderThan(r.ai_retried_at, gap, now));
 
+/** What a grade that was asked for came to: does it wait for Claude's batch? Throws when there was no good answer (546, another 5xx, a timeout). */
+const askRegrade = async (id: string): Promise<{ waits?: boolean }> => {
+   const r = await callRegrade(id);
+   if (!r.ok) throw new Error(`${r.status}: ${(await r.text().catch(() => '')).slice(0, 200)}`);
+   return (await r.json()) as { waits?: boolean };
+};
+
+/**
+ * One claimed sign-up graded again. The try is counted right before the call, so a run that is killed has used it, and one that never
+ * started has not; the time is set again too, or a wake during a long chain would start the same one twice. It is given back when the
+ * grade waits for Claude or is there. Never throws.
+ */
+const gradeClaimed = async (svc: SupabaseClient, r: CatchUpRow, claimedAt: string, clock: () => number, ask: (id: string) => Promise<{ waits?: boolean }>): Promise<void> => {
+   try {
+      const startedAt = new Date(clock()).toISOString();
+      const tries = (r.ai_retries ?? 0) + 1;
+      const { data: mine } = await svc
+         .from('pre_screenings')
+         .update({ ai_retries: tries, ai_retried_at: startedAt })
+         .eq('id', r.id)
+         .eq('status', 'sent')
+         .is('team_decision', null)
+         .eq('ai_retried_at', claimedAt)
+         .select('id')
+         .maybeSingle();
+      if (!mine) return;
+      let waits = false;
+      try {
+         waits = (await ask(r.id))?.waits === true;
+      } catch (err) {
+         console.error('sign-up that waits for Claude: the grade did not answer', r.id, err instanceof Error ? err.message : err);
+      }
+      if (!waits) {
+         const { data: after } = await svc.from('pre_screenings').select('status').eq('id', r.id).maybeSingle();
+         if ((after as { status?: string } | null)?.status !== 'graded') return;
+      }
+      // Only while nobody else has started it since.
+      await svc.from('pre_screenings').update({ ai_retries: tries - 1 }).eq('id', r.id).eq('ai_retried_at', startedAt).eq('ai_retries', tries);
+   } catch (err) {
+      console.error('sign-up that waits for Claude: not graded', r.id, err instanceof Error ? err.message : err);
+   }
+};
+
 /**
  * The sign-ups that wait for Claude's score (signupGrader.ts) are graded again: an answered question gives the score, one that is not
  * answered stays in the line and the row stays as it is. From {"claude_wake": true}, which the batch calls after it saved, and from the
- * sweep above. `dry` only counts. Never throws.
+ * sweep above. They run one after the other in the background. `dry` only counts. Never throws.
  */
 export async function wakeSignups(
    svc: SupabaseClient,
-   opts: { dry?: boolean; now?: number; gap?: number; fire?: (id: string) => void } = {}
+   opts: { dry?: boolean; now?: number; gap?: number; ask?: (id: string) => Promise<{ waits?: boolean }> } = {}
 ): Promise<{ signups: number; signups_error?: string }> {
    const now = opts.now ?? Date.now();
-   let signups = 0;
+   const claimed: CatchUpRow[] = [];
    try {
-      if (!(await claudeScores(svc))) return { signups };
+      if (!(await claudeScores(svc))) return { signups: 0 };
       const { data, error } = await svc
          .from('pre_screenings')
          .select(CATCH_UP_FIELDS)
@@ -162,19 +213,23 @@ export async function wakeSignups(
       if (error) throw new Error(error.message);
       const due = ((data ?? []) as CatchUpRow[]).filter((r) => waitsForScore(r, now, opts.gap)).slice(0, PER_WAKE);
       if (opts.dry) return { signups: due.length };
+      const claimedAt = new Date(now).toISOString();
       for (const r of due) {
          // Claimed first: of two wakes at the same moment only one gets the row.
-         const claim = svc.from('pre_screenings').update({ ai_retried_at: new Date(now).toISOString() }).eq('id', r.id).eq('status', 'sent').is('team_decision', null);
+         const claim = svc.from('pre_screenings').update({ ai_retried_at: claimedAt }).eq('id', r.id).eq('status', 'sent').is('team_decision', null);
          const { data: mine } = await (r.ai_retried_at ? claim.eq('ai_retried_at', r.ai_retried_at) : claim.is('ai_retried_at', null)).select('id').maybeSingle();
-         if (!mine) continue;
-         (opts.fire ?? fireRegrade)(r.id);
-         signups += 1;
+         if (mine) claimed.push(r);
       }
-      return { signups };
+      const chain = (async () => {
+         for (const r of claimed) await gradeClaimed(svc, r, claimedAt, () => (opts.now === undefined ? Date.now() : now), opts.ask ?? askRegrade);
+      })();
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(chain);
+      else await chain;
+      return { signups: claimed.length };
    } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
       console.error('sign-ups that wait for Claude: not started', why);
-      return { signups, signups_error: why };
+      return { signups: claimed.length, signups_error: why };
    }
 }
 
