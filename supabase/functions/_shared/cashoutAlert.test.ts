@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { buildCashoutAlert, describeWho } from './cashoutAlert.ts';
+import { buildCashoutAlert, cashoutWay, describeWho } from './cashoutAlert.ts';
 
 const USER_ID = 'c4d2e860-bad9-41e4-9205-d7a23f7e0818';
 
@@ -27,6 +27,11 @@ Deno.test('cash-out alert: amount, who, how, where, when in Bangkok', () => {
          `User ID: ${USER_ID}`
       ].join('\n')
    );
+});
+
+Deno.test('cash-out alert: the bank way has one name for the team', () => {
+   assertEquals(cashoutWay('BDO via Stableyard'), 'Straight to your bank (Stableyard), BDO');
+   assertEquals(cashoutWay('PDAX'), 'PDAX');
 });
 
 Deno.test('cash-out alert: falls back to email, then unknown', () => {

@@ -7,6 +7,7 @@
 //      public.cashout_checkins and shown on /admin/user/:id.
 // The words, the reply parser and the team lines live here (pure, tested in cashoutCheckin.test.ts); the
 // sending, polling and DB work is in cashoutCheckinRun.ts.
+import { cashoutWay } from './cashoutAlert.ts';
 
 export type CheckinLang = 'en' | 'fil';
 export type CheckinAnswer = 'yes' | 'not_yet' | 'trouble' | 'other';
@@ -111,12 +112,12 @@ export const checkinReplyTeamLine = (a: {
 }) => {
    const head = a.answer === 'not_yet' || a.answer === 'trouble' ? '🚨 Cash-out check-in: needs help' : '💬 Cash-out check-in reply';
    const said = a.text?.trim() ? `\n“${a.text.trim().slice(0, 300)}”` : '';
-   return `${head}\n${a.who}: ${ANSWER_LABEL[a.answer]} · replied in ${formatMinutes(a.minutes)} on ${a.channel}\nCash-out: ${money(a.amount)} via ${a.exchange ?? '—'}${said}`;
+   return `${head}\n${a.who}: ${ANSWER_LABEL[a.answer]} · replied in ${formatMinutes(a.minutes)} on ${a.channel}\nCash-out: ${money(a.amount)} via ${a.exchange ? cashoutWay(a.exchange) : '—'}${said}`;
 };
 
 /** Team Telegram line after 24h of silence. */
 export const checkinNoReplyTeamLine = (a: { who: string; channel: string; amount: number; exchange: string | null }) =>
-   `🔕 Cash-out check-in: no reply in 24h\n${a.who} · asked on ${a.channel} · ${money(a.amount)} via ${a.exchange ?? '—'}`;
+   `🔕 Cash-out check-in: no reply in 24h\n${a.who} · asked on ${a.channel} · ${money(a.amount)} via ${a.exchange ? cashoutWay(a.exchange) : '—'}`;
 
 /** Quiet hours: only send between 08:00 and 21:59 Manila time. */
 export const isCheckinSendHour = (now = new Date()) => {

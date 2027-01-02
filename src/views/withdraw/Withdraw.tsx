@@ -58,6 +58,7 @@ import { rememberCashout, usedLastTime } from '@/lib/myApp';
 import { readKept, writeKept } from '@/lib/keptField';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
+import { estimateCost } from '@/lib/pesoCashOut';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import { CashoutGateError, startCashoutFaceCheck } from '@/lib/withdraw/cashoutFaceGate';
@@ -70,10 +71,12 @@ import { StepDoneFilm } from '@/views/dashboard/components/StepDoneFilm';
 import { DoneRow, GoldButton, Card as GoldCard, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltCashoutFlow from '@/views/indonesia/walt/WaltCashoutFlow';
 import { WaltIcon } from '@/views/indonesia/walt/waltUi';
+import BankPayoutFlow from '@/views/withdraw/BankPayoutFlow';
 import CashOutVideo from '@/views/withdraw/CashOutVideo';
 import type { VideoApp } from '@/views/withdraw/cashOutVideos';
 import CashOutAbroadCard from '@/views/withdraw/CashOutAbroadCard';
 import MayaCashoutFlow, { MayaIcon, useMayaEnabled } from '@/views/withdraw/MayaCashoutFlow';
+import { useBankPayoutAvailable } from '@/views/withdraw/useBankPayoutAvailable';
 
 import './withdraw-theme.css';
 import { RepayHelpRow } from '@/views/repay/RepayStory';
@@ -94,7 +97,8 @@ function track(event: string, props?: Record<string, unknown>) {
 type Screen = 'celebrate' | 'withdraw';
 // 'walt' = Indonesia track: to their saved Walt (Telegram wallet) address through Relay (WaltCashoutFlow).
 // 'maya' = Philippines: to their saved Maya address (USDC on Solana) through Relay (MayaCashoutFlow).
-type Provider = 'binance' | 'coinsph' | 'gcash' | 'pdax' | 'kraken' | 'coinbase' | 'walt' | 'maya';
+// 'bank' = Philippines: pesos straight to their bank account through Stableyard (BankPayoutFlow, switch peso_cashout).
+type Provider = 'binance' | 'coinsph' | 'gcash' | 'pdax' | 'kraken' | 'coinbase' | 'walt' | 'maya' | 'bank';
 
 // Indonesia-track borrowers (users.market = 'ID'). Preview: /withdraw-preview?market=id.
 function useIsIndo(isPreview: boolean) {
@@ -700,6 +704,17 @@ function CashoutBanner({ balanceLine, title }: { balanceLine: string; title: str
    );
 }
 
+/** What the bank cash-out costs, in pesos and dollars on a $20 loan. Without a real rate of these days: only the share. */
+function useBankCostLine(isPreview: boolean): string {
+   const { value, live } = useUsdcRate('php');
+   // /withdraw-preview?rate=58.5 shows the line with that rate, ?rate=none the line without one.
+   const asked = isPreview ? new URLSearchParams(window.location.search).get('rate') : null;
+   const rate = asked !== null ? Number(asked) || null : live ? value : null;
+   if (rate === null) return 'No other app · costs about 3% · a few minutes';
+   const cost = estimateCost(20, rate);
+   return `No other app · costs about ₱${cost.pesos} ($${cost.usd.toFixed(2)}) on $20 · a few minutes`;
+}
+
 function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) => void; onLater: () => void }) {
    const { spendable, walletConnected, isPreview, userId } = useWithdrawData();
    const walletAtSend = useWalletMadeAtSend();
@@ -710,6 +725,9 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
    const gcryptoFirst = !inEurope;
    // Send to Maya (USDC on Solana through Relay): only once the server switch opens it for this account.
    const mayaOn = useMayaEnabled(isPreview) && !isIndo;
+   // Straight to their bank account: only when the server says it is open and can pay out right now.
+   const bankOn = useBankPayoutAvailable(isPreview) && !isIndo;
+   const bankCost = useBankCostLine(isPreview);
    // No region/IP check here (deliberately removed): `useRegion()` is an IP-based guess, not
    // the user's actual location or nationality — a Filipino traveling or living abroad still
    // has working Coins.ph/GCash/PDAX accounts, and a client-side IP lookup routinely misreads
@@ -778,6 +796,16 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
          line1: 'Send USDC to Maya, sell for pesos there',
          line2: 'Fee ≈ $0.03 · a few seconds'
       },
+      bank: {
+         icon: (
+            <span className="flex size-[46px] items-center justify-center rounded-[12px] bg-[#6b55f7] text-white">
+               <Landmark aria-hidden="true" className="size-[26px]" strokeWidth={2} />
+            </span>
+         ),
+         name: 'Straight to your bank',
+         line1: 'Pesos land in your bank account',
+         line2: bankCost
+      },
       binance: {
          icon: <BinanceAppIcon className="w-[46px] h-[46px]" />,
          name: 'Binance',
@@ -788,7 +816,8 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
    const row = (id: Provider, extra?: Partial<PickerRowProps>) => <PickerRow {...rows[id]} onSelect={selectProvider} id={id} {...extra} />;
 
    // The app they cashed out to last time comes first (src/lib/myApp.ts); one tap away, today's whole list.
-   const offered: Provider[] = isIndo
+   // (A bank account is not an app: it is never offered as "the app you used last time".)
+   const offered: Exclude<Provider, 'bank'>[] = isIndo
       ? ['walt', 'binance']
       : [
            ...(inEurope ? (['kraken', 'coinbase'] as const) : []),
@@ -893,6 +922,8 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                      {COINS_PH_SUSPENDED && !gcryptoFirst && row('pdax')}
                      {row('gcash')}
                      {(!COINS_PH_SUSPENDED || gcryptoFirst) && row('pdax')}
+                     {/* Third, after the two cheapest: GCrypto and PDAX. */}
+                     {bankOn ? row('bank') : null}
                      {/* Maya is listed after PDAX and GCrypto (Nov 2026). */}
                      {mayaOn && row('maya')}
                      {/* Binance P2P is the hardest route, so it waits behind "More options". A paused Coins.ph
@@ -2722,7 +2753,8 @@ const PROVIDER_TITLES: Record<Provider, string> = {
    kraken: 'Cash out with Kraken',
    coinbase: 'Cash out with Coinbase',
    walt: 'Kirim ke Walt',
-   maya: 'Send to Maya'
+   maya: 'Send to Maya',
+   bank: 'Straight to your bank'
 };
 
 /* ─── Abroad: paid in local money to their own account (CashOutAbroadCard.tsx) ─── */
@@ -2736,6 +2768,13 @@ function MayaFlow({ onDone }: { onDone: () => void }) {
    const { isInstantWallet, isPreview, spendable, walletAddress, send } = useWithdrawData();
    const slides = useMoneySlide(isInstantWallet || isPreview);
    return <MayaCashoutFlow isPreview={isPreview} spendable={spendable} walletAddress={walletAddress} send={send} slides={slides} onDone={onDone} />;
+}
+
+/* ─── Philippines: pesos to their bank account through Stableyard ─── */
+// Its own "on its way" and "sent" screens, so no "on its way to your exchange" toast.
+function BankFlow({ onDone }: { onDone: () => void }) {
+   const { isPreview, userId, spendable, send } = useWithdrawData();
+   return <BankPayoutFlow isPreview={isPreview} userId={userId} spendable={spendable} send={send} onDone={onDone} />;
 }
 
 /* ─── Indonesia track: to Walt through Relay ─────────────────────── */
@@ -2783,6 +2822,8 @@ function WithdrawScreen({
                   <WaltFlow onDone={onDone} />
                ) : provider === 'maya' ? (
                   <MayaFlow onDone={onDone} />
+               ) : provider === 'bank' ? (
+                  <BankFlow onDone={onDone} />
                ) : provider === 'binance' ? (
                   <BinanceFlow onConfirmed={onConfirmed} onDone={onDone} />
                ) : provider === 'gcash' || provider === 'pdax' ? (
@@ -2814,12 +2855,14 @@ function WithdrawFlow() {
    const directWalt = new URLSearchParams(location.search).get('to') === 'walt';
    // /withdraw?to=maya opens Send to Maya (the face-check return lands here too).
    const directMaya = new URLSearchParams(location.search).get('to') === 'maya';
-   // Old links to the removed bank and bank-QR cash-outs (?to=bank, ?to=qr) just show the list.
+   // /withdraw?to=bank opens the cash-out to a bank account (the face-check return lands here too).
+   const directBank = new URLSearchParams(location.search).get('to') === 'bank';
+   // Old links to the removed bank-QR cash-out (?to=qr) just show the list.
    const openBefore = useMemo(() => readKept<Provider>(CASHOUT_OPEN_KEY), []);
-   const directOpen = directWalt || directMaya || openBefore !== null;
+   const directOpen = directWalt || directMaya || directBank || openBefore !== null;
    const [screen, setScreen] = useState<Screen>(directOpen ? 'withdraw' : 'celebrate');
    const [withdrawVisible, setWithdrawVisible] = useState(directOpen);
-   const [provider, setProvider] = useState<Provider>(directWalt ? 'walt' : directMaya ? 'maya' : (openBefore ?? 'pdax'));
+   const [provider, setProvider] = useState<Provider>(directWalt ? 'walt' : directMaya ? 'maya' : directBank ? 'bank' : (openBefore ?? 'pdax'));
    // Only a reload leaves this mark: going back to the list, or anywhere else, takes it away.
    useEffect(() => {
       if (screen !== 'withdraw') return undefined;
@@ -3011,7 +3054,14 @@ export default function Withdraw() {
                   navigate('/withdraw/face-check', {
                      state: {
                         url: gate.url,
-                        returnTo: exchange === 'Walt' ? '/withdraw?to=walt' : exchange === 'Maya' ? '/withdraw?to=maya' : '/withdraw'
+                        returnTo:
+                           exchange === 'Walt'
+                              ? '/withdraw?to=walt'
+                              : exchange === 'Maya'
+                                ? '/withdraw?to=maya'
+                                : exchange.endsWith(' via Stableyard')
+                                  ? '/withdraw?to=bank'
+                                  : '/withdraw'
                      }
                   });
                   return null;
