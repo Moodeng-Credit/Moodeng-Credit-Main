@@ -6,6 +6,7 @@
 import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { askedApp, type AskRow, askWaits, type BeforeCard, type Offer, offerFrom } from './payAbroadAsk.ts';
+import { hoursFor, moneyName, openNow } from './payAbroadPlace.ts';
 import { CURRENCY_OF_COUNTRY, findSellers } from './payAbroadRun.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -44,7 +45,11 @@ const placeOf = async (svc: Svc, userId: string, now: number): Promise<Place | n
       .order('last_seen_at', { ascending: false })
       .limit(1);
    const country = String(seen?.[0]?.country_iso ?? '').toUpperCase();
-   const fiat = CURRENCY_OF_COUNTRY[country];
+   // For every borrower since 2027-01-02 (the owner: "add this for all users"): people at home in the Philippines are
+   // offered pesos, with GCash and the other apps the money changers take. Paying in only: CURRENCY_OF_COUNTRY also
+   // feeds the cash-out card and the team's list of people abroad, and neither of those is opened to the Philippines.
+   // Switch: telegram_bot_settings pay_abroad_ph = off shuts the peso offer at home again, at once.
+   const fiat = country === 'PH' ? ((await getSetting(svc, 'pay_abroad_ph')) === 'off' ? undefined : 'PHP') : CURRENCY_OF_COUNTRY[country];
    return fiat ? { loanId: String(loan.id), owedUsd, country, fiat } : null;
 };
 
@@ -74,7 +79,13 @@ export const myChoice = async (svc: Svc, userId: string, now = Date.now()): Prom
       if (ask) return { state: 'asked', fiat: ask.fiat, app: ask.app, local: ask.local_amount == null ? null : Number(ask.local_amount) };
       const offer = await offerFor(place);
       if (!offer) return { state: 'none' };
-      return { state: 'offer', fiat: offer.fiat, apps: offer.apps.map((a) => ({ app: a.app, local: a.local })) };
+      return {
+         state: 'offer',
+         fiat: offer.fiat,
+         money: moneyName(offer.fiat),
+         hours: hoursFor(offer.fiat, now),
+         apps: offer.apps.map((a) => ({ app: a.app, local: a.local }))
+      };
    } catch (err) {
       console.warn('payAbroad choice', err instanceof Error ? err.message : err);
       return { state: 'none' };
@@ -87,6 +98,7 @@ const getSetting = async (svc: Svc, key: string): Promise<string | null> => {
 };
 
 const COUNTRY: Record<string, string> = {
+   PH: 'the Philippines',
    MO: 'Macau',
    HK: 'Hong Kong',
    AE: 'the Emirates',
@@ -113,9 +125,11 @@ export const askToPay = async (
    userId: string,
    app: unknown,
    now = Date.now()
-): Promise<{ ok: true } | { ok: false; why: 'nothing_to_pay' | 'not_offered' | 'error' }> => {
+): Promise<{ ok: true } | { ok: false; why: 'nothing_to_pay' | 'not_offered' | 'closed' | 'error' }> => {
    const place = await placeOf(svc, userId, now);
    if (!place) return { ok: false, why: 'nothing_to_pay' };
+   // Night where that money is used: nobody is there to take it, so nothing is started (payAbroadPlace.ts).
+   if (!openNow(place.fiat, now)) return { ok: false, why: 'closed' };
    if (await waitingAsk(svc, place.loanId, now)) return { ok: true };
    // Read again now: the ask is for what is on offer at this moment, not for what the screen showed a while ago.
    const offer = await offerFor(place);

@@ -202,6 +202,11 @@ export const filRepay: Record<string, string> = {
       'Pang-ngayong araw ang halaga. Makikita mo ang eksaktong halaga bago ka magpadala.',
    'Asking…': 'Hinihiling…',
    'Ask to pay this way': 'Hilingin na ganito magbayad',
+   'You pay in': 'Magbabayad ka gamit ang',
+   'Send it from an app you already use. A money changer takes it, and your loan is repaid.':
+      'Ipadala mula sa app na gamit mo na. Tatanggapin ito ng money changer, at mababayaran ang loan mo.',
+   'Open every day from 9 in the morning to 9 at night.': 'Bukas araw-araw mula 9 ng umaga hanggang 9 ng gabi.',
+   'It is night there now. Come back after 9 in the morning.': 'Gabi na roon ngayon. Bumalik pagkalipas ng 9 ng umaga.',
    'You asked to pay with': 'Hiniling mong magbayad gamit ang',
    'Our team sets it up by hand. At night it can take until the morning.':
       'Mano-mano itong inaayos ng team namin. Kapag gabi, puwedeng abutin hanggang umaga.',
