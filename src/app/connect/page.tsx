@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
-import { useMissingContactLines } from '@/components/ContactLinesCard';
+import { useMissingContactLines } from '@/hooks/useMissingContactLines';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
 import { useMustConnect } from '@/hooks/useMustConnect';
 import { fetchUser } from '@/store/slices/authSlice';

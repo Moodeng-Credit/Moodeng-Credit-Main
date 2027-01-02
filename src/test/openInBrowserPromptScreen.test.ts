@@ -3,9 +3,9 @@ import { act, createElement } from 'react';
 import posthog from 'posthog-js';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
+import OpenInBrowserPrompt, { OpenInBrowserScreen } from '@/components/OpenInBrowserPrompt';
 import { MORE_FILMS } from '@/components/waiting/moreFilms';
 
 type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -42,6 +42,9 @@ describe('OpenInBrowserPrompt', () => {
          await Promise.resolve();
       });
    };
+
+   // As App.tsx does at the start inside these browsers.
+   beforeAll(() => OpenInBrowserScreen.preload());
 
    beforeEach(() => {
       window.localStorage.clear();

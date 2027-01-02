@@ -2,14 +2,21 @@ import { useEffect, useState } from 'react';
 
 import posthog from 'posthog-js';
 
-import MenuGuide from '@/components/MenuGuide';
 import { detectInAppBrowser, SAFARI_HELP_EVENT } from '@/lib/inAppBrowser';
+import { lateComponent } from '@/lib/lateComponent';
+
+// Only for people inside one of these browsers: loaded at the start there, so it is in before anybody can tap.
+const MenuGuide = lateComponent(() => import('@/components/MenuGuide').then((m) => m.default));
 
 // "Open in Safari" anywhere in the app, inside Facebook's / Messenger's / Instagram's iPhone browser:
 // that browser drops the Safari link, so openInSafari asks for the ⋯ guide (MenuGuide) instead, the
 // two taps that do work. See openInSafari in src/lib/inAppBrowser.ts.
 export default function SafariHelpSheet() {
    const [open, setOpen] = useState<{ copied: boolean; url?: string } | null>(null);
+
+   useEffect(() => {
+      if (detectInAppBrowser().isInApp) void MenuGuide.preload();
+   }, []);
 
    useEffect(() => {
       const onHelp = (event: Event) => {

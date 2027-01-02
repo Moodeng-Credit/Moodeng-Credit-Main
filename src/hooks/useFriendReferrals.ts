@@ -1,18 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDispatch, useSelector } from 'react-redux';
 
 import {
-   clearPendingInvite,
    EMPTY_REWARDS,
    getMyInviteCode,
    getMyRewards,
    getVouchersBlockedByOverdue,
    hasAnyLoanRow,
-   isAccountNewerThanInvite,
-   readPendingInvite,
-   redeemFriendInvite,
    submitVoucherClaim,
    type VoucherBrand,
    type VoucherReward
@@ -170,35 +166,4 @@ export function useVouchersBlockedByOverdue(enabled = true) {
       staleTime: 0
    });
    return query.data === true;
-}
-
-/**
- * Credits a parked invite (from /invite/:code) once the visitor has an account. The code is cleared
- * on any definite answer from the server; network errors leave it for the next page load.
- */
-export function usePendingInviteRedemption() {
-   const queryClient = useQueryClient();
-   const userId = useSelector((state: RootState) => state.auth.user?.id);
-   const createdAt = useSelector((state: RootState) => state.auth.user?.createdAt);
-   const attemptedFor = useRef<string | null>(null);
-
-   useEffect(() => {
-      if (!userId || !createdAt || attemptedFor.current === userId || !isSupabaseBrowserConfigured()) return;
-      const invite = readPendingInvite();
-      if (!invite) return;
-
-      attemptedFor.current = userId;
-      if (!isAccountNewerThanInvite(createdAt, invite)) {
-         clearPendingInvite();
-         return;
-      }
-      redeemFriendInvite(invite.code)
-         .then(() => {
-            clearPendingInvite();
-            return queryClient.invalidateQueries({ queryKey: ['friend-referrals', 'rewards', userId] });
-         })
-         .catch(() => {
-            attemptedFor.current = null;
-         });
-   }, [createdAt, queryClient, userId]);
 }

@@ -96,6 +96,25 @@ describe('the first script', () => {
       expect([...reach('src/main.tsx').keys()].filter((f) => /JourneyNudge\.tsx$|NextStepCard\.tsx$|papersStep\.ts$/.test(f))).toEqual([]);
    });
 
+   // 2027-01-02: 31 KB of it was for some people only, and the next addition by anybody would have stopped the build check.
+   it.each([
+      ['what lies over the pages of somebody signed in', /\/(SignedInExtras|GuestAccountGate|AccountMergeGate|DuplicateAccountGate|OtherAccountCard|NewUserPauseGate)\.tsx$/],
+      ['the notices for somebody signed in', /\/(ExpiredLoanRequestNotifier|SocialContactRequiredNotifier|VerifiedCelebrationNotifier|KycDeclinedNotifier)\.tsx$/],
+      ['what only a lender sees', /\/(LenderFundingPrompt|LenderHomeScreenPushPrompt|LenderPopupShell)\.tsx$|loanNote\/fundingPopup\.ts$/],
+      ['the screens for Facebook\u2019s browser', /\/(InAppBrowserNotice|OpenInBrowserScreen|MenuGuide|BrowserBadge|LateFilm)\.tsx$/],
+      ['the contact card, the Indonesian pages and the friend rewards', /\/ContactLinesCard\.tsx$|views\/indonesia\/|hooks\/useFriendReferrals\.ts$/],
+      ['the made-up answers of the preview pages', /previewPages\.tsx$|creditRecordSample\.ts$|lib\/spinWheel\.ts$/]
+   ])('leaves out %s', (_what, files) => {
+      const seen = reach('src/main.tsx');
+      expect([...seen.keys()].filter((f) => files.test(f)).map((f) => way(seen, f))).toEqual([]);
+   });
+
+   it('asks for them at the start when this visit can need them, not after the page', () => {
+      const app = readFileSync('src/App.tsx', 'utf8');
+      const start = app.slice(app.indexOf('if (hasStoredSession()) {'), app.indexOf('function Layout('));
+      for (const part of ['SignedInExtras', 'InAppBrowserNotice', 'OpenInBrowserScreen']) expect(start).toContain(`void ${part}.preload()`);
+   });
+
    it('loads whatever uses a wallet with walletPage, which brings the wallet stack', () => {
       const wrong: string[] = [];
       let right = 0;

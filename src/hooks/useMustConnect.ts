@@ -1,6 +1,6 @@
 import { useSelector } from 'react-redux';
 
-import { useMissingContactLines } from '@/components/ContactLinesCard';
+import { useMissingContactLines } from '@/hooks/useMissingContactLines';
 
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 

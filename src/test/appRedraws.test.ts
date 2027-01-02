@@ -72,7 +72,7 @@ vi.mock('@/components/Loading', () => ({ default: nothing }));
 vi.mock('@/components/marketing/MarketingPageShell', () => ({ default: nothing }));
 vi.mock('@/components/NewUserPauseGate', () => ({ NewUserPauseGate: nothing, NewUserPauseScreen: nothing }));
 vi.mock('@/components/onboarding/JourneyNudgeHost', () => ({ JourneyNudgeHost: nothing }));
-vi.mock('@/components/OpenInBrowserPrompt', () => ({ default: nothing }));
+vi.mock('@/components/OpenInBrowserPrompt', () => ({ default: nothing, OpenInBrowserScreen: { preload: async () => undefined } }));
 vi.mock('@/components/SafariHelpSheet', () => ({ default: nothing }));
 vi.mock('@/components/SocialContactRequiredNotifier', () => ({ SocialContactRequiredNotifier: nothing }));
 vi.mock('@/components/verification/KycDeclinedNotifier', () => ({ KycDeclinedNotifier: nothing }));
@@ -82,7 +82,7 @@ vi.mock('@/components/verification/VerifiedCelebrationNotifier', () => ({ Verifi
 vi.mock('@/components/WalletStack', () => ({ WalletStack: ({ children }: { children?: unknown }) => children ?? null, WalletSync: nothing }));
 vi.mock('@/hooks/useCardSwitches', () => ({ useCardSwitchesLoader: nothing }));
 vi.mock('@/hooks/useEvidenceSwitches', () => ({ useEvidenceSwitchesLoader: nothing }));
-vi.mock('@/hooks/useFriendReferrals', async (original) => ({ ...(await original<object>()), usePendingInviteRedemption: nothing }));
+vi.mock('@/hooks/usePendingInviteRedemption', () => ({ usePendingInviteRedemption: nothing }));
 vi.mock('@/hooks/useMustConnect', () => ({ useMustConnect: () => false }));
 vi.mock('@/hooks/usePostLoginReturn', () => ({ usePostLoginReturn: nothing }));
 vi.mock('@/hooks/usePreloadNextPages', () => ({ usePreloadNextPages: nothing }));
