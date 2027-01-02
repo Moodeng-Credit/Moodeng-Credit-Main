@@ -110,7 +110,7 @@ describe('the borrower’s card', () => {
          [{ state: 'getting_ready', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'] }, 'Do not send anything yet.'],
          [{ state: 'time_up', id: 'o1' }, 'Do not send money now.'],
          [
-            { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15, hours: null },
+            { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 },
             'Tap only when you are at your phone'
          ],
          [{ state: 'checking', id: 'o1', fiat: 'MOP', local: 281.72, needsTap: false }, 'Do not pay again.'],
@@ -166,7 +166,7 @@ describe('the borrower’s card', () => {
 });
 
 describe('the ready check, the scam guard and a payment that needs a look', () => {
-   const READY: Card = { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15, hours: null };
+   const READY: Card = { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 };
 
    it('asks if they are at their phone before anything is bought, and tells the team on the tap', async () => {
       io.invoke.mockResolvedValue({ data: { ok: true }, error: null });
@@ -346,7 +346,6 @@ describe('the borrower’s own choice to pay in local money', () => {
       state: 'offer',
       fiat: 'MOP',
       money: 'Macau patacas (MOP$)',
-      hours: { open: true, from: 9, to: 21, time: 'Macau' },
       apps: [
          { app: 'M Pay', local: 281.72 },
          { app: 'Bank Transfer', local: 283.05 }
@@ -370,7 +369,6 @@ describe('the borrower’s own choice to pay in local money', () => {
          state: 'offer',
          fiat: 'PHP',
          money: 'Philippine pesos (₱)',
-         hours: { open: true, from: 9, to: 21, time: 'Philippine' },
          apps: [
             { app: 'Gcash', local: 1304.3 },
             { app: 'Banco De Oro (BDO)', local: 1310 },
@@ -388,45 +386,26 @@ describe('the borrower’s own choice to pay in local money', () => {
       expect(payAppLogo('Banco De Oro (BDO)')).toBeNull();
    });
 
-   it('says which money it is by its full name, and when this way works', async () => {
+   it('says which money it is by its full name', async () => {
       await show(h(PayAbroadCard, { preview: OFFER }));
       expect(text('[data-testid="pay-abroad-money"]')).toContain('You pay in');
       expect(text('[data-testid="pay-abroad-money"]')).toContain('Macau patacas (MOP$)');
-      expect(text('[data-testid="pay-abroad-hours"]')).toContain('Open every day from 9 in the morning to 9 at night.');
-      expect(text('[data-testid="pay-abroad-hours"]')).toContain('(Macau time)');
-      expect(box.querySelector('[data-testid="pay-abroad-closed"]')).toBeNull();
    });
 
-   it('at night where that money is used there is no button, only when to come back', async () => {
-      const night: Card = { ...OFFER, hours: { open: false, from: 9, to: 21, time: 'Macau' } } as Card;
-      await show(h(PayAbroadCard, { preview: night, key: 'night' }));
-      expect(box.querySelector('[data-testid="pay-abroad-ask"]')).toBeNull();
-      expect(text('[data-testid="pay-abroad-closed"]')).toBe('It is night there now. Come back after 9 in the morning.');
-      // The amounts still show: they can see what it will be.
-      expect(box.querySelectorAll('[role="radio"]').length).toBe(2);
-      // The same for the ready step of an order that is waiting.
-      await show(
-         h(PayAbroadCard, {
-            key: 'ready-night',
-            preview: {
-               state: 'ready_check',
-               id: 'o1',
-               fiat: 'MOP',
-               local: 281.72,
-               apps: ['M Pay'],
-               minutes: 15,
-               hours: { open: false, from: 9, to: 21, time: 'Macau' }
-            }
-         })
-      );
-      expect(box.querySelector('[data-testid="pay-abroad-ready"]')).toBeNull();
-      expect(text('[data-testid="pay-abroad-closed"]')).toContain('Come back after 9 in the morning.');
+   it('day and night: message us first, and the button is always there', async () => {
+      await show(h(PayAbroadCard, { preview: OFFER, key: 'any-hour' }));
+      expect(text('[data-testid="pay-abroad-message-first"]')).toContain('it only works when we are here');
+      expect(box.querySelector('[data-testid="pay-abroad-message-first"] [data-testid="pay-abroad-talk"]')).not.toBeNull();
+      expect(box.querySelector('[data-testid="pay-abroad-ask"]')).not.toBeNull();
+      // The ready step: first our answer, then the tap.
+      await show(h(PayAbroadCard, { preview: { state: 'ready_check', id: 'o1', fiat: 'MOP', local: 281.72, apps: ['M Pay'], minutes: 15 }, key: 'ready-any-hour' }));
+      expect(box.textContent).toContain('Wait until one of us answers you there');
+      expect(box.querySelector('[data-testid="pay-abroad-ready"]')).not.toBeNull();
    });
 
-   it('a currency with no hours kept, or an older answer of the server, shows no hours and keeps the button', async () => {
+   it('an older answer of the server without the name of the money keeps the button', async () => {
       const plain = { state: 'offer', fiat: 'USD', apps: [{ app: 'Zelle', local: 38.6 }] } as unknown as Card;
       await show(h(PayAbroadCard, { preview: plain, key: 'plain' }));
-      expect(box.querySelector('[data-testid="pay-abroad-hours"]')).toBeNull();
       expect(box.querySelector('[data-testid="pay-abroad-money"]')).toBeNull();
       expect(box.querySelector('[data-testid="pay-abroad-ask"]')).not.toBeNull();
    });

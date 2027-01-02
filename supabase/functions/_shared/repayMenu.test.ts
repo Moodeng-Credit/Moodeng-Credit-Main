@@ -6,13 +6,12 @@ import { repayReply, runningFrom } from './repayMenu.ts';
 
 const loan = { owed: 20, due: '2027-01-15T00:00:00Z', timeZone: null };
 const now = Date.parse('2027-01-14T11:40:00Z');
-const hours = { open: true, from: 9, to: 21, time: 'Philippine' };
-const pesos: BeforeCard = { state: 'offer', fiat: 'PHP', money: 'Philippine pesos (₱)', hours, apps: [{ app: 'Maya', local: 1290 }, { app: 'Gcash', local: 1300 }] };
+const pesos: BeforeCard = { state: 'offer', fiat: 'PHP', money: 'Philippine pesos (₱)', apps: [{ app: 'Maya', local: 1290 }, { app: 'Gcash', local: 1300 }] };
 const none: BeforeCard = { state: 'none' };
 
-Deno.test('due tomorrow, pesos on offer: what they owe, GCash steps with the hours, then USDC, and three buttons', () => {
+Deno.test('due tomorrow, pesos on offer: what they owe, GCash steps, then USDC, and three buttons', () => {
    const r = repayReply({ loan, choice: pesos, running: null }, 'en', 'Ana', now);
-   for (const part of ['Hi Ana! You have $20 to pay back by Jan 15.', 'Philippine pesos (₱) with GCash', 'Pay with the money you have here', 'Ask to pay this way', '9 AM to 9 PM (Philippine time)', 'GCrypto or PDAX', 'never send them in a chat']) assertStringIncludes(r.text, part);
+   for (const part of ['Hi Ana! You have $20 to pay back by Jan 15.', 'Philippine pesos (₱) with GCash', 'Pay with the money you have here', 'Ask to pay this way', 'wait until one of us answers', 'GCrypto or PDAX', 'never send them in a chat']) assertStringIncludes(r.text, part);
    assertEquals(r.buttons.map((b) => [b.title, b.url.split('?')[0]]), [
       ['Repay now', 'https://moodeng.app/repay'],
       ['GCrypto guide', 'https://moodeng.app/gcrypto/20'],
@@ -20,10 +19,11 @@ Deno.test('due tomorrow, pesos on offer: what they owe, GCash steps with the hou
    ]);
 });
 
-Deno.test('at night the card is shut: it says when it opens, and never that it is open', () => {
-   const r = repayReply({ loan, choice: { ...pesos, hours: { ...hours, open: false } } as BeforeCard, running: null }, 'en', null, now);
-   assertStringIncludes(r.text, 'Closed for the night. Open again at 9 AM');
-   assertEquals(r.text.includes('Open every day'), false);
+Deno.test('no opening hours: it is never said to be closed, and they say hi first in both languages', () => {
+   for (const locale of ['en', 'fil'] as const) {
+      const r = repayReply({ loan, choice: pesos, running: null, cashOnly: true }, locale, null, now);
+      assertEquals([/9 AM|closed|sarado/i.test(r.text), /say hi here|mag-hi muna/i.test(r.text)], [false, true], locale);
+   }
 });
 
 Deno.test('the new way is not named when their Repay page does not offer it now', () => {

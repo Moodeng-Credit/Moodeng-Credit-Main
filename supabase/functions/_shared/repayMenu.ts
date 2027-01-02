@@ -5,7 +5,7 @@
 // So for somebody with an open loan, the menu answers with what they owe and every way they can pay RIGHT NOW, read from
 // the same place as their Repay page, and a card with the buttons (a card stays in the chat; the row of quick replies is
 // gone with the next message):
-//   - the money they have where they are (pesos by GCash, ...): "Pay with the money you have here" on Repay, and its hours.
+//   - the money they have where they are (pesos by GCash, ...): "Pay with the money you have here" on Repay.
 //     Said only when their Repay page really offers it at this moment (payAbroadAskRun.ts, myChoice);
 //   - USDC from GCrypto or PDAX, with the guide of each, filled in with their amount. Not while the switch is on "cash only"
 //     (payAbroadAskRun.ts, cashOnly) and they can pay in their own money.
@@ -37,7 +37,6 @@ export const runningFrom = (orders: OrderLook[], now = Date.now()): Running => {
    return null;
 };
 
-const hoursFil = (place: string) => (place === 'Philippine' ? 'oras sa Pilipinas' : `${place} time`);
 
 /** The answer: what they owe and how to pay it today. Filipino lines NEED A NATIVE SPEAKER CHECK (2027-01-02). Pure. */
 export const repayReply = (
@@ -103,7 +102,6 @@ export const repayReply = (
    const one = cash ? '💵' : '1️⃣';
    if (c.state === 'offer') {
       const gcash = c.apps.some((a) => /gcash/i.test(a.app));
-      const h = c.hours;
       parts.push(
          [
             say(
@@ -117,23 +115,13 @@ export const repayReply = (
                '• Sa "Magbayad gamit ang perang hawak mo diyan", piliin ang app mo at i-tap ang "Hilingin na ganito magbayad".'
             ),
             say(
-               '• Say hi here in this chat when you start, so we know you are here. We help you while you pay.',
-               '• Mag-hi dito sa chat kapag magsisimula ka na, para alam naming nandito ka. Tutulungan ka namin habang nagbabayad.'
+               '• Say hi here in this chat first, and wait until one of us answers. We do it with you, so it only works when we are here.',
+               '• Mag-hi muna dito sa chat, at hintaying may sumagot sa amin. Sasamahan ka namin, kaya gagana lang ito kapag nandito kami.'
             ),
             say(
                '• Tap "I’m ready now" when you are at your phone and can send right away.',
                '• I-tap ang "Handa na ako" kapag hawak mo ang phone mo at makakapagpadala ka agad.'
-            ),
-            ...(h
-               ? [
-                    h.open
-                       ? say(`🕘 Open every day, 9 AM to 9 PM (${h.time} time).`, `🕘 Bukas araw-araw, 9 AM hanggang 9 PM (${hoursFil(h.time)}).`)
-                       : say(
-                            `🌙 Closed for the night. Open again at 9 AM (${h.time} time).`,
-                            `🌙 Sarado muna ngayong gabi. Magbubukas ulit ng 9 AM (${hoursFil(h.time)}).`
-                         )
-                 ]
-               : [])
+            )
          ].join('\n')
       );
    }

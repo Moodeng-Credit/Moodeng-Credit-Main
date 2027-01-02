@@ -103,40 +103,6 @@ function OnlyHere() {
    );
 }
 
-/**
- * The ready check. The money changer gives only a few minutes from the moment we buy, so we buy only when the borrower is
- * at their phone and says so. A dark button, not the gold one: nothing is paid by this tap.
- */
-type Hours = { open: boolean; from: number; to: number; time: string };
-
-/**
- * When this way works, in the time of the place the money is used in (the owner, 2027-01-02: "hours matter, most only work
- * during the daytime in their local time"). Nothing for a currency with no hours kept.
- */
-function HoursLine({ hours }: { hours: Hours | null | undefined }) {
-   if (!hours) return null;
-   return (
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[15px] text-[#7a6a52] dark:text-[#b8aac9]" data-testid="pay-abroad-hours">
-         <Clock aria-hidden className="size-[18px] shrink-0" strokeWidth={2.4} />
-         <span>Open every day from 9 in the morning to 9 at night.</span>
-         <span data-i18n-skip="">({hours.time} time)</span>
-      </p>
-   );
-}
-
-/** Night where the money is used: nobody is there to take it, so there is no button, only when to come back. */
-function ClosedNow() {
-   return (
-      <p
-         className="mt-4 rounded-[12px] bg-[#fff3d1] p-3 text-[16px] font-bold text-[#5c4300] dark:bg-[#33290f] dark:text-[#ffe9a8]"
-         data-testid="pay-abroad-closed"
-         role="status"
-      >
-         It is night there now. Come back after 9 in the morning.
-      </p>
-   );
-}
-
 /** What their first message says by itself, where Messenger lets us write it for them. */
 const HI = 'Hi Moodeng! I am here and ready to pay my loan.';
 const HI_KEY = 'moodeng.cash.hi.';
@@ -170,6 +136,24 @@ function TalkToUs() {
    );
 }
 
+/**
+ * Open day and night, but a person of ours does it with them, so they ask first (George, 2027-01-02: "just keep it on all
+ * the time, but people should be aware, unless i am available you can't do it, so contact me on messenger").
+ */
+function MessageFirst() {
+   return (
+      <div className="mt-4 rounded-[14px] bg-[#eef5ff] p-4 dark:bg-[#15233a]" data-testid="pay-abroad-message-first">
+         <p className="text-[17px] font-extrabold">Message us first</p>
+         <p className="mt-1 text-[16px]">One of us does this with you, so it only works when we are here. Wait for our answer before you start.</p>
+         <TalkToUs />
+      </div>
+   );
+}
+
+/**
+ * The ready check. The money changer gives only a few minutes from the moment we buy, so we buy only when the borrower is
+ * at their phone and says so. A dark button, not the gold one: nothing is paid by this tap.
+ */
 function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_check' }>; onReady: () => void }) {
    // First hi on our Facebook page, then "ready" (George, 2027-01-02: "make them tap moodeng facebook page too so we can
    // confirm we are here"): the team buys only when somebody is there to answer.
@@ -204,7 +188,6 @@ function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_che
             <span>minutes to send it.</span>
          </p>
          <p className="mt-2 text-[16px] font-bold">Tap only when you are at your phone and can send right away.</p>
-         <HoursLine hours={card.hours} />
          {failed ? (
             <p
                className="mt-3 rounded-[12px] bg-[#ffe9e9] p-3 text-[15px] font-bold text-[#8a1010] dark:bg-[#3a1620] dark:text-[#ffc9c9]"
@@ -213,41 +196,35 @@ function ReadyCheck({ card, onReady }: { card: Extract<Card, { state: 'ready_che
                That did not go through. Check your connection and try again.
             </p>
          ) : null}
-         {card.hours?.open === false ? (
-            <ClosedNow />
-         ) : (
-            <>
-               <p className="mt-5 text-[17px] font-extrabold">1. Say hi on our Facebook page</p>
-               <p className="mt-1 text-[16px]">So we know you are here. We stay with you in that chat while you pay.</p>
-               <button
-                  className={`mt-3 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[18px] font-extrabold ${
-                     hi
-                        ? 'border-2 border-[#bfe5cb] bg-[#eefaf1] text-[#13703a] dark:border-[#1f4a30] dark:bg-[#12301e] dark:text-[#8fe3a8]'
-                        : 'bg-[#0a66e0] text-white'
-                  }`}
-                  data-testid="pay-abroad-hi"
-                  onClick={sayHi}
-                  type="button"
-               >
-                  {hi ? (
-                     <Check aria-hidden="true" className="size-5 shrink-0" strokeWidth={3} />
-                  ) : (
-                     <MessageCircle aria-hidden="true" className="size-5 shrink-0" />
-                  )}
-                  <span>{hi ? 'Messenger opened' : 'Open Messenger'}</span>
-               </button>
-               <p className="mt-5 text-[17px] font-extrabold">2. Come back here and tap ready</p>
-               <button
-                  className="mt-3 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-40 dark:bg-[#ffd98a] dark:text-[#2b2116]"
-                  data-testid="pay-abroad-ready"
-                  disabled={busy || !hi}
-                  onClick={() => void ready()}
-                  type="button"
-               >
-                  {busy ? 'One moment…' : 'I’m ready now'}
-               </button>
-            </>
-         )}
+         <p className="mt-5 text-[17px] font-extrabold">1. Say hi on our Facebook page</p>
+         <p className="mt-1 text-[16px]">Wait until one of us answers you there. We do this with you, so it only works when we are here.</p>
+         <button
+            className={`mt-3 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[16px] px-4 text-[18px] font-extrabold ${
+               hi
+                  ? 'border-2 border-[#bfe5cb] bg-[#eefaf1] text-[#13703a] dark:border-[#1f4a30] dark:bg-[#12301e] dark:text-[#8fe3a8]'
+                  : 'bg-[#0a66e0] text-white'
+            }`}
+            data-testid="pay-abroad-hi"
+            onClick={sayHi}
+            type="button"
+         >
+            {hi ? (
+               <Check aria-hidden="true" className="size-5 shrink-0" strokeWidth={3} />
+            ) : (
+               <MessageCircle aria-hidden="true" className="size-5 shrink-0" />
+            )}
+            <span>{hi ? 'Messenger opened' : 'Open Messenger'}</span>
+         </button>
+         <p className="mt-5 text-[17px] font-extrabold">2. When we answer, come back here and tap ready</p>
+         <button
+            className="mt-3 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-40 dark:bg-[#ffd98a] dark:text-[#2b2116]"
+            data-testid="pay-abroad-ready"
+            disabled={busy || !hi}
+            onClick={() => void ready()}
+            type="button"
+         >
+            {busy ? 'One moment…' : 'I’m ready now'}
+         </button>
          <OnlyHere />
       </section>
    );
@@ -286,7 +263,6 @@ function Offer({ card, onAsked }: { card: Extract<Card, { state: 'offer' }>; onA
             </p>
          ) : null}
          <p className="mt-2 text-[16px]">Send it from an app you already use. A money changer takes it, and your loan is repaid.</p>
-         <HoursLine hours={card.hours} />
          <p className="mt-4 text-[16px] font-extrabold">Which app would you send it with?</p>
          <div className="mt-2 grid gap-2" role="radiogroup">
             {card.apps.map((a) => {
@@ -327,19 +303,16 @@ function Offer({ card, onAsked }: { card: Extract<Card, { state: 'offer' }>; onA
                That did not go through. Check your connection and try again.
             </p>
          ) : null}
-         {card.hours?.open === false ? (
-            <ClosedNow />
-         ) : (
-            <button
-               className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
-               data-testid="pay-abroad-ask"
-               disabled={busy}
-               onClick={() => void ask()}
-               type="button"
-            >
-               {busy ? 'Asking…' : 'Ask to pay this way'}
-            </button>
-         )}
+         <MessageFirst />
+         <button
+            className="mt-4 min-h-[56px] w-full rounded-[16px] bg-[#2b2116] px-4 text-[18px] font-extrabold text-white disabled:opacity-60 dark:bg-[#ffd98a] dark:text-[#2b2116]"
+            data-testid="pay-abroad-ask"
+            disabled={busy}
+            onClick={() => void ask()}
+            type="button"
+         >
+            {busy ? 'Asking…' : 'Ask to pay this way'}
+         </button>
       </section>
    );
 }
@@ -420,7 +393,7 @@ export default function PayAbroadCard({ preview, onLook }: { preview?: Card; onL
                {card.local !== null ? ` · ${moneySign(card.fiat)} ${money(card.local)}` : ''}
             </p>
             <p className="mt-3 text-[16px]">Keep this page open. In a few minutes it shows who to send your money to.</p>
-            <p className="mt-2 text-[16px]">Our team sets it up by hand. At night it can take until the morning.</p>
+            <p className="mt-2 text-[16px]">One of us sets it up by hand, when we are here. Message us, so we know you are waiting.</p>
             <p className="mt-2 text-[16px] font-bold">Do not send anything yet.</p>
             <TalkToUs />
          </section>
