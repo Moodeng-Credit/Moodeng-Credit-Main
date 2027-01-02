@@ -34,7 +34,7 @@ export async function withoutPassword(bytes: Uint8Array, password: string): Prom
    try {
       const { PDFDocument } = await import('npm:@cantoo/pdf-lib@2.11.1');
       const src = await PDFDocument.load(bytes, { password, updateMetadata: false });
-      const out = await PDFDocument.create();
+      const out = await PDFDocument.create({ updateMetadata: false });
       for (const page of await out.copyPages(src, src.getPageIndices())) out.addPage(page);
       const saved = await out.save();
       return saved.length && !readPdfInfo(saved).encrypted ? saved : null;
@@ -55,7 +55,9 @@ export async function onePagePdfs(bytes: Uint8Array, password: string | undefine
       const src = await PDFDocument.load(bytes, { password: password ?? '', updateMetadata: false });
       const out: Uint8Array[] = [];
       for (const i of src.getPageIndices().slice(0, count)) {
-         const one = await PDFDocument.create();
+         // No time stamp inside: the same page must come out as the same file every time. Claude's line finds an answer by the file
+         // (claudeLine.ts), and with a stamp every try was a new question, so that sign-up never got a score (2027-01-02).
+         const one = await PDFDocument.create({ updateMetadata: false });
          one.addPage((await one.copyPages(src, [i]))[0]);
          out.push(await one.save());
       }
