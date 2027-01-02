@@ -3,13 +3,24 @@ import { ShieldAlert } from 'lucide-react';
 
 import { useLocalization } from '@/i18n';
 
-import { payOnlyInApp, payOnlyInAppShort } from '../../supabase/functions/_shared/payOnlyInApp';
+import { payOnlyCash, payOnlyInApp, payOnlyInAppShort } from '../../supabase/functions/_shared/payOnlyInApp';
 
 /**
  * "Pay only in your own account at moodeng.app. Never pay a person…" (owner's rule, 2026-12-25). An amber box on Repay; band =
  * a light strip from edge to edge on "Just you"; short = one small line on the Home pay card. The words live with the reminders', so they can't drift apart.
  */
-export default function PayOnlyInApp({ short = false, band = false, className }: { short?: boolean; band?: boolean; className?: string }) {
+export default function PayOnlyInApp({
+   short = false,
+   band = false,
+   cash = false,
+   className
+}: {
+   short?: boolean;
+   band?: boolean;
+   /** They pay in their own money on this page: to the name it shows, never to one from a chat. */
+   cash?: boolean;
+   className?: string;
+}) {
    const { locale } = useLocalization();
    if (short) {
       return (
@@ -50,7 +61,7 @@ export default function PayOnlyInApp({ short = false, band = false, className }:
          data-testid="pay-only-in-app"
       >
          <span aria-hidden="true">⚠️</span>
-         <span>{payOnlyInApp(locale)}</span>
+         <span>{cash ? payOnlyCash(locale) : payOnlyInApp(locale)}</span>
       </p>
    );
 }

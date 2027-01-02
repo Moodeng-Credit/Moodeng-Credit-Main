@@ -18,8 +18,25 @@ const call = async <T>(body: Record<string, unknown>): Promise<T | null> => {
    }
 };
 
-/** Their card right now; null = could not ask (keep what is on the screen). */
-export const loadMyCard = async (): Promise<Card | null> => (await call<{ card?: Card }>({ payAbroadMine: 'card' }))?.card ?? null;
+/** Their card right now, and whether GCrypto and PDAX are off for repaying. null = could not ask (keep what is on the screen). */
+export const loadMyCard = async (): Promise<{ card: Card; cashOnly: boolean } | null> => {
+   const got = await call<{ card?: Card; cashOnly?: boolean }>({ payAbroadMine: 'card' });
+   return got?.card ? { card: got.card, cashOnly: got.cashOnly === true } : null;
+};
+
+/** What Repay knows of this card: the other ways to pay step aside for it. */
+export type CardLook = { state: Card['state']; cashOnly: boolean };
+
+/**
+ * Do GCrypto and PDAX step aside? Only when they are switched off AND this person has the cash card on the screen: whoever
+ * can not be offered it (no seller for them today, a country without one) keeps the old ways, so nobody is left with none.
+ */
+export const cashTakesOver = (look: CardLook | null): boolean =>
+   look !== null && look.cashOnly && look.state !== 'none' && look.state !== 'done';
+
+/** "I have USDC already": not while their payment is running, or they could pay twice. */
+export const mayUseUsdc = (state: Card['state']): boolean =>
+   state !== 'getting_ready' && state !== 'pay' && state !== 'checking' && state !== 'problem';
 
 export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];

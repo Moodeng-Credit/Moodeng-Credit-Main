@@ -65,9 +65,13 @@ describe('Repay: I already have USDC', () => {
       const page = readFileSync('src/views/repay/Repay.tsx', 'utf8');
       const at = page.indexOf('<HaveUsdc');
       expect(at).toBeGreaterThan(0);
-      expect(at).toBeLessThan(page.indexOf('<PayAbroadCard />'));
-      const when = page.slice(at - 300, at);
-      for (const part of ['!amountFunded', '!likelyFunded', '!isProcessing', 'repayWalletAddress &&']) expect(when).toContain(part);
+      // First of all ways; right under the cash card when cash comes first (2027-01-02, GCrypto and PDAX off).
+      const card = page.indexOf('<PayAbroadCard ');
+      expect(page.indexOf('{cashFirst ? null : haveUsdc}')).toBeGreaterThan(at);
+      expect(page.indexOf('{cashFirst ? null : haveUsdc}')).toBeLessThan(card);
+      expect(page.indexOf('{cashFirst ? haveUsdc : null}')).toBeGreaterThan(card);
+      const when = page.slice(at - 320, at);
+      for (const part of ['!amountFunded', '!likelyFunded', '!isProcessing', '!cashRuns', 'repayWalletAddress &&']) expect(when).toContain(part);
    });
 
    it('has its Filipino', () => {

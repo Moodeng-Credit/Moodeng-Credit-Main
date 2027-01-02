@@ -126,7 +126,7 @@ Deno.test('how to repay reply: amount + due, steps, best-time window only when e
    const early = howToRepayReply(newLoan(), 'en', NEW_NOW);
    assert(early.includes('You owe $16.50, due Dec 31.'), early);
    assert(early.includes('2nd half of your loan'), early);
-   assert(early.includes('Tap Repay below') && early.includes('PDAX'), early);
+   assert(early.includes('Tap Repay below') && !early.includes('PDAX'), early);
    assert(!/address/i.test(early), early);
    const inWindow = howToRepayReply(newLoan(), 'en', Date.parse('2026-12-20T05:00:00Z'));
    assert(inWindow.includes('You owe $16.50') && !inWindow.includes('2nd half'), inWindow);

@@ -217,6 +217,14 @@ export const filRepay: Record<string, string> = {
    'Tap only when you are at your phone and can send right away.': 'I-tap lang kapag hawak mo ang phone mo at makakapagpadala ka agad.',
    'One moment…': 'Sandali lang…',
    'I’m ready now': 'Handa na ako',
+   // 2027-01-02, cash only + say hi first. NEEDS A NATIVE SPEAKER CHECK.
+   '1. Say hi on our Facebook page': '1. Mag-hi sa Facebook page namin',
+   'So we know you are here. We stay with you in that chat while you pay.':
+      'Para alam naming nandito ka. Kasama mo kami sa chat na iyon habang nagbabayad ka.',
+   'Open Messenger': 'Buksan ang Messenger',
+   'Messenger opened': 'Nabuksan na ang Messenger',
+   '2. Come back here and tap ready': '2. Bumalik dito at i-tap ang handa na',
+   'Talk to us on Messenger': 'Kausapin kami sa Messenger',
    'The name and number to send to show only here, in the app. We never send them in a chat.':
       'Dito lang sa app lalabas ang pangalan at numerong padadalhan. Hindi namin ito ipinapadala sa chat kahit kailan.',
    'We are checking your payment': 'Tinitingnan namin ang bayad mo',

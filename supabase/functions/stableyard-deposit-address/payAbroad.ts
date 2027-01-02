@@ -39,7 +39,7 @@
 // POST { payAbroad: 'cash_move', id, to, problem?, backTx? } → team: selling | paid | got | done | problem | locked |
 //      cancelled | given_back | refresh
 import { fromBase64 } from '../_shared/base64.ts';
-import { askToPay, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
+import { askToPay, cashOnly, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
 import { binanceState, testBinance, watchBinance, watchFast } from '../_shared/payAbroadBinanceRun.ts';
 import { testCashIn } from '../_shared/payAbroadCashIn.ts';
 import {
@@ -270,5 +270,6 @@ export const handlePayAbroadMine = async (
    if (body.payAbroadMine === 'cash_got') return json(await cashGot(svc, userId, body.id, body.path));
    const card = await myCard(svc, userId);
    // No order: an ask that waits, or the offer to pay in the money of the country they are in (payAbroadAsk.ts).
-   return json({ card: card.state === 'none' ? await myChoice(svc, userId) : card });
+   const [shown, only] = await Promise.all([card.state === 'none' ? myChoice(svc, userId) : card, cashOnly(svc)]);
+   return json({ card: shown, cashOnly: only });
 };

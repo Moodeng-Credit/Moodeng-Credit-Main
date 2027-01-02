@@ -310,12 +310,12 @@ export const howToRepayReply = (loan: OpenLoan, locale: Locale, now: number, noF
    const steps = fil
       ? [
            '1. I-tap ang Repay sa ibaba at piliin ang loan mo.',
-           '2. Wala ka pang USDC? Ituturo ng Repay screen kung paano mag-top up mula sa PDAX o GCrypto (GCash), hakbang-hakbang.',
+           '2. Makikita sa Repay screen ang mga paraan para magbayad ngayon, hakbang-hakbang.',
            '3. Piliin kung magkano ang babayaran at i-confirm. Puwede ring paunti-unti.'
         ]
       : [
            '1. Tap Repay below and pick your loan.',
-           '2. No USDC yet? The Repay screen walks you through topping up from PDAX or GCrypto (GCash), step by step.',
+           '2. The Repay screen shows how you can pay today, step by step.',
            '3. Choose how much to pay and confirm. Paying in parts is fine.'
         ];
    return `${head}\n\n${steps.join('\n')}`;

@@ -97,6 +97,19 @@ const getSetting = async (svc: Svc, key: string): Promise<string | null> => {
    return (data?.value as string | undefined) ?? null;
 };
 
+/**
+ * Cash only (George, 2027-01-02: "remove pdax and gcrypto, we are doing cash only now", after PDAX locked a borrower out for
+ * a day on the evening before the due date). Setting repay_usdc_apps = 'off': the Repay page and the Messenger menu stop
+ * offering GCrypto and PDAX to everyone who can pay in their own money. No row, or anything else = as before.
+ */
+export const cashOnly = async (svc: Svc): Promise<boolean> => {
+   try {
+      return ((await getSetting(svc, 'repay_usdc_apps')) ?? '').trim().toLowerCase() === 'off';
+   } catch {
+      return false;
+   }
+};
+
 const COUNTRY: Record<string, string> = {
    PH: 'the Philippines',
    MO: 'Macau',
@@ -116,7 +129,7 @@ export const askPost = (name: string, place: Pick<Place, 'country' | 'fiat' | 'o
    [
       `🌏 Wants to pay from abroad · ${name}`,
       `${name} is in ${COUNTRY[place.country] ?? place.country} and asks to pay $${place.owedUsd.toFixed(2)} in ${place.fiat} with ${app} (about ${place.fiat} ${local.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`,
-      'Their order starts by itself with the best seller. You get a post when they tap "I\'m ready now": buy only then.'
+      'Nothing to do yet. Their order starts by itself with the best seller. You get a post when they tap "I\'m ready now": buy only then.'
    ].join('\n');
 
 /** They picked an app and asked. One waiting ask a loan: asking twice changes nothing. */
