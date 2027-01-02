@@ -90,7 +90,7 @@ export const thWithdraw: Record<string, string> = {
    'Sell for euros, withdraw to your bank': 'ขายเพื่อรับยูโร ถอนไปยังธนาคารของคุณ',
    'SEPA bank transfer · same day': 'โอนผ่านธนาคาร SEPA · ภายในวันเดียวกัน',
    'Send on Base · 30 min–hours': 'ส่งผ่าน Base · 30 นาที–หลายชั่วโมง',
-   'No fees · GCash balance · ~5 min': 'ไม่มีค่าธรรมเนียม · ยอดเงิน GCash · ~5 นาที',
+   'Low fees · GCash balance · ~5 min': 'ค่าธรรมเนียมต่ำ · ยอดเงิน GCash · ~5 นาที',
    'Send USDC to Maya, sell for pesos there': 'ส่ง USDC ไปยัง Maya แล้วขายเป็นเงินเปโซที่นั่น',
    'Fee ≈ $0.03 · a few seconds': 'ค่าธรรมเนียม ≈ $0.03 · ไม่กี่วินาที',
    'Read the cash-out guide': 'อ่านคู่มือการถอนเงิน',

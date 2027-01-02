@@ -90,7 +90,7 @@ export const idWithdraw: Record<string, string> = {
    'Sell for euros, withdraw to your bank': 'Jual jadi euro, tarik ke bank kamu',
    'SEPA bank transfer · same day': 'Transfer bank SEPA · hari yang sama',
    'Send on Base · 30 min–hours': 'Kirim lewat Base · 30 menit–beberapa jam',
-   'No fees · GCash balance · ~5 min': 'Tanpa biaya · saldo GCash · ~5 menit',
+   'Low fees · GCash balance · ~5 min': 'Biaya rendah · saldo GCash · ~5 menit',
    'Send USDC to Maya, sell for pesos there': 'Kirim USDC ke Maya, jual jadi peso di sana',
    'Fee ≈ $0.03 · a few seconds': 'Biaya ≈ $0.03 · beberapa detik',
    'Read the cash-out guide': 'Baca panduan pencairan',
