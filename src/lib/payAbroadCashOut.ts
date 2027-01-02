@@ -45,6 +45,22 @@ export const ASK_WHY: Record<string, string> = {
    not_offered: 'Nobody can pay into that app right now. Choose another one or try later.'
 };
 
+const digitsOf = (fiat: string, number: string): string => {
+   const bare = number.replace(/[\s().+_-]/g, '').toLowerCase();
+   // 0917…, 63917… and 917… are one phone.
+   return fiat === 'PHP' ? bare.replace(/^(?:0|63)(?=9\d{9}$)/, '') : bare;
+};
+/** The number typed twice, like a password: spaces, dashes and +63 or 0 in front make no difference. */
+export const sameNumber = (fiat: string, first: string, second: string): boolean =>
+   digitsOf(fiat, first) !== '' && digitsOf(fiat, first) === digitsOf(fiat, second);
+
+/** The number in groups, to read it against their own app. Abroad it stays as they typed it. */
+export const readableNumber = (fiat: string, app: string, number: string): string => {
+   if (fiat !== 'PHP') return number.trim();
+   const digits = digitsOf(fiat, number);
+   return paidByPhone(fiat, app) ? `0${digits}`.replace(/^(\d{4})(\d{3})(\d{4})$/, '$1 $2 $3') : digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+};
+
 /** They ask: nothing moves yet. Returns the card to show next, or the reason in words. */
 export const askCashOut = async (input: AskInput, least = 5): Promise<{ card: CashCard } | { error: string }> => {
    const got = await call<{ ok?: boolean; card?: CashCard; why?: string }>({ payAbroadMine: 'cash_ask', ...input });

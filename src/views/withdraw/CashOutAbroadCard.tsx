@@ -20,7 +20,9 @@ import {
    cashNumberProblem,
    loadCashCard,
    paidByPhone,
+   readableNumber,
    reportSent,
+   sameNumber,
    sendProof
 } from '@/lib/payAbroadCashOut';
 import { payAppLogo, payAppName } from '@/lib/payAppNames';
@@ -170,6 +172,9 @@ function Ask({
    const [app, setApp] = useState(card.apps[0]?.app ?? '');
    const [name, setName] = useState('');
    const [number, setNumber] = useState('');
+   /** The same number once more, like a password: one wrong digit is money sent to a stranger. */
+   const [again, setAgain] = useState('');
+   const [pasted, setPasted] = useState(false);
    const [busy, setBusy] = useState(false);
    const [problem, setProblem] = useState<string | null>(null);
 
@@ -232,6 +237,12 @@ function Ask({
       );
    }
 
+   const wrongNumber = number.trim() ? cashNumberProblem(card.fiat, app, number) : null;
+   const same = sameNumber(card.fiat, number, again);
+   // Said while they type only when the second one is as long as the first, so nobody is corrected halfway.
+   const differs = !same && again.replace(/\D/g, '').length >= Math.max(4, number.replace(/\D/g, '').length);
+   const checked = same && !wrongNumber && name.trim().length > 1;
+
    const submit = async () => {
       // A wrong number here is money sent to a stranger: said before anything is asked, and checked again by the server.
       const wrong = cashNumberProblem(card.fiat, app, number);
@@ -239,6 +250,7 @@ function Ask({
          setProblem(ASK_WHY[wrong]);
          return;
       }
+      if (!same) return;
       setBusy(true);
       setProblem(null);
       const got = await askCashOut({ usd: amount.trim(), app, name, number }, least);
@@ -285,6 +297,11 @@ function Ask({
                      data-app={a.app}
                      key={a.app}
                      onClick={() => {
+                        // Another app is another account: its number is typed new.
+                        if (a.app !== app) {
+                           setNumber('');
+                           setAgain('');
+                        }
                         setApp(a.app);
                         setProblem(null);
                      }}
@@ -323,10 +340,39 @@ function Ask({
             className={FIELD}
             data-testid="cash-abroad-number"
             inputMode={pesos ? 'numeric' : 'text'}
-            onChange={(e) => setNumber(e.target.value)}
+            onBlur={() => setProblem(wrongNumber ? ASK_WHY[wrongNumber] : null)}
+            onChange={(e) => {
+               setNumber(e.target.value);
+               setProblem(null);
+            }}
             placeholder={numberLabel}
             value={number}
          />
+         <input
+            aria-invalid={differs || undefined}
+            aria-label="Type the number again"
+            autoComplete="off"
+            className={`${FIELD} ${differs ? 'border-[#c0392b] focus:border-[#c0392b]' : ''}`}
+            data-testid="cash-abroad-number-again"
+            inputMode={pesos ? 'numeric' : 'text'}
+            onChange={(e) => {
+               setAgain(e.target.value);
+               setPasted(false);
+            }}
+            onPaste={(e) => {
+               // A copy of the first box would copy its mistake.
+               e.preventDefault();
+               setPasted(true);
+            }}
+            placeholder="Type the number again"
+            value={again}
+         />
+         {differs ? <Problem>The two numbers are not the same. Check them with your own app.</Problem> : null}
+         {pasted ? (
+            <p className="mt-[8px] text-[15px] font-semibold" role="status">
+               Please type it here, do not paste. This catches mistakes.
+            </p>
+         ) : null}
 
          {chosen && share > 0 ? (
             <div className="mt-[16px] rounded-[14px] bg-[var(--surface-2)] p-[12px]" data-testid="cash-abroad-estimate">
@@ -343,15 +389,32 @@ function Ask({
          <p className="mt-[12px] text-[14px] leading-[20px] text-[var(--text-muted)]">
             A person on our team does this by hand. At night it can take until morning.
          </p>
+         {checked ? (
+            <div className="mt-[14px] rounded-[14px] border-2 border-[var(--primary)] p-[12px]" data-testid="cash-abroad-readback">
+               <p className="text-[15px] font-bold">Your money goes here. Is it right?</p>
+               <p className="mt-[4px] text-[16px]" data-i18n-skip="">
+                  {payAppName(app)}
+               </p>
+               <p className="text-[22px] font-extrabold leading-tight tabular-nums [overflow-wrap:anywhere]" data-i18n-skip="">
+                  {readableNumber(card.fiat, app, number)}
+               </p>
+               <p className="text-[16px] font-semibold [overflow-wrap:anywhere]" data-i18n-skip="">
+                  {name.trim()}
+               </p>
+               <p className="mt-[6px] text-[14px] leading-[20px] text-[var(--text-muted)]">
+                  Money sent to a wrong number may not come back.
+               </p>
+            </div>
+         ) : null}
          {problem ? <Problem>{problem}</Problem> : null}
          <button
             className={`${INK_BUTTON} mt-[14px]`}
             data-testid="cash-abroad-continue"
-            disabled={busy || !name.trim() || !number.trim() || !(share > 0)}
+            disabled={busy || !checked || !(share > 0)}
             onClick={() => void submit()}
             type="button"
          >
-            {busy ? 'One moment…' : 'Continue'}
+            {busy ? 'One moment…' : checked ? 'Yes, this is my account' : 'Continue'}
          </button>
       </section>
    );

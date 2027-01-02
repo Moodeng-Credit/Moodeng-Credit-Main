@@ -122,6 +122,12 @@ export const filWithdraw: Record<string, string> = {
    'You send us your USDC. We turn it into your own money. It goes to your account.':
       'Ipadala mo sa amin ang USDC mo. Papalitan namin ito ng sarili mong pera. Mapupunta ito sa account mo.',
    'Your account at': 'Ang account mo sa',
+   'Type the number again': 'I-type ulit ang number',
+   'The two numbers are not the same. Check them with your own app.': 'Magkaiba ang dalawang number. I-check sa sarili mong app.',
+   'Please type it here, do not paste. This catches mistakes.': 'Paki-type dito, huwag i-paste. Para makita kung may mali.',
+   'Your money goes here. Is it right?': 'Dito mapupunta ang pera mo. Tama ba?',
+   'Money sent to a wrong number may not come back.': 'Baka hindi na maibalik ang perang naipadala sa maling number.',
+   'Yes, this is my account': 'Oo, account ko ito',
    'Your GCash number': 'GCash number mo',
    'Mobile number of that account': 'Mobile number ng account na iyon',
    'Bank account number': 'Bank account number',

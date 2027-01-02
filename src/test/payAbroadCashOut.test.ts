@@ -106,22 +106,71 @@ describe('at home in the Philippines: to your bank account or GCash', () => {
       expect(box.querySelector('[data-app="Gcash"] img[src="gcash"]')).toBeNull();
    });
 
+   const button = () => box.querySelector<HTMLButtonElement>('[data-testid="cash-abroad-continue"]');
+   const leave = async () =>
+      act(async () => {
+         box.querySelector('[data-testid="cash-abroad-number"]')?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      });
+
    it('stops a wrong number before anything is asked: a short GCash number, a phone number for a bank', async () => {
-      io.invoke.mockResolvedValue({ data: { ok: true, card: SEND }, error: null });
       await openForm();
       await type('cash-abroad-name', 'Maria Santos');
       await type('cash-abroad-number', '0917 123 456');
-      await go();
+      await leave();
       expect(text('[role="alert"]')).toContain('It has 11 digits and starts with 09.');
+      await type('cash-abroad-number-again', '0917 123 456');
+      expect(button()?.disabled).toBe(true);
       await act(async () => box.querySelector<HTMLButtonElement>('[data-app="Banco De Oro (BDO)"]')?.click());
-      expect(box.querySelector('[role="alert"]')).toBeNull();
+      // Another bank is another account: nothing of the old number stays.
+      expect(box.querySelector<HTMLInputElement>('[data-testid="cash-abroad-number"]')?.value).toBe('');
+      expect(box.querySelector<HTMLInputElement>('[data-testid="cash-abroad-number-again"]')?.value).toBe('');
       await type('cash-abroad-number', '0917 123 4567');
-      await go();
+      await type('cash-abroad-number-again', '0917 123 4567');
+      await leave();
       expect(text('[role="alert"]')).toContain('Copy it from your bank app');
+      expect(button()?.disabled).toBe(true);
       expect(io.invoke).not.toHaveBeenCalled();
-      await type('cash-abroad-number', '0012 3456 7890');
+   });
+
+   it('wants the number twice, like a password: one other digit stops it, and it says so', async () => {
+      await openForm();
+      await type('cash-abroad-name', 'Maria Santos');
+      await type('cash-abroad-number', '0917 123 4567');
+      expect(button()?.disabled).toBe(true);
+      await type('cash-abroad-number-again', '0917 12');
+      // Halfway is not a mistake yet.
+      expect(box.querySelector('[role="alert"]')).toBeNull();
+      await type('cash-abroad-number-again', '0917 123 4576');
+      expect(text('[role="alert"]')).toContain('The two numbers are not the same.');
+      expect(button()?.disabled).toBe(true);
+      expect(box.querySelector('[data-testid="cash-abroad-readback"]')).toBeNull();
+   });
+
+   it('shows the whole account before the last tap, and sends that number', async () => {
+      io.invoke.mockResolvedValue({ data: { ok: true, card: SEND }, error: null });
+      await openForm();
+      await type('cash-abroad-name', 'Maria Santos');
+      await type('cash-abroad-number', '09171234567');
+      // Written another way, still the same phone.
+      await type('cash-abroad-number-again', '+63 917 123 4567');
+      const back = text('[data-testid="cash-abroad-readback"]');
+      expect(back).toContain('GCash');
+      expect(back).toContain('0917 123 4567');
+      expect(back).toContain('Maria Santos');
+      expect(button()?.textContent).toBe('Yes, this is my account');
       await go();
-      expect(io.invoke).toHaveBeenCalledTimes(1);
+      expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', {
+         body: { payAbroadMine: 'cash_ask', usd: '20', app: 'Gcash', name: 'Maria Santos', number: '09171234567' }
+      });
+   });
+
+   it('does not take a paste in the second box: a copy would copy the mistake', async () => {
+      await openForm();
+      const second = box.querySelector<HTMLInputElement>('[data-testid="cash-abroad-number-again"]');
+      const paste = new Event('paste', { bubbles: true, cancelable: true });
+      await act(async () => void second?.dispatchEvent(paste));
+      expect(paste.defaultPrevented).toBe(true);
+      expect(box.textContent).toContain('Please type it here, do not paste.');
    });
 
    it('tells the list when it is there, so only one way is called recommended', async () => {
@@ -176,6 +225,7 @@ describe('her card: to your bank account or e-wallet', () => {
       expect(go()?.disabled).toBe(true);
       await type('cash-abroad-name', 'Maria Santos');
       await type('cash-abroad-number', '6600 1234');
+      await type('cash-abroad-number-again', '66001234');
       expect(go()?.disabled).toBe(false);
       await act(async () => go()?.click());
       expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', {
@@ -191,6 +241,7 @@ describe('her card: to your bank account or e-wallet', () => {
       await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="cash-abroad-offer"]')?.click());
       await type('cash-abroad-name', 'Maria Santos');
       await type('cash-abroad-number', '6600 1234');
+      await type('cash-abroad-number-again', '66001234');
       await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="cash-abroad-continue"]')?.click());
       expect(text('[role="alert"]')).toBe('Nobody can pay into that app right now. Choose another one or try later.');
    });
