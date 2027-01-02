@@ -7,7 +7,7 @@ import type { TurnLine } from '@/lib/intake/typewriter';
 import { type PageLang, STATEMENT_STRINGS, STATEMENT_WHOLE, type StatementKey } from '@/lib/statement/strings';
 
 export type Range = { from: string; to: string };
-export type CoverageView = { days: number; complete: boolean; all: boolean; seen: Range[]; need: Range[]; /** Enough by last month's full statement (missing on an older reader). */ month?: Range };
+export type CoverageView = { days: number; complete: boolean; all: boolean; seen: Range[]; need: Range[]; /** Enough by last month's full statement (missing on an older reader). */ month?: Range; /** The month ends on the newest day shown, not today. */ quiet?: Range };
 
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -86,7 +86,8 @@ const coverageLinesRaw = (c: CoverageView, lang: ILang, opts: { old?: boolean } 
    // enough days already → they are not asked for; not enough → she says what to do when there is nothing more.
    const lastSeen = c.seen.length ? c.seen[c.seen.length - 1].to : null;
    const tail = lastSeen && c.need.length && c.need[c.need.length - 1].from > lastSeen ? c.need[c.need.length - 1] : null;
-   const need = twoLongest(tail && c.complete ? c.need.slice(0, -1) : c.need);
+   // The same when the month ends on the newest day shown: enough is enough.
+   const need = twoLongest(c.quiet && c.complete ? [] : tail && c.complete ? c.need.slice(0, -1) : c.need);
    const quietLine = tail && !c.complete && tail.from !== tail.to ? [{ text: S('u_quiet', lang, { a: dayWord(lastSeen as string, lang) }) }] : [];
    const needLine =
       need.length === 0

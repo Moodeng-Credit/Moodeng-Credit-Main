@@ -1766,6 +1766,8 @@ function Stack({
 }) {
    const k = Math.min(pages, 5);
    const segs = cov ? barSegments(cov, cov.window.from) : [];
+   // The bar's two ends, when it does not run up to today.
+   const ends = cov?.month ?? cov?.quiet;
    return (
       <div className="stack rise">
          <div className={`th${busy ? ' busy' : ''}`} style={{ width: pages ? 40 + (k - 1) * 9 : 0 }}>
@@ -1793,8 +1795,8 @@ function Stack({
                ))}
             </div>
             <small>
-               <span>{cov?.month ? dayWord(cov.month.from) : S('u_from', lang)}</span>
-               <span>{cov?.month ? dayWord(cov.month.to) : S('u_to', lang)}</span>
+               <span>{ends ? dayWord(ends.from) : S('u_from', lang)}</span>
+               <span>{ends ? dayWord(ends.to) : S('u_to', lang)}</span>
             </small>
          </div>
       </div>
