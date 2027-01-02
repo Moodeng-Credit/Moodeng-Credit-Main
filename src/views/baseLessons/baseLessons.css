@@ -120,6 +120,17 @@
 .bl .bl-qv:not([data-picked]) .bl-opt { animation: bl-ask 1.8s ease-in-out 0.8s infinite; }
 .bl .bl-fb.ask { color: var(--bl-purple); }
 @keyframes bl-ask { 0%, 100% { box-shadow: 0 0 0 0 rgba(107,85,247,0); } 50% { box-shadow: 0 0 0 4px rgba(107,85,247,.22); } }
+/* After a wrong tap: the right answer turns into the one purple button with the arrow under it, the others step back. */
+.bl .bl-opts.pointing.room { padding-bottom: 46px; }
+.bl .bl-opts.pointing:not(.room) { row-gap: 52px; }
+.bl .bl-opts.pointing .bl-opt:not(.this) { opacity: 0.5; }
+.bl .bl-qv .bl-opts.pointing .bl-opt.this,
+.bl .bl-opts.pointing .bl-opt.this { position: relative; z-index: 1; border-color: #4a35c9; background: var(--bl-purple); color: #fff; }
+.bl .bl-opts.pointing.c3 .bl-opt.this { border-color: var(--bl-purple); background: #f0edff; }
+.bl .bl-arrow { position: absolute; top: calc(100% - 2px); left: 50%; width: 48px; height: 48px; margin-left: -24px; animation: bl-point 1.3s cubic-bezier(0.45, 0, 0.2, 1) infinite; }
+.bl .bl-shot .bl-read { display: block; width: 40px; height: 40px; margin: 4px 0 0 52%; border: 0; border-radius: 0; object-fit: contain; animation: bl-point 1.3s cubic-bezier(0.45, 0, 0.2, 1) 3; }
+.bl .bl-next { display: block; margin-top: 2px; font-size: 17px; line-height: 22px; font-weight: 800; color: var(--bl-ink); }
+@keyframes bl-point { 0%, 100% { transform: translateY(6px); } 45% { transform: translateY(0) scale(1.04, 0.95); } 55% { transform: translateY(0) scale(1.04, 0.95); } }
 .bl .bl-stepn { font-size: 12px; font-weight: 800; color: var(--bl-muted); margin-bottom: 4px; }
 .bl .bl-qarea { margin-top: 12px; }
 .bl .bl-shot { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; margin-bottom: 8px; }

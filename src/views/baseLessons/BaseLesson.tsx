@@ -556,17 +556,18 @@ export function Quiz({
       body = (
          <Picker
             pickKey={`${app}q1`}
+            pointAfterWrong
             items={netItems(['Base', 'Worldchain', 'Polygon'])}
             onRight={(it) => ok(c.yesBase, 1, it.id)}
             onWrong={(it) => bad(c.notNetLost(it.id), 1, it.id, it.id)}
          />
       );
    } else if (i === 1) {
-      head = c.thisScreenIs;
+      head = c.isThisBase;
       sub = pd ? c.lookNameNextToCoin : c.lookCoinName;
       const items: PickItem[] = [
-         { id: 'wrong', ok: pd, node: c.wrongNetwork },
-         { id: 'okuse', ok: !pd, node: c.okToUse }
+         { id: 'wrong', ok: pd, node: c.noWrongNetwork },
+         { id: 'okuse', ok: !pd, node: c.yesOkToUse }
       ];
       body = (
          <>
@@ -583,6 +584,8 @@ export function Quiz({
                         <div className="bl-zoom">
                            <img src={ASSET('pdax-worldchain-label.jpg')} alt="" />
                         </div>
+                        {/* Before they answer: the word to read. After a wrong tap the arrow is at the right answer instead. */}
+                        {fb.k ? null : <img className="bl-read" src={ASSET('arrow-up.webp')} alt="" />}
                      </div>
                   </div>
                   <div className="bl-zoom wide">
@@ -596,6 +599,7 @@ export function Quiz({
             )}
             <Picker
                pickKey={`${app}q2`}
+               pointAfterWrong
                cols={2}
                items={items}
                onRight={(it) => {
@@ -614,6 +618,7 @@ export function Quiz({
       body = (
          <Picker
             pickKey={`${app}q3`}
+            pointAfterWrong
             cols={2}
             cls="coin"
             items={q3Coins.map((coin) => ({
@@ -641,6 +646,7 @@ export function Quiz({
          </div>
          <p className={`bl-fb ${fb.k || 'ask'}`} aria-live="polite">
             {fb.t || c.tapToAnswer}
+            {fb.k === 'bad' ? <span className="bl-next">{c.tapTheArrow}</span> : null}
          </p>
          {onReadAgain ? (
             <button type="button" className="bl-again" onClick={onReadAgain}>
