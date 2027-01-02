@@ -167,10 +167,29 @@ export const cashOffer = (choices: Choice[], fiat = ''): CashApp[] | null => {
    return [...best.values()].sort((a, b) => b.local - a.local || a.app.localeCompare(b.app));
 };
 
-/** The best-paying usable buyer for the app they asked for. */
-export const buyerFor = (choices: Choice[], app: string): Choice | null =>
-   choices.filter((c) => usableBuyer(c) && c.apps.includes(app)).sort((a, b) => b.local - a.local || b.monthOrders - a.monthOrders)[0] ??
+/** The best-paying usable buyer for the app they asked for, leaving out the ones that are busy with a sale like this one. */
+export const buyerFor = (choices: Choice[], app: string, busy: ReadonlySet<string> = new Set()): Choice | null =>
+   choices.filter((c) => usableBuyer(c) && c.apps.includes(app) && !busy.has(c.advNo)).sort((a, b) => b.local - a.local || b.monthOrders - a.monthOrders)[0] ??
    null;
+
+// --- one at a time ---------------------------------------------------------------------------------------------------
+// Two people cash out about the same amount at the same moment and the best buyer is the same for both: on Binance the two
+// sales look exactly alike. Then the program could tie a sale to the wrong person, and the team could give the buyer the
+// wrong account. So a buyer gets ONE of them at a time: the other goes to another buyer, or waits for its turn.
+
+/** May the team sell now? A cash-out through the float (no coin_state) never waited for this. */
+export const coinsReady = (state: string | null | undefined): boolean => !state || state === 'ready' || state === 'by_hand';
+
+/** Binance's own fee or rounding must never make two amounts meet: twice what matchSell allows. */
+const ALIKE = 0.02;
+type Sale = Pick<CashRow, 'id' | 'status' | 'fiat' | 'usd' | 'adv_no' | 'coin_state'>;
+export const looksAlike = (a: Pick<Sale, 'fiat' | 'usd'>, b: Pick<Sale, 'fiat' | 'usd'>): boolean =>
+   a.fiat === b.fiat && Math.abs(Number(a.usd) - Number(b.usd)) <= Math.max(Number(a.usd), Number(b.usd)) * ALIKE;
+/** It has a buyer and may be on Binance right now. Before the USDT is there, its buyer is only a guess from the ask. */
+export const onSale = (r: Sale): boolean => Boolean(r.adv_no) && cashHeld(r.status) && (r.status !== 'locked' || coinsReady(r.coin_state));
+/** The running sales that could be mistaken for this one. */
+export const alikeSales = <T extends Sale>(row: Sale, all: T[]): T[] =>
+   all.filter((o) => o.id !== row.id && onSale(o) && looksAlike(row, o));
 
 // --- what their card shows ---------------------------------------------------------------------------------------------
 
@@ -245,15 +264,18 @@ export const cashAskedPost = (name: string, row: Pick<CashRow, 'usd' | 'fiat' | 
    ].join('\n');
 
 /** Their account's name and number are NOT in the post: they are on the page, for the person who sells. */
+/** Enough to see that it is the right account. The whole number is never in a post: posts stay, the number is wiped. */
+const lastFour = (number: string | null): string => (number ?? '').replace(/[^0-9A-Za-z]/g, '').slice(-4) || '?';
+
 export const cashLockedPost = (
    name: string,
-   row: Pick<CashRow, 'usd' | 'fiat' | 'app' | 'local_amount' | 'buyer' | 'coin_state'>
+   row: Pick<CashRow, 'usd' | 'fiat' | 'app' | 'local_amount' | 'buyer' | 'coin_state' | 'pay_to_name' | 'pay_to_number'>
 ): string =>
    [
       `🔒 Cash-out ready to sell · ${name}`,
       `${name}'s ${usdText(row.usd)} ${row.coin_state ? 'is in your Binance as USDT' : 'USDC is in the float'}. They get about ${cashLocal(row.fiat, row.local_amount)} to their ${row.app}.`,
       row.buyer
-         ? `Sell ${Number(row.usd)} USDT to ${row.buyer} on Binance, and give the buyer the account that is on the page.`
+         ? `Sell ${Number(row.usd)} USDT to ${row.buyer} on Binance, and give the buyer THIS account: ${row.app}, ${row.pay_to_name ?? 'no name'}, number ending in ${lastFour(row.pay_to_number)}. Copy the full number from the page.`
          : 'No buyer is free for their app right now. Open the page and look again.'
    ].join('\n');
 

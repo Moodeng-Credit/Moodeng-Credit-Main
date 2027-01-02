@@ -142,6 +142,8 @@ export type TeamCashOut = {
    wallet: string | null;
    proofUrl: string | null;
    minutesLeft: number | null;
+   /** It waits for its turn behind this person: a sale of the same amount with the only buyer. */
+   waitsFor?: string | null;
    created_at: string;
    updated_at: string;
 };
@@ -158,6 +160,7 @@ const MOVE_WHY: Record<string, string> = {
    not_allowed: 'That step does not come next for this cash-out.',
    no_problem: 'Say what is wrong first.',
    changed: 'It changed a moment ago. Look again.',
+   waits: 'The only buyer is busy with another cash-out of the same amount. Finish that one first: this one gets its buyer by itself.',
    no_buyer: 'Nobody is buying for their app right now. Try again in a few minutes.',
    binance_down: 'Binance did not answer. Try again.',
    no_order: 'That cash-out is not there any more.'

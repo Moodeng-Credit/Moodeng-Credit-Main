@@ -55,7 +55,9 @@ function TheirAccount({ row }: { row: TeamCashOut }) {
    if (!row.pay_to_name || !row.pay_to_number) return null;
    return (
       <div className="abroad-payout" data-testid="cash-account">
-         <p className="abroad-order-line">Give the buyer this account ({row.app}):</p>
+         <p className="abroad-order-line">
+            Give the buyer {first(row.name)}’s account ({row.app}):
+         </p>
          <p className="abroad-wallet">
             <span className="money-num">{row.pay_to_name}</span>
             <CopyLine label="Copy the name" text={row.pay_to_name} />
@@ -94,7 +96,7 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
    const inBinance = Boolean(row.coin_state);
    const changing = row.status === 'locked' && inBinance && row.coin_state !== 'ready' && row.coin_state !== 'by_hand';
    const stuck = changing && Boolean(row.coin_person_at);
-   const needsUs = (row.status === 'locked' && (!changing || stuck)) || row.status === 'got' || row.status === 'problem';
+   const needsUs = (row.status === 'locked' && !row.waitsFor && (!changing || stuck)) || row.status === 'got' || row.status === 'problem';
    /** Links instead of buttons once Binance shows these steps by itself. */
    const step = (label: string, fallback: string, to: CashMove, testid: string) => (
       <button
@@ -174,10 +176,15 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
                         and find another buyer.
                      </p>
                   </>
+               ) : row.waitsFor ? (
+                  <p className="abroad-next" data-testid="cash-waits">
+                     {who} is next. {first(row.waitsFor)}’s sale is the same amount with the same buyer, so finish {first(row.waitsFor)}’s
+                     first. Then this box gets its buyer by itself and Telegram tells you. Nothing to do yet.
+                  </p>
                ) : (
                   <p className="abroad-next" data-testid="cash-no-buyer">
                      {inBinance ? `${who}’s money is in your Binance` : `${who}’s USDC is in the float`}, and nobody is buying for {row.app}{' '}
-                     right now.
+                     right now. The program looks again every minute.
                   </p>
                )}
                <div className="abroad-acts">
