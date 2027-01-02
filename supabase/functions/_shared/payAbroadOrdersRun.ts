@@ -51,7 +51,6 @@ import {
    shotFits,
    WIPED
 } from './payAbroadOrders.ts';
-import { openNow } from './payAbroadPlace.ts';
 import { payFrom, type RefillLine, refillLinked, refillOrder, refillsOf } from './payAbroadRefill.ts';
 import { closingByThemselves, findSellers } from './payAbroadRun.ts';
 import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
@@ -935,8 +934,6 @@ export const borrowerReady = async (
    const order = await oneOrder(svc, orderId);
    if (!order || order.user_id !== userId) return { ok: false, why: 'no_order' };
    if (order.status !== 'picked') return { ok: false, why: 'not_now' };
-   // Night where that money is used: no money changer and no team member to buy. Their card says when it opens.
-   if (!openNow(order.fiat, now)) return { ok: false, why: 'not_now' };
    const wasReady = readySeconds(order, now) > 0;
    // The seller was picked a while ago: read Binance again NOW, so the team is sent to a seller who is there, at today's
    // price. The seller stays when they still fit; else the cheapest usable one that takes one of the same apps.

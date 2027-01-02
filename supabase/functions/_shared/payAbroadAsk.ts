@@ -12,7 +12,6 @@
 // not offered at all: a choice that leads nowhere is worse than no choice.
 import type { Choice } from './payAbroad.ts';
 import { pickSeller } from './payAbroadKnown.ts';
-import type { Hours } from './payAbroadPlace.ts';
 
 /** A seller whose price takes more than this over the middle rate is not offered to a borrower. */
 export const OFFER_MAX_EXTRA = 0.08;
@@ -54,8 +53,8 @@ export const sellerForAsk = (choices: Choice[], app: string, onFile: ReadonlySet
 /** What the borrower's card shows before there is an order. */
 export type BeforeCard =
    | { state: 'none' }
-   // `money` = the currency by its full name; `hours` = when this way works where that money is used (null = no hours kept).
-   | { state: 'offer'; fiat: string; money: string; hours: Hours | null; apps: Array<{ app: string; local: number }> }
+   // `money` = the currency by its full name.
+   | { state: 'offer'; fiat: string; money: string; apps: Array<{ app: string; local: number }> }
    | { state: 'asked'; fiat: string; app: string; local: number | null };
 
 export type AskRow = {

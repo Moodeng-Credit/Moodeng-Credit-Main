@@ -14,7 +14,6 @@
 //
 // Nothing here buys, confirms or sends anything on Binance: those taps are the team member's, in their own Binance. This
 // file is pure: the moves an order may make, what the borrower is shown, and the reading of an order screenshot.
-import { type Hours, hoursFor } from './payAbroadPlace.ts';
 
 export const LIVE = ['picked', 'open', 'sent', 'told_seller', 'arrived', 'problem'] as const;
 export const STATES = [...LIVE, 'done', 'cancelled', 'expired'] as const;
@@ -140,7 +139,7 @@ export const payBy = (now: number, minutesLeft: number): string => new Date(now 
  */
 export type Card =
    | { state: 'none' }
-   | { state: 'ready_check'; id: string; fiat: string; local: number; apps: string[]; minutes: number; hours: Hours | null }
+   | { state: 'ready_check'; id: string; fiat: string; local: number; apps: string[]; minutes: number }
    | { state: 'getting_ready'; id: string; fiat: string; local: number; apps: string[] }
    | {
         state: 'pay';
@@ -172,7 +171,7 @@ export const cardFor = (order: OrderRow | null, now: number, closesByItself = tr
       // The team buys only when they said they are at their phone now.
       return readySeconds(order, now) > 0
          ? { state: 'getting_ready', ...base, apps }
-         : { state: 'ready_check', ...base, apps, minutes: Math.max(3, num(order.pay_minutes) || 15), hours: hoursFor(order.fiat, now) };
+         : { state: 'ready_check', ...base, apps, minutes: Math.max(3, num(order.pay_minutes) || 15) };
    }
    if (order.status === 'open') {
       const end = order.pay_by ? Date.parse(order.pay_by) : NaN;

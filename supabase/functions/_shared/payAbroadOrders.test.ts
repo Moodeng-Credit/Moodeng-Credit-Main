@@ -132,19 +132,16 @@ Deno.test('the card shows the seller only while the order is open, the seller sa
    assertEquals(cardFor(null, NOW), { state: 'none' });
    // Picked, and they have not said they are at their phone: the card asks. Nothing is bought before that.
    const picked = order({ status: 'picked', pay_to_name: null, pay_to_number: null, pay_by: null });
-   // 10:00 UTC is 18:00 in Macau: daytime there.
    assertEquals(cardFor(picked, NOW), {
       state: 'ready_check',
       id: 'o1',
       fiat: 'MOP',
       local: 281.72,
       apps: ['M Pay'],
-      minutes: 15,
-      hours: { open: true, from: 9, to: 21, time: 'Macau' }
+      minutes: 15
    });
-   // 18:00 UTC is 02:00 in Macau: the card says so, and the ready tap is not offered.
-   const night = cardFor(picked, NOW + 8 * 3600_000);
-   assertEquals(night.state === 'ready_check' && night.hours?.open, false);
+   // 02:00 in Macau: the same card. Nothing is shut at night any more, they message us first.
+   assertEquals(cardFor(picked, NOW + 8 * 3600_000), cardFor(picked, NOW));
    // They said so: now the team buys, and the card says to keep the page open.
    assertEquals(cardFor({ ...picked, ready_at: new Date(NOW - 60_000).toISOString() }, NOW), {
       state: 'getting_ready',

@@ -205,11 +205,13 @@ export const filRepay: Record<string, string> = {
    'You pay in': 'Magbabayad ka gamit ang',
    'Send it from an app you already use. A money changer takes it, and your loan is repaid.':
       'Ipadala mula sa app na gamit mo na. Tatanggapin ito ng money changer, at mababayaran ang loan mo.',
-   'Open every day from 9 in the morning to 9 at night.': 'Bukas araw-araw mula 9 ng umaga hanggang 9 ng gabi.',
-   'It is night there now. Come back after 9 in the morning.': 'Gabi na roon ngayon. Bumalik pagkalipas ng 9 ng umaga.',
+   // Open day and night, message us first (2027-01-02, evening). NEEDS A NATIVE SPEAKER CHECK.
+   'Message us first': 'Mag-message muna sa amin',
+   'One of us does this with you, so it only works when we are here. Wait for our answer before you start.':
+      'May isa sa amin na sasama sa iyo rito, kaya gagana lang ito kapag nandito kami. Hintayin ang sagot namin bago ka magsimula.',
    'You asked to pay with': 'Hiniling mong magbayad gamit ang',
-   'Our team sets it up by hand. At night it can take until the morning.':
-      'Mano-mano itong inaayos ng team namin. Kapag gabi, puwedeng abutin hanggang umaga.',
+   'One of us sets it up by hand, when we are here. Message us, so we know you are waiting.':
+      'Mano-mano itong inaayos ng isa sa amin, kapag nandito kami. Mag-message ka para alam naming naghihintay ka.',
    // The ready check, the scam guard and the problem state (PayAbroadCard.tsx), added 2027-01-01. Needs a native check.
    'Ready to send your payment?': 'Handa ka na bang ipadala ang bayad mo?',
    'After your tap you have about': 'Pagka-tap mo, may mga',
@@ -219,11 +221,11 @@ export const filRepay: Record<string, string> = {
    'I’m ready now': 'Handa na ako',
    // 2027-01-02, cash only + say hi first. NEEDS A NATIVE SPEAKER CHECK.
    '1. Say hi on our Facebook page': '1. Mag-hi sa Facebook page namin',
-   'So we know you are here. We stay with you in that chat while you pay.':
-      'Para alam naming nandito ka. Kasama mo kami sa chat na iyon habang nagbabayad ka.',
+   'Wait until one of us answers you there. We do this with you, so it only works when we are here.':
+      'Hintaying may sumagot sa amin doon. Sasamahan ka namin, kaya gagana lang ito kapag nandito kami.',
    'Open Messenger': 'Buksan ang Messenger',
    'Messenger opened': 'Nabuksan na ang Messenger',
-   '2. Come back here and tap ready': '2. Bumalik dito at i-tap ang handa na',
+   '2. When we answer, come back here and tap ready': '2. Kapag sumagot na kami, bumalik dito at i-tap ang handa na',
    'Talk to us on Messenger': 'Kausapin kami sa Messenger',
    'The name and number to send to show only here, in the app. We never send them in a chat.':
       'Dito lang sa app lalabas ang pangalan at numerong padadalhan. Hindi namin ito ipinapadala sa chat kahit kailan.',
