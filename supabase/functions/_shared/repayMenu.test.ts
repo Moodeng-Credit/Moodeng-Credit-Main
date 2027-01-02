@@ -33,12 +33,29 @@ Deno.test('the new way is not named when their Repay page does not offer it now'
 });
 
 Deno.test('a payment on its way is never asked for again; one being set up says to send nothing yet', () => {
-   assertEquals([runningFrom([]), runningFrom(['picked']), runningFrom(['open']), runningFrom(['picked', 'sent']), runningFrom(['problem']), runningFrom(['done'])], [null, 'setting_up', 'setting_up', 'sent', 'sent', null]);
+   assertEquals([[], ['picked'], ['open'], ['picked', 'sent'], ['problem'], ['done']].map((all) => runningFrom(all.map((status) => ({ status })), now)), [null, 'setting_up', 'setting_up', 'sent', 'sent', null]);
    const sent = repayReply({ loan, choice: pesos, running: 'sent' }, 'en', null, now);
    assertStringIncludes(sent.text, 'do not pay again');
    assertEquals([sent.text.includes('$20'), sent.buttons.length], [false, 1]);
    assertStringIncludes(repayReply({ loan, choice: none, running: 'setting_up' }, 'en', null, now).text, 'Do not send anything');
    assertStringIncludes(repayReply({ loan, choice: { state: 'asked', fiat: 'PHP', app: 'Gcash', local: 1 }, running: null }, 'en', null, now).text, 'setting up your payment');
+});
+
+Deno.test('out of time: do not send there now, and the card that is not on their page is not named', () => {
+   const at = (ms: number) => new Date(now + ms).toISOString();
+   assertEquals(
+      [
+         runningFrom([{ status: 'open', pay_by: at(60_000) }], now),
+         runningFrom([{ status: 'open', pay_by: at(-1000) }], now),
+         runningFrom([{ status: 'expired', updated_at: at(-3600_000) }], now),
+         runningFrom([{ status: 'expired', updated_at: at(-25 * 3600_000) }], now),
+         runningFrom([{ status: 'expired', updated_at: at(-3600_000) }, { status: 'picked' }], now)
+      ],
+      ['setting_up', 'time_up', 'time_up', null, 'setting_up']
+   );
+   const r = repayReply({ loan, choice: pesos, running: 'time_up' }, 'en', null, now);
+   assertStringIncludes(r.text, 'Do not send money there now');
+   assertEquals([r.text.includes('money you have here'), r.text.includes('GCrypto or PDAX')], [false, true]);
 });
 
 Deno.test('"was due" only from the day after', () => {
