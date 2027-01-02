@@ -77,7 +77,8 @@ describe('deductionType', () => {
          expect([own, deductionType(own)]).toEqual([own, 'government']);
       expect(deductionType('MySSS PenBoost EE Contrib')).toBe('company');
       // Not a loan: a fee, savings, a contribution, a word that only looks like it.
-      for (const no of ['MTSLA-MEMBERSHIP', 'CS/SAVINGS', 'SSS', 'SSS SLP Contribution', 'Slippers']) expect([no, isLoanLine(no)]).toEqual([no, false]);
+      for (const no of ['MTSLA-MEMBERSHIP', 'CS/SAVINGS', 'SSS', 'SSS SLP Contribution', 'Slippers'])
+         expect([no, isLoanLine(no)]).toEqual([no, false]);
    });
 
    // George, 2026-12-24: two real loans were filed as government money and as savings.
