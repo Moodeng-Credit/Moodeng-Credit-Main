@@ -117,10 +117,8 @@ export const filWithdraw: Record<string, string> = {
    'To your bank account or e-wallet': 'Sa bank account o e-wallet mo',
    'Pesos straight to your account. No other app needed.': 'Pesos na diretso sa account mo. Hindi kailangan ng ibang app.',
    'Checking today’s price…': 'Tinitingnan ang presyo ngayon…',
-   'You send us your USDC. We turn it into pesos. The pesos go to your account.':
-      'Ipadala mo sa amin ang USDC mo. Gagawin namin itong pesos. Mapupunta ang pesos sa account mo.',
-   'You send us your USDC. We turn it into your own money. It goes to your account.':
-      'Ipadala mo sa amin ang USDC mo. Papalitan namin ito ng sarili mong pera. Mapupunta ito sa account mo.',
+   'We turn your money into pesos and send the pesos to your account.': 'Gagawin naming pesos ang pera mo at ipapadala ang pesos sa account mo.',
+   'We turn it into the money of the country you are in and send it to your account.': 'Papalitan namin ito ng pera ng bansa kung nasaan ka at ipapadala sa account mo.',
    'Your account at': 'Ang account mo sa',
    'Type the number again': 'I-type ulit ang number',
    'The two numbers are not the same. Check them with your own app.': 'Magkaiba ang dalawang number. I-check sa sarili mong app.',
@@ -137,13 +135,12 @@ export const filWithdraw: Record<string, string> = {
       'Hindi kumpleto ang mobile number na iyan. May 11 digits ito at nagsisimula sa 09.',
    'That does not look like a bank account number. Copy it from your bank app, not your phone or card number.':
       'Mukhang hindi iyan bank account number. Kopyahin ito sa bank app mo, hindi ang phone o card number mo.',
-   'Your USDC goes to Moodeng first. Then the pesos are sent to your account.':
-      'Mapupunta muna sa Moodeng ang USDC mo. Pagkatapos, ipapadala ang pesos sa account mo.',
+   'Your money goes to Moodeng first. Then the pesos are sent to your account.': 'Mapupunta muna sa Moodeng ang pera mo. Pagkatapos, ipapadala ang pesos sa account mo.',
    'Paid straight to your account where you are': 'Diretsong bayad sa account mo sa bansa kung nasaan ka',
    'For your': 'Para sa iyong',
    'you get about': 'makukuha mo, mga',
    'You get about': 'Makukuha mo, mga',
-   'How much? (USDC)': 'Magkano? (USDC)',
+   'How much? (in dollars)': 'Magkano? (sa dollars)',
    'The least is $5.': 'Pinakamababa ay $5.',
    'The least is $8.': 'Pinakamababa ay $8.',
    'The most you can cash out now:': 'Pinakamalaki na puwede mong i-cash out ngayon:',
@@ -154,11 +151,10 @@ export const filWithdraw: Record<string, string> = {
    'Name on your account': 'Pangalan sa account mo',
    'Number of your account': 'Numero ng account mo',
    'The money changer’s price takes about': 'Ang kinukuha ng presyo ng money changer, mga',
-   'Send your USDC to start': 'Ipadala ang USDC mo para magsimula',
-   'Your USDC goes to Moodeng first. Then someone pays you in your own money.':
-      'Mapupunta muna sa Moodeng ang USDC mo. Pagkatapos, may magbabayad sa iyo sa sarili mong pera.',
+   'Your money goes to Moodeng first. Then it is sent to your account.': 'Mapupunta muna sa Moodeng ang pera mo. Pagkatapos, ipapadala ito sa account mo.',
    'You get about, paid to your': 'Makukuha mo, mga, bayad sa iyong',
-   'Send my USDC to start': 'Ipadala ang USDC ko para magsimula',
+   'Send to my bank account': 'Ipadala sa bank account ko',
+   'Send to my': 'Ipadala sa aking',
    'Minutes left to send:': 'Minutong natitira para magpadala:',
    'This takes a minute. Keep this page open. Do not send again.':
       'Mga isang minuto ito. Huwag isara ang page na ito. Huwag nang magpadala ulit.',
@@ -166,8 +162,7 @@ export const filWithdraw: Record<string, string> = {
    'We could not match that payment. Please message us: your money is safe.':
       'Hindi namin maitugma ang padalang iyon. Paki-message kami: ligtas ang pera mo.',
    'We are finding someone to pay you': 'Naghahanap kami ng magbabayad sa iyo',
-   'We have your USDC. A person on our team does this by hand, so at night it can take until morning.':
-      'Nasa amin na ang USDC mo. Mano-mano itong ginagawa ng isang tao sa team namin, kaya kapag gabi, puwedeng abutin hanggang umaga.',
+   'We have your money. A person on our team does this by hand, so at night it can take until morning.': 'Nasa amin na ang pera mo. Mano-mano itong ginagawa ng isang tao sa team namin, kaya kapag gabi, puwedeng abutin hanggang umaga.',
    'Your money is on its way': 'Papunta na ang pera mo',
    'Your money was sent': 'Naipadala na ang pera mo',
    'Look for it in your': 'Hanapin ito sa iyong',
@@ -181,8 +176,8 @@ export const filWithdraw: Record<string, string> = {
    'Thank you. We are closing your cash-out': 'Salamat. Tinatapos na namin ang cash-out mo',
    'You do not need to do anything more.': 'Wala ka nang kailangang gawin.',
    'You got your money': 'Natanggap mo na ang pera mo',
-   'Your USDC is back in your wallet': 'Nasa wallet mo na ulit ang USDC mo',
-   'We could not pay you this time, so we sent your USDC back.': 'Hindi ka namin nabayaran ngayon, kaya ibinalik namin ang USDC mo.',
+   'Your money is back in your wallet': 'Nasa wallet mo na ulit ang pera mo',
+   'We could not pay you this time, so we sent it back.': 'Hindi ka namin nabayaran ngayon, kaya ibinalik namin ito.',
    'We are checking your cash-out': 'Tinitingnan namin ang cash-out mo',
    'Did the money reach your account? If it did, tap “I got it”. If not, please message us.':
       'Dumating ba ang pera sa account mo? Kung oo, i-tap ang “I got it”. Kung hindi, paki-message kami.',

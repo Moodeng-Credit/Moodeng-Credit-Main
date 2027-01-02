@@ -252,7 +252,7 @@ export const filipinoCoverageI: Record<string, string> = {
 
    // Cash out
    'Cash out to pesos': 'Mag-cash out sa pesos',
-   '50 USDC available': 'May 50 USDC ka',
+   '$50 available': 'May $50 ka',
    'Low fees · GCash balance · ~5 min': 'Mababang fee · sa GCash · ~5 min',
    'Fee ≈ $0.03 · a few seconds': 'Fee ≈ $0.03 · ilang segundo',
 
