@@ -277,7 +277,7 @@ describe('her card: to your bank account or e-wallet', () => {
       await act(async () => gold?.click());
       for (let i = 0; i < 5; i++) await act(async () => void (await Promise.resolve()));
       expect(send).toHaveBeenCalledTimes(1);
-      expect(send.mock.calls[0].slice(0, 3)).toEqual([FLOAT, '20.00', 'Cash out abroad']);
+      expect(send.mock.calls[0].slice(0, 3)).toEqual([FLOAT, '20.00', 'Cash out']);
       expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', {
          body: { payAbroadMine: 'cash_sent', id: ID, txHash: `0x${'c'.repeat(64)}` }
       });

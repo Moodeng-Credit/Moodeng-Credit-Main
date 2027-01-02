@@ -47,6 +47,13 @@ Deno.test('buildCashoutMessengerText: with and without a loan', () => {
    assert(withLoan.startsWith('✅ Cash-out sent! Your 15 USDC is on its way to GCrypto.'));
    assert(withLoan.includes('repay 16.5 USDC by Dec 5, 2026'));
    assert(withLoan.includes('https://moodeng.app/repay'));
+   // Our own cash-out, also under its first name: never "on its way to Cash out abroad", never "a few minutes".
+   for (const own of ['Cash out', 'Cash out abroad']) {
+      const ours = buildCashoutMessengerText(40.05, own, { amount: 44, dueIso: '2027-02-02T00:00:00.000Z' }, now);
+      assert(ours.startsWith('✅ We got your $40.05. Next, we send it to your own account.'));
+      assert(!/abroad|a few minutes|on its way to/i.test(ours));
+      assert(ours.includes('repay 44 USDC by Feb 2, 2027'));
+   }
    const noLoan = buildCashoutMessengerText(15, 'GCrypto', null, now);
    assert(!noLoan.includes('repay'));
 });

@@ -34,6 +34,7 @@ Deno.test('cash-out check-in: language, name, place', () => {
    assertEquals(checkinFirstName({ display_name: 'Test Person Sample' }), 'Test');
    assertEquals(checkinFirstName({}), 'there');
    assertEquals(checkinPlace('GCrypto', 'en'), 'GCrypto');
+   for (const own of ['Cash out', 'Cash out abroad']) assertEquals([checkinPlace(own, 'en'), checkinPlace(own, 'fil')], ['your account', 'account mo']);
    assertEquals(checkinPlace('BPI via Stableyard', 'en'), 'your bank');
    assertEquals(checkinPlace('BPI via Stableyard', 'fil'), 'bank mo');
 });

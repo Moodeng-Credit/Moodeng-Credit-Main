@@ -489,7 +489,7 @@ export default function CashOutAbroadCard({ isPreview, spendable, send, preview,
          submitted.current = false;
          let sent: { hash: string } | null = null;
          try {
-            sent = await send(card.floatWallet, card.usd.toFixed(2), 'Cash out abroad', () => {
+            sent = await send(card.floatWallet, card.usd.toFixed(2), 'Cash out', () => {
                submitted.current = true;
                if (!isPreview) writeSubmitted(card.id);
             });
