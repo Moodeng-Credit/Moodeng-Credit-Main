@@ -2,7 +2,7 @@
 // Facts from the full copy of a read, with invented documents (made-up people and employers only).
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import type { Extracted } from './incomeDocs.ts';
+import { type Extracted, normalizeExtracted, withoutScanExtras } from './incomeDocs.ts';
 import { deductionKind, EMPTY_FACTS, hireDateOf, isCashIn, monthOfText, scanFacts, senderOf, viaOf } from './scanFacts.ts';
 
 type Tx = Extracted['transactions'][number];
@@ -283,4 +283,21 @@ Deno.test('odd input never throws', () => {
    // Same input, same output.
    const d = doc({ transactions: [tx('2026-11-01', 100, 'Received from Ana Reyes')] });
    assertEquals(JSON.stringify(scanFacts(d)), JSON.stringify(scanFacts(d)));
+});
+
+Deno.test('every payslip of a send keeps its own deductions; one payslip adds no list', () => {
+   const slip = (period_end: string, net_pay: number, deduction_lines: Array<{ label: string; amount: number }>) => ({
+      period_start: null, period_end, gross_pay: 20000, net_pay, total_deductions: 20000 - net_pay, deduction_sections: [], deduction_lines, employer: 'Sample School', frequency: null
+   });
+   const newest = slip('2026-12-31', 18000, [{ label: 'SSS', amount: 1500 }, { label: 'Bank Loan', amount: 500 }]);
+   const older = slip('2026-12-15', 15000, [{ label: 'Withholding Tax', amount: 3000 }, { label: 'Bank Loan', amount: 2000 }]);
+   const raw = (payslips: unknown[]) => ({ readable: true, doc_type: 'payslip', currency: 'PHP', period_end: '2026-12-31', payslip: newest, payslips });
+   const full = normalizeExtracted(raw([newest, older]), { scan: true });
+   const facts = scanFacts(full);
+   assertEquals(facts.payslips?.map((p) => p.deductions.map((d) => [d.label, d.amount])), [[['SSS', 1500], ['Bank Loan', 500]], [['Withholding Tax', 3000], ['Bank Loan', 2000]]]);
+   assertEquals(facts.payslips?.[1].total_deductions, 5000);
+   assertEquals(scanFacts(normalizeExtracted(raw([newest]), { scan: true })).payslips, undefined);
+   // The Documents page's own read stays without them, whatever the reader sent.
+   assert(!JSON.stringify(withoutScanExtras(full)).includes('deduction_lines'));
+   assert(!JSON.stringify(normalizeExtracted(raw([newest, older]))).includes('deduction_lines'));
 });

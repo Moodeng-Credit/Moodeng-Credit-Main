@@ -72,6 +72,8 @@ export type ScanFactsView = {
    senders: Array<{ sender: string; total_php: number; count: number; months: string[] }>;
    pay_sender: string | null;
    months_with_pay: string[];
+   /** Every payslip of a send with several, each with its own deductions; [] = one, or a read from before 2027-01-02. */
+   payslips: Array<NonNullable<ScanFactsView['payslip']>>;
    payslip: null | {
       employer: string | null;
       gross_pay: number | null;
@@ -89,6 +91,30 @@ export type ScanFactsView = {
 };
 
 const KINDS: DeductionKind[] = ['tax_contribution', 'loan_advance', 'other'];
+
+const payslipView = (ps: Record<string, unknown>): NonNullable<ScanFactsView['payslip']> => ({
+   employer: str(ps.employer),
+   gross_pay: num(ps.gross_pay),
+   net_pay: num(ps.net_pay),
+   one_time_pay: oneTimeLines(
+      list(ps.one_time_pay)
+         .map(obj)
+         .map((l) => ({ label: str(l.label) ?? '', amount: num(l.amount) ?? 0 }))
+   ),
+   total_deductions: num(ps.total_deductions),
+   deductions: list(ps.deductions)
+      .map(obj)
+      .filter((d) => num(d.amount) != null)
+      .map((d) => ({
+         label: str(d.label) ?? 'deduction',
+         amount: num(d.amount) as number,
+         kind: (KINDS as string[]).includes(String(d.kind)) ? (d.kind as DeductionKind) : 'other'
+      })),
+   hire_date: str(ps.hire_date),
+   ytd_gross: num(ps.ytd_gross),
+   period_start: str(ps.period_start),
+   period_end: str(ps.period_end)
+});
 
 /** document_scans.facts as the shape scanFacts.ts writes; anything odd is dropped (never throws). Pure. */
 export function parseScanFacts(raw: unknown): ScanFactsView {
@@ -119,31 +145,8 @@ export function parseScanFacts(raw: unknown): ScanFactsView {
       months_with_pay: list(f.months_with_pay)
          .map(str)
          .filter((m): m is string => m !== null),
-      payslip: ps
-         ? {
-              employer: str(ps.employer),
-              gross_pay: num(ps.gross_pay),
-              net_pay: num(ps.net_pay),
-              one_time_pay: oneTimeLines(
-                 list(ps.one_time_pay)
-                    .map(obj)
-                    .map((l) => ({ label: str(l.label) ?? '', amount: num(l.amount) ?? 0 }))
-              ),
-              total_deductions: num(ps.total_deductions),
-              deductions: list(ps.deductions)
-                 .map(obj)
-                 .filter((d) => num(d.amount) != null)
-                 .map((d) => ({
-                    label: str(d.label) ?? 'deduction',
-                    amount: num(d.amount) as number,
-                    kind: (KINDS as string[]).includes(String(d.kind)) ? (d.kind as DeductionKind) : 'other'
-                 })),
-              hire_date: str(ps.hire_date),
-              ytd_gross: num(ps.ytd_gross),
-              period_start: str(ps.period_start),
-              period_end: str(ps.period_end)
-           }
-         : null,
+      payslip: ps ? payslipView(ps) : null,
+      payslips: list(f.payslips).map(obj).map(payslipView),
       sss: sss ? { employer: str(sss.employer), months: num(sss.months) ?? 0, first: str(sss.first), last: str(sss.last) } : null
    };
 }

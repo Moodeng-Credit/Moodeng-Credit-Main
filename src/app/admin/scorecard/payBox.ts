@@ -132,13 +132,17 @@ function fromSlip(h: HouseholdBudget, slip: SlipTaken): Block[] {
                kind === 'loans' && names.length
                   ? upFirst(names.join(', '))
                   : totalOnly
-                    ? 'Taken, the payslip does not say for what'
+                    ? 'Taken, only the total was read'
                     : BAR_BLOCK[kind].label,
             php: part.php,
             source: 'payslip',
             lines: part.lines.map((l) => ({ label: shortName(l.label), text: peso(l.php) })),
             ...(kind === 'loans' ? toldUs(h, part.lines.length) : {}),
-            notes: [...(named ? [named] : []), ...(slip.scaled ? ['The payslips we hold, brought to one month.'] : [])]
+            notes: [
+               ...(totalOnly ? ['The payslip itself may say what for: open it.'] : []),
+               ...(named ? [named] : []),
+               ...(slip.scaled ? ['The payslips we hold, brought to one month.'] : [])
+            ]
          }
       ];
    });

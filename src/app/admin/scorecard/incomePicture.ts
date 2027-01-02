@@ -256,23 +256,26 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
    return { ...readOf(doc, p, str(days.period_start), str(days.period_end)), ...(month ? { month } : {}) };
 }
 
-function slipFromScan(scan: ScanRow): SlipRead | null {
+type ScanSlip = NonNullable<ReturnType<typeof parseScanFacts>['payslip']>;
+const scanSlip = (scan: ScanRow, p: ScanSlip): SlipRead => ({
+   at: Date.parse(scan.created_at) || 0,
+   employer: p.employer,
+   gross: p.gross_pay,
+   net: p.net_pay,
+   total: p.total_deductions,
+   period: p.period_end ?? p.period_start,
+   periodStart: p.period_start,
+   periodDays: slipDays(p.period_start, p.period_end),
+   lines: p.deductions.filter((d) => d.amount > 0).map((d) => ({ label: d.label, amount: d.amount })),
+   oneTime: p.one_time_pay,
+   from: pathRef(scan.paths)
+});
+/** The newest payslip of a scan, and every payslip in it: each with its own deductions (reads from 2027-01-02 on). */
+const slipFromScan = (scan: ScanRow): SlipRead | null => {
    const p = parseScanFacts(scan.facts).payslip;
-   if (!p) return null;
-   return {
-      at: Date.parse(scan.created_at) || 0,
-      employer: p.employer,
-      gross: p.gross_pay,
-      net: p.net_pay,
-      total: p.total_deductions,
-      period: p.period_end ?? p.period_start,
-      periodStart: p.period_start,
-      periodDays: slipDays(p.period_start, p.period_end),
-      lines: p.deductions.filter((d) => d.amount > 0).map((d) => ({ label: d.label, amount: d.amount })),
-      oneTime: p.one_time_pay,
-      from: pathRef(scan.paths)
-   };
-}
+   return p ? scanSlip(scan, p) : null;
+};
+const slipsFromScan = (scan: ScanRow): SlipRead[] => parseScanFacts(scan.facts).payslips.map((p) => scanSlip(scan, p));
 
 /** Gross, net and what was taken, when the read adds up (within ₱1 or 1% of gross); else null. */
 function sums(s: SlipRead): { gross: number; net: number; taken: number } | null {
@@ -750,7 +753,9 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
    const { payslip, unreadable } = bestPayslip(reads);
    // Its own list: the payslips listed one by one never change which one is read best.
    const allPapers = theirs.flatMap(slipsFromDoc);
-   const all = datedHalves(payslipsOnce([...allPapers, ...scanReads.map((s) => scanDays(s, allPapers))]));
+   const all = datedHalves(
+      payslipsOnce([...allPapers, ...[...scanReads, ...scans.flatMap(slipsFromScan)].map((s) => scanDays(s, allPapers))])
+   );
    const { payslipsMonth, monthShort } = monthOf(all, currency);
    const landing = landingOf(theirs, scans, obj(input.intakeReads), currency);
    const history = historyOf(docs, input.statements ?? []);

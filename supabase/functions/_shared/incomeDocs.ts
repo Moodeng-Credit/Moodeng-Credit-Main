@@ -1059,9 +1059,10 @@ const keepScanExtras = (first: Payslip, again: Payslip): Payslip => ({
  */
 export const withoutScanExtras = (doc: Extracted): Extracted => {
    const p = doc.payslip;
-   if (!p || (p.deduction_lines === undefined && p.hire_date === undefined && p.ytd_gross === undefined && p.undeducted === undefined)) return doc;
+   const listed = doc.slips?.some((s) => s.deduction_lines !== undefined) ? { slips: doc.slips.map(({ deduction_lines: _s, ...s }) => s) } : {};
+   if (!p || (p.deduction_lines === undefined && p.hire_date === undefined && p.ytd_gross === undefined && p.undeducted === undefined)) return listed.slips ? { ...doc, ...listed } : doc;
    const { deduction_lines: _l, hire_date: _h, ytd_gross: _y, undeducted: _u, ...rest } = p;
-   return { ...doc, payslip: rest };
+   return { ...doc, payslip: rest, ...listed };
 };
 
 /**
@@ -1216,6 +1217,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
          employer: strOrNull(x.employer),
          frequency: frequencyOf(x.frequency),
          ...(numOrNull(x.total_deductions) != null ? { total_deductions: numOrNull(x.total_deductions) as number, deduction_sections: sectionsOf(x.deduction_sections) } : {}),
+         ...(opts.scan === true && Array.isArray(x.deduction_lines) ? { deduction_lines: sectionsOf(x.deduction_lines) } : {}),
          ...oneTimeOf(x)
       })),
       // Only when the reader was asked for it and saw more than one account (ACCOUNTS_NOTE).
@@ -1321,7 +1323,7 @@ export const openLockedPdf = async (bytes: Uint8Array, passwords: string[]): Pro
 /** A photo's own full read of its payslip knows the deductions best: they go with it onto the list (payslipSum.ts). Pure. */
 const withTotals = (doc: Extracted, slips: Slip[]): Slip[] => {
    const p = doc.payslip;
-   const own = p && (p.total_deductions != null || p.one_time_pay?.length) ? slipOf(p, slips) : undefined;
+   const own = p && (p.total_deductions != null || p.one_time_pay?.length || p.deduction_lines?.length) ? slipOf(p, slips) : undefined;
    if (!p || !own) return slips;
    return slips.map((s) =>
       s !== own
@@ -1329,7 +1331,8 @@ const withTotals = (doc: Extracted, slips: Slip[]): Slip[] => {
          : {
               ...s,
               ...(p.total_deductions != null ? { total_deductions: p.total_deductions, deduction_sections: p.deduction_sections ?? [] } : {}),
-              ...(p.one_time_pay?.length ? { one_time_pay: p.one_time_pay } : {})
+              ...(p.one_time_pay?.length ? { one_time_pay: p.one_time_pay } : {}),
+              ...(p.deduction_lines?.length ? { deduction_lines: p.deduction_lines } : {})
            }
    );
 };
@@ -1479,7 +1482,8 @@ THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the 
 // arithmetic checks never read them.
 export const SCAN_NOTE = `
 
-PAYSLIPS ONLY (skip this for any other document): inside "payslip" add four more keys. "deduction_lines": EVERY single deduction line exactly as printed, one entry per line, with its own amount: [{"label": "SSS Contribution", "amount": 450}, {"label": "SSS Loan", "amount": 1200}, {"label": "Withholding Tax", "amount": 300}]. List the lines themselves, not only the block subtotals (deduction_sections keeps the subtotals as before). "hire_date": the date hired / employment date / date started as YYYY-MM-DD when one is printed, else null. "ytd_gross": the year-to-date gross pay when printed, else null. "undeducted": some payslips have a separate list of loans or obligations that were due but NOT taken from this pay ("Undeducted Obligations", "Not Deducted", "Insufficient Net Pay"): every line of it in the same shape as deduction_lines, and never in deduction_lines, deduction_sections or total_deductions; [] when there is none. Copy what is printed, never guess.`;
+PAYSLIPS ONLY (skip this for any other document): inside "payslip" add four more keys. "deduction_lines": EVERY single deduction line exactly as printed, one entry per line, with its own amount: [{"label": "SSS Contribution", "amount": 450}, {"label": "SSS Loan", "amount": 1200}, {"label": "Withholding Tax", "amount": 300}]. List the lines themselves, not only the block subtotals (deduction_sections keeps the subtotals as before). "hire_date": the date hired / employment date / date started as YYYY-MM-DD when one is printed, else null. "ytd_gross": the year-to-date gross pay when printed, else null. "undeducted": some payslips have a separate list of loans or obligations that were due but NOT taken from this pay ("Undeducted Obligations", "Not Deducted", "Insufficient Net Pay"): every line of it in the same shape as deduction_lines, and never in deduction_lines, deduction_sections or total_deductions; [] when there is none. Copy what is printed, never guess.
+SEVERAL PAYSLIPS: when your answer has the list "payslips", every entry in it gets its own "deduction_lines" too, by the same rule: all the lines of THAT payslip, each with its own amount, also for the older ones. Never copy the lines of one payslip to another, and never leave them out because the newest one has them. The lines of one payslip should come to its total_deductions: if they do not, look at that payslip again for a line you missed.`;
 
 /**
  * The extra system text for one read: the bill note, the caller's note, then SCAN_NOTE (only when scan is on).
@@ -1520,7 +1524,7 @@ export const onePayslip = (doc: Extracted): Extracted => {
          net_pay: newest.net_pay,
          total_deductions: null,
          deduction_sections: [],
-         ...(p.deduction_lines ? { deduction_lines: [] } : {}),
+         ...(p.deduction_lines ? { deduction_lines: newest.deduction_lines ?? [] } : {}),
          ...(p.undeducted ? { undeducted: [] } : {}),
          ...(p.pay_date ? { pay_date: null } : {})
       }
