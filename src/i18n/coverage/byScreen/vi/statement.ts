@@ -120,7 +120,7 @@ export const viStatement: Record<string, string> = {
    'Photo with another phone': 'Chụp bằng điện thoại khác',
    'Oh no, your pictures did not open here. Not your fault!': 'Ôi, ảnh của bạn không mở được ở đây. Không phải lỗi của bạn!',
    'I couldn’t check it just now. Not your fault.': 'Mình chưa kiểm tra được lúc này. Không phải lỗi của bạn.',
-   'I still can’t check it. Not your fault. A teammate will look at it.':
+   'I can’t check it right now. Not your fault. A teammate will look at it.':
       'Mình vẫn chưa kiểm tra được. Không phải lỗi của bạn. Một người trong đội ngũ sẽ xem.',
    'Let’s add it in Chrome. No sign-in needed.': 'Mình thêm trong Chrome nhé. Không cần đăng nhập.',
    'Let’s add it in Safari. No sign-in needed.': 'Mình thêm trong Safari nhé. Không cần đăng nhập.',

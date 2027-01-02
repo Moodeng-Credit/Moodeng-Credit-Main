@@ -117,7 +117,7 @@ export const thStatement: Record<string, string> = {
    'Photo with another phone': 'ถ่ายรูปด้วยโทรศัพท์อีกเครื่อง',
    'Oh no, your pictures did not open here. Not your fault!': 'แย่จัง รูปของคุณเปิดที่นี่ไม่ได้ ไม่ใช่ความผิดของคุณ!',
    'I couldn’t check it just now. Not your fault.': 'ตอนนี้ฉันยังตรวจไม่ได้ ไม่ใช่ความผิดของคุณ',
-   'I still can’t check it. Not your fault. A teammate will look at it.': 'ฉันยังตรวจไม่ได้ ไม่ใช่ความผิดของคุณ ทีมงานคนหนึ่งจะดูให้',
+   'I can’t check it right now. Not your fault. A teammate will look at it.': 'ฉันยังตรวจไม่ได้ ไม่ใช่ความผิดของคุณ ทีมงานคนหนึ่งจะดูให้',
    'Let’s add it in Chrome. No sign-in needed.': 'มาเพิ่มใน Chrome กัน ไม่ต้องเข้าสู่ระบบ',
    'Let’s add it in Safari. No sign-in needed.': 'มาเพิ่มใน Safari กัน ไม่ต้องเข้าสู่ระบบ',
    'You have your own send page. Use it here or on another phone. No sign-in needed.':

@@ -125,7 +125,8 @@ export const viewAfterRead = (r: Pick<ReadReply, 'problem'> | null): View => {
 };
 
 /** Could-not-check: "Try again" re-sends the same files; after this many failed retries they may go on. */
-export const MAX_READ_RETRIES = 2;
+// 0 since 2027-01-02: with Gemini off nothing reads while they wait, so "try again" can't work. Continue at once (Try again stays a link).
+export const MAX_READ_RETRIES = 0;
 /** The could-not-check card's buttons after `failedRetries` failed retries. Pure. */
 export const noCheckButtons = (failedRetries: number): { main: 'retry' | 'continue'; retryLink: boolean } =>
    failedRetries >= MAX_READ_RETRIES ? { main: 'continue', retryLink: true } : { main: 'retry', retryLink: false };

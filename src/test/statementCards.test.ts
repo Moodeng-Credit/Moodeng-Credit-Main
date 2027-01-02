@@ -607,10 +607,12 @@ describe('could not check (the read failed, not the file)', () => {
       await settle();
       api.readStatement.mockResolvedValueOnce(null);
       await addFiles([png('1.png'), png('2.png')]);
-      expect(line()).toBe('I couldn’t check it just now. Not your fault.');
+      expect(line()).toBe('I can’t check it right now. Not your fault. A teammate will look at it.');
       expect(line()).not.toMatch(/clearer|can’t read/);
       expect(byText('Add it again')).toBeUndefined();
-      expect(byText('Try again')?.hasAttribute('data-main')).toBe(true);
+      // Continue is the way on at once; Try again stays as the quiet link.
+      expect(byText('Continue')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('Try again')?.hasAttribute('data-main')).toBe(false);
       expect(api.uploadStatementFiles).toHaveBeenCalledTimes(1);
       api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
       await click(byText('Try again'));
@@ -622,21 +624,14 @@ describe('could not check (the read failed, not the file)', () => {
       expect(line()).toContain('I can see all 30 days. Thank you!');
       expect(byText('Send 2 pages')?.hasAttribute('data-main')).toBe(true);
    });
-   it('two failed retries → Continue: marked read_failed, then a person (no statement), nobody stuck', async () => {
+   it('could not check → Continue at once: marked read_failed, then a person (no statement), nobody stuck', async () => {
       const onDone = vi.fn();
       await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone }));
       await settle();
       api.readStatement.mockResolvedValue(null);
       await addFiles([png()]);
-      expect(line()).toBe('I couldn’t check it just now. Not your fault.');
-      await click(byText('Try again'));
-      await settle(60);
-      expect(line()).toBe('I couldn’t check it just now. Not your fault.');
-      expect(byText('Continue')).toBeUndefined();
-      await click(byText('Try again'));
-      await settle(60);
-      expect(api.readStatement).toHaveBeenCalledTimes(3);
-      expect(line()).toBe('I still can’t check it. Not your fault. A teammate will look at it.');
+      expect(api.readStatement).toHaveBeenCalledTimes(1);
+      expect(line()).toBe('I can’t check it right now. Not your fault. A teammate will look at it.');
       expect(byText('Continue')?.hasAttribute('data-main')).toBe(true);
       expect(byText('Try again')?.hasAttribute('data-main')).toBe(false);
       oneMain();
@@ -674,7 +669,7 @@ describe('could not check (the read failed, not the file)', () => {
       api.readStatement.mockResolvedValueOnce(null);
       await typeInto($('input.field') as HTMLInputElement, 'delacruz1234');
       await click($('[data-main]'));
-      expect(line()).toBe('I couldn’t check it just now. Not your fault.');
+      expect(line()).toBe('I can’t check it right now. Not your fault. A teammate will look at it.');
       expect(line()).not.toContain('That did not open it');
       api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
       await click(byText('Try again'));
