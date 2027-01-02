@@ -549,7 +549,7 @@ describe('fewer taps: what runs by itself', () => {
    it('the seller is read again when they tap "I’m ready now", and the post goes straight to that seller in Binance', () => {
       const run = readFileSync('supabase/functions/_shared/payAbroadOrdersRun.ts', 'utf8');
       expect(run).toContain('const fresh = wasReady ? {} : await freshSeller(svc, order);');
-      expect(run).toContain('[{ text: `Buy from ${o.seller} in Binance`, url: buyLink(o.adv_no) }],');
+      expect(run).toContain('[{ text: `Step 2: Buy from ${o.seller} in Binance`, url: buyLink(o.adv_no) }],');
       expect(run).toContain('inlineKeyboard: readyButtons(current, onFile),');
    });
 

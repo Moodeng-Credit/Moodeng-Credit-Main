@@ -112,15 +112,26 @@ export const problemText = (name: string, kind: Problem): string | null =>
  * written down like every message the team sends. Once an order and kind. Never throws, and never stops the order: a
  * message that did not go out only means the team nudges by hand.
  */
+/** What the Messenger door needs from one of our own functions: the gateway's bearer AND the team's server token. Pure. */
+export const tellHeaders = (token: string, service: string): Record<string, string> => ({
+   'Content-Type': 'application/json',
+   Authorization: `Bearer ${service}`,
+   apikey: service,
+   'X-Admin-Token': token
+});
+
 export const tell = async (svc: Svc, userId: string, key: string, text: string): Promise<void> => {
    try {
       const token = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
       const base = (Deno.env.get('SUPABASE_URL') ?? '').trim();
-      if (!token || !base) return;
+      // admin-messenger sits behind the gateway's own check (verify_jwt): without the service key as the bearer the
+      // gateway answers 401 before the function is reached. Found on the first real order: no message ever went out.
+      const service = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+      if (!token || !base || !service) return;
       if (!(await sayOnce(svc, userId, key, DAY_MIN))) return;
       const res = await fetch(`${base}/functions/v1/admin-messenger`, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+         headers: tellHeaders(token, service),
          body: JSON.stringify({ action: 'send', userId, text }),
          signal: AbortSignal.timeout(20_000)
       });
@@ -811,10 +822,16 @@ export const readyPost = (o: OrderRow, name: string, onFile = false, after: stri
  * have not been through it with, the question to paste into the order chat. Pure.
  */
 export const readyButtons = (o: Pick<OrderRow, 'seller' | 'adv_no' | 'local_amount'>, onFile: boolean) => [
-   [{ text: `Buy from ${o.seller} in Binance`, url: buyLink(o.adv_no) }],
-   [{ text: `Copy the amount: ${Number(o.local_amount)}`, copy_text: { text: String(Number(o.local_amount)) } }],
-   ...(onFile ? [] : [[{ text: 'Copy the question for the seller', copy_text: { text: SELLER_QUESTION } }]]),
-   [{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]
+   // In the order they are used, and numbered (the owner, after the first real order: "copy the amount should come
+   // before buy", "write step 1, step 2"): the amount is copied first, because Binance asks for it right after the tap.
+   [{ text: `Step 1: Copy the amount: ${Number(o.local_amount)}`, copy_text: { text: String(Number(o.local_amount)) } }],
+   [{ text: `Step 2: Buy from ${o.seller} in Binance`, url: buyLink(o.adv_no) }],
+   ...(onFile
+      ? [[{ text: 'Open Repay from abroad', url: 'https://moodeng.app/admin/pay-abroad' }]]
+      : [
+           [{ text: 'Step 3: Copy the question for the seller', copy_text: { text: SELLER_QUESTION } }],
+           [{ text: 'Step 4: Add the seller’s details on our page', url: 'https://moodeng.app/admin/pay-abroad' }]
+        ])
 ];
 
 /** The button that opens this order in Binance itself, once Binance's history has shown which one it is. Pure. */
