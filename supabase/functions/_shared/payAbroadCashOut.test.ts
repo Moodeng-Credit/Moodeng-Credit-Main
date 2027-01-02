@@ -8,6 +8,7 @@ import {
    buyerFor,
    cashAskedPost,
    cashCard,
+   cashNumberProblem,
    cashGotPost,
    cashLockedPost,
    cashOffer,
@@ -384,4 +385,22 @@ Deno.test('Binance shows the sale by itself: open, paid, and released only after
    const dropped = world(locked({ status: 'selling', binance_order_no: '30000000000000000001' }));
    await watchCashOuts(dropped.svc, { now: T + 900_000, read: () => Promise.resolve([sale({ orderStatus: 'CANCELLED' })]) });
    assertEquals([dropped.r.status, dropped.r.binance_order_no], ['locked', null]);
+});
+
+Deno.test('at home in the Philippines: from $8, a real GCash number, and a bank account that is not a phone or a card', () => {
+   const ok = { usd: '20', app: 'Gcash', name: 'Maria Santos', number: '0917 123 4567' };
+   assertEquals(readCashAsk(ok, 35, 'PHP').ok, true);
+   assertEquals(readCashAsk({ ...ok, usd: '7.99' }, 35, 'PHP'), { ok: false, why: 'bad_amount' });
+   assertEquals(readCashAsk({ ...ok, usd: '8' }, 35, 'PHP').ok, true);
+   assertEquals(readCashAsk({ ...ok, number: '0917 123 456' }, 35, 'PHP'), { ok: false, why: 'bad_mobile' });
+   for (const number of ['+63 917 123 4567', '9171234567']) assertEquals(cashNumberProblem('PHP', 'Gcash', number), null);
+   const bdo = { ...ok, app: 'Banco De Oro (BDO)' };
+   assertEquals(readCashAsk(bdo, 35, 'PHP'), { ok: false, why: 'bad_account' });
+   assertEquals(readCashAsk({ ...bdo, number: '4111 1111 1111 1111' }, 35, 'PHP'), { ok: false, why: 'bad_account' });
+   assertEquals(readCashAsk({ ...bdo, number: '0012 3456 7890' }, 35, 'PHP').ok, true);
+   // "Bank Transfer" names no bank: never offered and never taken there. Abroad nothing changes.
+   assertEquals(readCashAsk({ ...bdo, app: 'Bank Transfer', number: '001234567890' }, 35, 'PHP'), { ok: false, why: 'no_app' });
+   assertEquals(cashOffer([choice({ apps: ['Bank Transfer'] })], 'PHP'), null);
+   assertEquals(cashOffer([choice({ apps: ['Bank Transfer'] })], 'MOP')?.length, 1);
+   assertEquals(cashNumberProblem('MOP', 'M Pay', '6600 1234'), null);
 });

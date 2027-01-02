@@ -11,7 +11,7 @@ import { binanceDeposit, type CoinDeps, coinsReady, coinStuckPost, coinTick } fr
 import {
    buyerFor,
    CASH_MAX_USD,
-   CASH_MIN_USD,
+   cashMin,
    CASH_WIPED,
    cashAskedPost,
    type CashCard,
@@ -161,7 +161,15 @@ const placeOf = async (svc: Svc, userId: string, now: number): Promise<Place | n
       .order('last_seen_at', { ascending: false })
       .limit(1);
    const country = String(seen?.[0]?.country_iso ?? '').toUpperCase();
-   const fiat = CURRENCY_OF_COUNTRY[country];
+   // At home in the Philippines too since 2027-01-02 (the owner: "this is now the recommended one", "for everyone"). The
+   // list itself stays without PH: it also feeds the team's list of people abroad. telegram_bot_settings
+   // pay_abroad_cash_out_ph = off shuts it at home again, at once; no row = open.
+   const fiat =
+      country === 'PH'
+         ? (await setting(svc, 'pay_abroad_cash_out_ph')).toLowerCase() === 'off'
+            ? undefined
+            : 'PHP'
+         : CURRENCY_OF_COUNTRY[country];
    return fiat ? { fiat, country, wallet } : null;
 };
 
@@ -317,16 +325,17 @@ export const myCashCard = async (svc: Svc, userId: string, chain: Chain = baseCh
       const place = await placeOf(svc, userId, now);
       if (!place) return { state: 'none' };
       const balance = await chain.balanceUsd(place.wallet);
-      if (balance === null || balance < CASH_MIN_USD) return { state: 'none' };
+      if (balance === null || balance < cashMin(place.fiat)) return { state: 'none' };
       const usd = Math.min(CASH_MAX_USD, floor2(balance));
       const found = await findSellers({ fiat: place.fiat, owedUsd: usd, side: 'cash_out' });
-      const apps = found.ok ? cashOffer(found.choices) : null;
+      const apps = found.ok ? cashOffer(found.choices, place.fiat) : null;
       if (!apps) return { state: 'none' };
       return {
          state: 'offer',
          fiat: place.fiat,
          usd,
          balance: floor2(balance),
+         least: cashMin(place.fiat),
          apps: apps.map((a) => ({ app: a.app, local: a.local, extraUsd: a.extraUsd }))
       };
    } catch (err) {
@@ -351,7 +360,7 @@ export const askCashOut = async (
    if (!float || !place) return { ok: false, why: 'not_offered' };
    const balance = await chain.balanceUsd(place.wallet);
    if (balance === null) return { ok: false, why: 'no_balance' };
-   const read = readCashAsk(body, balance);
+   const read = readCashAsk(body, balance, place.fiat);
    if (!read.ok) return read;
    const { data: running } = await svc
       .from('pay_abroad_cash_outs')

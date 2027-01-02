@@ -55,6 +55,7 @@ import { type LocaleCode, useLocalization } from '@/i18n';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { cashOutRepayFigure } from '@/lib/feeDiscount';
 import { rememberCashout, usedLastTime } from '@/lib/myApp';
+import type { CashCard } from '@/lib/payAbroadCashOut';
 import { readKept, writeKept } from '@/lib/keptField';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
@@ -74,7 +75,7 @@ import { WaltIcon } from '@/views/indonesia/walt/waltUi';
 import BankPayoutFlow from '@/views/withdraw/BankPayoutFlow';
 import CashOutVideo from '@/views/withdraw/CashOutVideo';
 import type { VideoApp } from '@/views/withdraw/cashOutVideos';
-import CashOutAbroadCard from '@/views/withdraw/CashOutAbroadCard';
+import CashOutAbroadCard, { type CashShown } from '@/views/withdraw/CashOutAbroadCard';
 import MayaCashoutFlow, { MayaIcon, useMayaEnabled } from '@/views/withdraw/MayaCashoutFlow';
 import { useBankPayoutAvailable } from '@/views/withdraw/useBankPayoutAvailable';
 
@@ -747,10 +748,15 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
       onWithdraw(id);
    };
 
+   // Our own cash-out comes first and is THE recommended one wherever it is offered (owner, 2027-01-02). Only when it is
+   // not offered to this person right now does GCrypto (or Kraken, in Europe) carry the label, and never both at once.
+   const [ownCashOut, setOwnCashOut] = useState<CashShown>(isIndo ? 'none' : 'asking');
+   const othersLead = isIndo || ownCashOut === 'none';
+
    // Each app's row, written once: the list and "You used … last time" show the same one.
    const rows: Record<Provider, Omit<PickerRowProps, 'id' | 'onSelect'>> = {
       coinsph: {
-         recommended: !COINS_PH_SUSPENDED && !inEurope,
+         recommended: othersLead && !COINS_PH_SUSPENDED && !inEurope,
          paused: COINS_PH_SUSPENDED,
          icon: <CoinsPhAppIcon className="w-[46px] h-[46px]" />,
          name: 'Coins.ph',
@@ -758,7 +764,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
          line2: 'Lowest fees · bank or GCash · ~30 min'
       },
       kraken: {
-         recommended: true,
+         recommended: othersLead,
          icon: <KrakenAppIcon className="w-[46px] h-[46px]" />,
          name: 'Kraken',
          line1: 'Sell for euros, withdraw to your bank',
@@ -784,7 +790,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
          line2: 'Bank, GCash or Maya · ~30 min'
       },
       gcash: {
-         recommended: gcryptoFirst,
+         recommended: othersLead && gcryptoFirst,
          icon: <GCashAppIcon className="w-[46px] h-[46px]" />,
          name: 'GCrypto',
          line1: 'Cash out straight to your GCash',
@@ -888,9 +894,9 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                 the recommended default for everyone; a user genuinely abroad can still pick
                 Binance themselves. */}
             <div className="space-y-[10px]">
-               {/* Abroad, with no Philippine app that works there: paid in the money of the country they are in. It shows
-                   only when the server offers it (CashOutAbroadCard.tsx), so nobody in the Philippines ever sees it. */}
-               {!isIndo ? <CashAbroad /> : null}
+               {/* Ours: to their own bank account or GCash, or abroad in the money of the country they are in. It shows
+                   when the server offers it (CashOutAbroadCard.tsx): enough in the wallet, and somebody who pays today. */}
+               {!isIndo ? <CashAbroad onShown={setOwnCashOut} /> : null}
                {myApp.waiting ? <WaitRow>Loading…</WaitRow> : null}
                {offeredApp ? (
                   <MyAppOffer
@@ -2757,10 +2763,27 @@ const PROVIDER_TITLES: Record<Provider, string> = {
    bank: 'Straight to your bank'
 };
 
-/* ─── Abroad: paid in local money to their own account (CashOutAbroadCard.tsx) ─── */
-function CashAbroad() {
+/* ─── Ours: paid in local money to their own account (CashOutAbroadCard.tsx) ─── */
+// /withdraw-preview?own=ph shows it with made-up numbers; the real card always comes from the server.
+const PREVIEW_OWN: CashCard = {
+   state: 'offer',
+   fiat: 'PHP',
+   usd: 20,
+   balance: 20,
+   least: 8,
+   apps: [
+      { app: 'Gcash', local: 1281.8, extraUsd: 0.08 },
+      { app: 'Bank of the Philippine Islands (BPI)', local: 1266.2, extraUsd: 0.32 },
+      { app: 'Banco De Oro (BDO)', local: 1265.2, extraUsd: 0.34 },
+      { app: 'GoTyme Bank', local: 1260, extraUsd: 0.42 }
+   ]
+};
+const previewOwn = (isPreview: boolean): CashCard | undefined =>
+   isPreview && new URLSearchParams(window.location.search).get('own') === 'ph' ? PREVIEW_OWN : undefined;
+
+function CashAbroad({ onShown }: { onShown: (shown: CashShown) => void }) {
    const { isPreview, spendable, send } = useWithdrawData();
-   return <CashOutAbroadCard isPreview={isPreview} spendable={spendable} send={send} />;
+   return <CashOutAbroadCard isPreview={isPreview} onShown={onShown} preview={previewOwn(isPreview)} send={send} spendable={spendable} />;
 }
 
 /* ─── Philippines: to Maya (USDC on Solana) through Relay ─────────── */

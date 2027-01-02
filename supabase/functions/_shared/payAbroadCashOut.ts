@@ -20,9 +20,13 @@
 // This file is pure: who may ask, what may be asked, what the card shows, what the team is told.
 import type { Choice } from './payAbroad.ts';
 import type { BinanceOrder } from './payAbroadBinance.ts';
+import { accountNumberProblem, cleanAccountNumber } from './pesoCashOut.ts';
 
 export const CASH_MIN_USD = 5;
 export const CASH_MAX_USD = 100;
+/** At home in the Philippines nobody on Binance buys for less than about ₱500 (checked 2027-01-02). */
+export const CASH_MIN_USD_PHP = 8;
+export const cashMin = (fiat: string): number => (fiat === 'PHP' ? CASH_MIN_USD_PHP : CASH_MIN_USD);
 /** They asked and did not send their USDC: after this the ask is stopped, so a stale one does not block a new one. */
 export const SEND_MINUTES = 30;
 /** A buyer whose price gives more than this under the middle rate is not offered. */
@@ -95,25 +99,49 @@ export const mayCashMove = (from: CashState, to: TeamMove): boolean => MOVES[fro
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 export type Ask = { usd: number; app: string; name: string; number: string };
-export type AskProblem = 'bad_amount' | 'over_balance' | 'no_app' | 'no_name' | 'no_number';
+export type AskProblem = 'bad_amount' | 'over_balance' | 'no_app' | 'no_name' | 'no_number' | 'bad_mobile' | 'bad_account';
+
+// --- an account in the Philippines ---
+// In December 2026 every peso payout that came back had a wrong account number: people typed their phone number where the
+// bank account goes. Here a buyer on Binance sends the pesos by hand, and pesos sent to a stranger do not come back.
+
+/** The e-wallets whose account number IS the phone number, in Binance's spelling. */
+const PHONE_WALLET = /^(g-?cash|pay ?maya|maya|shopeepay.*|grab ?pay.*)$/i;
+export const paidByPhone = (fiat: string, app: string): boolean => fiat === 'PHP' && PHONE_WALLET.test(app.trim());
+
+/** "Bank Transfer" does not say WHICH bank, and the form asks for a name and a number only: not offered in the Philippines. */
+const namesNoBank = (fiat: string, app: string): boolean => fiat === 'PHP' && /^bank transfer$/i.test(app.trim());
+
+/** What is wrong with the number for the app they chose; null = nothing we can see. Only the Philippines has rules. */
+export const cashNumberProblem = (fiat: string, app: string, number: string): 'bad_mobile' | 'bad_account' | null => {
+   if (fiat !== 'PHP') return null;
+   if (paidByPhone(fiat, app)) return /^(0|63)?9\d{9}$/.test(cleanAccountNumber(number)) ? null : 'bad_mobile';
+   return accountNumberProblem(number) ? 'bad_account' : null;
+};
 
 /**
  * What they typed → an ask, or the first thing that is missing. The amount is dollars with cents, between the least and the
  * most, and never more than is in their wallet. The name and number are THEIR account: where the money is sent.
  */
-export const readCashAsk = (body: Record<string, unknown>, balanceUsd: number): { ok: true; ask: Ask } | { ok: false; why: AskProblem } => {
+export const readCashAsk = (
+   body: Record<string, unknown>,
+   balanceUsd: number,
+   fiat = ''
+): { ok: true; ask: Ask } | { ok: false; why: AskProblem } => {
    const raw = typeof body.usd === 'number' ? String(body.usd) : clean(body.usd, 12);
    if (!/^(0|[1-9][0-9]{0,3})(\.[0-9]{1,2})?$/.test(raw)) return { ok: false, why: 'bad_amount' };
    const usd = Math.round(Number(raw) * 100) / 100;
-   if (!(usd >= CASH_MIN_USD && usd <= CASH_MAX_USD)) return { ok: false, why: 'bad_amount' };
+   if (!(usd >= cashMin(fiat) && usd <= CASH_MAX_USD)) return { ok: false, why: 'bad_amount' };
    if (usd > balanceUsd + 1e-9) return { ok: false, why: 'over_balance' };
    const app = clean(body.app, 60);
-   if (!app) return { ok: false, why: 'no_app' };
+   if (!app || namesNoBank(fiat, app)) return { ok: false, why: 'no_app' };
    const name = clean(body.name, 80);
    if (name.length < 2) return { ok: false, why: 'no_name' };
    const number = clean(body.number, 40);
    if (!/^[0-9A-Za-z +()\-_.@]{4,40}$/.test(number) || !/[0-9]{3}/.test(number.replace(/[^0-9]/g, '')))
       return { ok: false, why: 'no_number' };
+   const wrong = cashNumberProblem(fiat, app, number);
+   if (wrong) return { ok: false, why: wrong };
    return { ok: true, ask: { usd, app, name, number } };
 };
 
@@ -125,11 +153,12 @@ export const usableBuyer = (c: Choice) => c.rule === 'silent' && c.extraShare <=
 export type CashApp = { app: string; local: number; extraUsd: number };
 
 /** Each app somebody would pay into today, with the MOST the borrower would get there. Null = nobody: nothing is offered. */
-export const cashOffer = (choices: Choice[]): CashApp[] | null => {
+export const cashOffer = (choices: Choice[], fiat = ''): CashApp[] | null => {
    const best = new Map<string, CashApp>();
    for (const c of choices) {
       if (!usableBuyer(c)) continue;
       for (const app of c.apps) {
+         if (namesNoBank(fiat, app)) continue;
          const had = best.get(app);
          if (!had || c.local > had.local) best.set(app, { app, local: c.local, extraUsd: c.extraUsd });
       }
@@ -148,7 +177,7 @@ export const buyerFor = (choices: Choice[], app: string): Choice | null =>
 export type CashCard =
    | { state: 'none' }
    /** Nobody asked yet: the apps somebody would pay into today, for `usd` dollars, and how much is in the wallet. */
-   | { state: 'offer'; fiat: string; usd: number; balance: number; apps: CashApp[] }
+   | { state: 'offer'; fiat: string; usd: number; balance: number; apps: CashApp[]; /** The least they can cash out. Not said = $5. */ least?: number }
    /** They asked: send exactly this to start. `minutes` = how long the ask still stands. */
    | { state: 'send'; id: string; usd: number; fiat: string; local: number | null; app: string; floatWallet: string; minutes: number }
    | { state: 'waiting'; id: string; usd: number; fiat: string; local: number | null; app: string }
