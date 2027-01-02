@@ -83,6 +83,9 @@ import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlo
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
+import { waitsForClaude } from './claudeLine.ts';
+import { geminiIsOff } from './geminiModel.ts';
+import { claudeScores } from './signupGrader.ts';
 import { MAX_TRIES } from './preScreenCatchUp.ts';
 import { preScreeningChat } from './preScreeningChat.ts';
 
@@ -327,6 +330,7 @@ type Row = {
    verdict: PreScreenVerdict | null;
    user_id: string | null;
    created_at: string | null;
+   sent_at?: string | null;
    graded_at?: string | null;
    team_decision?: 'good' | 'not_fit' | null;
    team_decided_by?: string | null;
@@ -491,17 +495,17 @@ export type TeamExample = {
 
 /**
  * The team's latest decisions, as examples for the AI (no names, no ids). Up to EXAMPLES_EACH of each
- * kind, newest first. Empty until the team has tapped ✅ / ❌ on some cards.
+ * kind, newest first. Empty until the team has tapped ✅ / ❌ on some cards. `before` = only what was decided before that time: a
+ * question that waits for Claude's batch is found again by its exact words, so a new decision must not change it.
  */
-export async function loadTeamExamples(svc: SupabaseClient, excludeId: string): Promise<TeamExample[]> {
-   const { data } = await svc
+export async function loadTeamExamples(svc: SupabaseClient, excludeId: string, before?: string | null): Promise<TeamExample[]> {
+   const decided = svc
       .from('pre_screenings')
       .select('id, team_decision, team_reason, team_decided_by, score, grade, questions')
       .not('team_decision', 'is', null)
       .neq('id', excludeId)
-      .not('grade', 'is', null)
-      .order('team_decided_at', { ascending: false })
-      .limit(60);
+      .not('grade', 'is', null);
+   const { data } = await (before ? decided.lt('team_decided_at', before) : decided).order('team_decided_at', { ascending: false }).order('id').limit(60);
    const rows = ((data ?? []) as Array<{ team_decided_by: string | null }>).filter((r) => !decidedByAi(r.team_decided_by)) as unknown as Array<{
       team_decision: 'good' | 'not_fit';
       team_reason: string | null;
@@ -911,6 +915,26 @@ async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: read
    }
 }
 
+type BettingSide = { count: number; php: number | null; names: string[]; checked: StatementGambling['checked'] | null; error: string | null };
+const bettingSide = (g: StatementGambling | null | undefined, merchants: readonly string[]): BettingSide | null =>
+   g ? { count: g.count, php: g.bet?.php ?? null, names: listedGamblingNames(g, merchants), checked: g.checked ?? null, error: g.error ?? null } : null;
+/**
+ * What a dry run by Claude adds to its answer: the betting on the row next to what a scan finds now, how many recorded answers gave no
+ * words, and who graded. null on a side = nothing was checked. Pure.
+ */
+export const dryExtras = (o: {
+   saved: StatementGambling | null | undefined;
+   now: StatementGambling | null;
+   merchants: readonly string[];
+   answers: ReadonlyArray<Pick<PreScreenAnswer, 'q' | 'video' | 'audio' | 'text'>>;
+   transcripts: Record<string, string | null>;
+   by: string | undefined;
+}) => ({
+   betting: { saved: bettingSide(o.saved, o.merchants), now: bettingSide(o.now, o.merchants) },
+   unheard: o.answers.filter((a) => (a.video || a.audio) && !a.text?.trim() && !o.transcripts[a.q]?.trim()).length,
+   by: o.by ?? null
+});
+
 export async function gradePreScreening(
    svc: SupabaseClient,
    id: string,
@@ -1002,7 +1026,7 @@ export async function gradePreScreening(
    const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({ otherNames: [] as string[], aboutYou: null }));
    let gemini: GeminiResult | null = null;
    // Papers sent later only add to a grade that is already there: that one stays the usual way.
-   const byGoals = late ? Promise.resolve(false) : trial ? Promise.resolve(true) : loadGoalCheck(svc);
+   const goalsOn = late ? Promise.resolve(false) : trial ? Promise.resolve(true) : loadGoalCheck(svc);
    let goalCheck: GoalCheck | GoalCheckFailed | null = null;
    let ownRead: Promise<IncomeProofRead | null> | null = null;
    // What they said about lines on their papers (signup_paper_questions).
@@ -1011,6 +1035,21 @@ export async function gradePreScreening(
       (r) => (typeof r.data === 'string' && r.data.trim() ? r.data.trim() : null),
       () => null
    );
+   // Gemini is off: Claude's batch answers (signupGrader.ts, claudeLine.ts). The goal check asks four things one after the other, which is
+   // four batches, so the usual grade it is, in one question. What that switch does to the score by itself stays (goalsCount).
+   const claudes = geminiIsOff(geminiKey) && (trial || (await claudeScores(svc, geminiKey)));
+   const line = claudes ? { line: true } : {};
+   // A dry run by Claude scans for betting too, so it says what a real grade would give today.
+   const scanDry = claudes && trial;
+   const byGoals = claudes ? Promise.resolve(false) : goalsOn;
+   let sideScan: Promise<StatementGambling | null> = Promise.resolve(null);
+   /** Do the checks beside the score still wait? Every one of them has put its question in the line by then, so one batch answers all. */
+   const sideWaits = async (): Promise<boolean> => {
+      const [scan, left, later, words, samples] = await Promise.all([sideScan, leftOutRead, lateRead, garbledRead, sampleRead]);
+      return Boolean(scan?.waits || left?.files.some((f) => f.waits) || later.some((f) => f.waits) || words?.waits || samples?.waits);
+   };
+   /** Not a failure: nothing is saved, posted or counted, and it is asked again after the batch (preScreenCatchUp.wakeSignups). */
+   const waiting = () => ({ ok: false, waits: true as const, error: 'waits for Claude', problems });
    // Photos they sent during the questions and then replaced or left out: read next to the grade, on their own.
    const leftOutRead = trial ? Promise.resolve(row.grade?.left_out_photos ?? null) : merchants.then((list) =>
       checkLeftOutPhotos(svc, {
@@ -1020,7 +1059,8 @@ export async function gradePreScreening(
          geminiKey,
          merchants: list,
          ownNames: [row.name, ...otherNames],
-         before: row.grade?.left_out_photos
+         before: row.grade?.left_out_photos,
+         ...line
       })
    );
    const lateRead = late
@@ -1035,7 +1075,8 @@ export async function gradePreScreening(
               merchants: list,
               ownNames: [row.name, ...otherNames],
               before: row.grade?.late_papers?.files,
-              passwords: opts.passwords
+              passwords: opts.passwords,
+              ...line
            })
         );
    if (geminiKey) {
@@ -1089,11 +1130,15 @@ export async function gradePreScreening(
                   return asRead(f.path, { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || d.mime, bytes: d.bytes });
                })
             ),
-            loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
+            loadTeamExamples(svc, row.id, claudes ? (row.sent_at ?? row.created_at) : null).catch((err) => {
+               // Without them it would be another question, and its answer would never be found.
+               if (claudes) throw err;
+               return [] as TeamExample[];
+            })
          ]);
          await notePicturePdfs(files);
          // Printed words that came out wrong (garbledWords.ts): looked for next to the grade.
-         garbledRead = settings.then((s) => (s.garbled ? garbledLook(photosForWords(files), () => Promise.resolve(geminiKey)) : null)).catch(() => null);
+         garbledRead = settings.then((s) => (s.garbled ? garbledLook(photosForWords(files), () => Promise.resolve(geminiKey), claudes) : null)).catch(() => null);
          const pathsOfWords = files.flatMap((f, i) => photosForWords([f]).map(() => incomeFiles[i].path));
          lookedAt = { words: pathsOfWords, sample: photosForSample(files, []) };
          // A paper that says itself it is a sample (samplePaper.ts): the same.
@@ -1103,7 +1148,7 @@ export async function gradePreScreening(
                const texts = await pdfWords(files);
                const photos = photosForSample(files, texts);
                lookedAt = { words: pathsOfWords, sample: photos };
-               return await sampleIn(photos, texts, () => Promise.resolve(geminiKey));
+               return await sampleIn(photos, texts, () => Promise.resolve(geminiKey), claudes);
             })
             .catch(() => null);
          // Too big to send together: the papers are what is new, so the videos go as the words already heard in them.
@@ -1133,7 +1178,8 @@ export async function gradePreScreening(
                     passwords: unlocked!.passwords,
                     ...(scans ? { scan: true } : {}),
                     ...(definitions ? { definitions: true } : {}),
-                    ...photoReaderIf(photos, svc),
+                    ...photoReaderIf(photos, svc, line),
+                    ...line,
                     ...(refuseCutOff ? { refuseCutOff } : {}), ...(refuseUnread ? { refuseUnread } : {})
                  }).then(
                     (r) => {
@@ -1148,15 +1194,22 @@ export async function gradePreScreening(
                : null;
          const lockedRead = pdfRead?.readable ? pdfRead : unlocked && carried ? carried : (pdfRead ?? null);
          // late: what they sent at Send was checked then and stays as it was found.
-         const scanning = late || trial
+         const scanning = late || (trial && !scanDry)
             ? Promise.resolve(row.grade?.gambling ?? null)
             : scanForGambling({
                  files: files.filter((_, i) => !latePaths.has(incomeFiles[i].path)),
                  passwords: unlocked?.passwords ?? null,
                  geminiKey,
                  merchants: await merchants,
-                 ownNames: [row.name, ...otherNames]
+                 ownNames: [row.name, ...otherNames],
+                 ...line
               }).catch(() => null);
+         sideScan = scanning;
+         // What an opened PDF shows is part of the score question, so that one is asked after this read: two batches.
+         if (claudes && waitsForClaude(pdfRead?.problem)) {
+            await sideWaits();
+            return waiting();
+         }
          // document_scans on: Gemini gives back only its summary of the open files, so one extra DeepSeek read of them
          // is started for the copy alone (copyGeminiGraded). Background: the grade never waits for it or uses it.
          const goals = await byGoals;
@@ -1196,7 +1249,8 @@ export async function gradePreScreening(
             examples,
             lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null,
             paperAnswers: await paperAnswers,
-            ...(definitions ? { incomeDefinitions: true } : {})
+            ...(definitions ? { incomeDefinitions: true } : {}),
+            ...line
          };
          if (goals) {
             try {
@@ -1215,6 +1269,8 @@ export async function gradePreScreening(
          if (kept) gemini = { ...gemini, transcripts: kept.transcripts, seen: kept.seen as GeminiResult['seen'], photoSeen: kept.photoSeen as GeminiResult['photoSeen'] };
          Object.assign(transcripts, gemini.transcripts);
          gambling = await scanning;
+         // The score is there and a check beside it is not: no score without it.
+         if (claudes && (await sideWaits())) return waiting();
          incomeRead = gemini.income?.readable ? gemini.income : (lockedRead ?? (openedPaths.length ? carried : null) ?? gemini.income);
          // Only locked files and none opened: no AI read, just "password-protected PDF" (#1918; no AI call).
          if (!incomeRead && files.length && !openFiles.length && !openedFiles.length && !carried) {
@@ -1228,6 +1284,10 @@ export async function gradePreScreening(
       } catch (err) {
          // DeepSeek takes over below; say why on the row.
          const why = err instanceof Error ? err.message : String(err);
+         if (claudes && waitsForClaude(why)) {
+            await sideWaits();
+            return waiting();
+         }
          problems.push(`gemini: ${why}`);
          gemini = null;
          // Out of credits / a bad key / the quota used up: tell the team at once (the backup cannot look at photos).
@@ -1412,10 +1472,10 @@ export async function gradePreScreening(
          })
    );
    // A re-grade that can't open the locked PDF again keeps what the earlier check found in it.
-   const gamblingNow = keepEarlierGambling(gambling, row.grade?.gambling);
+   const gamblingNow = scanDry ? gambling : keepEarlierGambling(gambling, row.grade?.gambling);
    // Goal check on: names on the team's gambling list (what turns someone down) also keep the score down, whoever graded.
    // Not a little betting, under ₱1,000 in all (betSize.ts): that is a line for the team and no automatic ✅.
-   const goalsCount = late ? !!row.grade?.goal_check : await byGoals;
+   const goalsCount = late ? !!row.grade?.goal_check : await goalsOn;
    const bets = goalsCount && gamblingNow?.count ? !isSmallBetting(gamblingNow.bet, (await settings).betsUnder) && listedGamblingNames(gamblingNow, await merchants).length > 0 : false;
    if (bets && goalCheck && !('failed' in goalCheck)) goalCheck = { ...goalCheck, goals: notProof(goalCheck.goals, ['repay'], BET_AWAY) };
    // The judges read the pictures; whether a line names anybody is counted from the rows of our own read of the same papers.
@@ -1426,7 +1486,8 @@ export async function gradePreScreening(
    const leftOut = await leftOutRead;
    // Only what would refuse the paper on /documents. For the team: no automatic ✅, and no question to them gives it away.
    const garbledGot = await within(garbledRead, 60_000);
-   const garbledLine = garbledGot?.flag?.severity === 'red' ? garbledLineOf(garbledGot.flag.detail) : null;
+   // `once`: Claude's batch reads once, so it is never the red flag, and a person looks all the same.
+   const garbledLine = garbledGot?.flag && (garbledGot.flag.severity === 'red' || garbledGot.once) ? garbledLineOf(garbledGot.flag.detail) : null;
    const print = await within(sampleRead, 100_000);
    const sample = print?.sample ?? null;
    const sampleLine = sample ? `🧾 ${sampleWords(sample)}` : null;
@@ -1485,7 +1546,7 @@ export async function gradePreScreening(
          ...(built.flags ?? []),
          ...earlierNotes
       ].slice(0, 12).concat(goalLines),
-      graded_by: gemini || onlyGemini ? GEMINI_MODEL : 'deepseek',
+      graded_by: gemini?.by ?? (gemini || onlyGemini ? GEMINI_MODEL : 'deepseek'),
       ...(gemini ? { setting_cut: cut.points ? cut : null, lying_down: lying } : {}),
       urgency: urgency ? { urgent: urgency.urgent, caps: urgency.caps } : null,
       ...(medQ ? { medical } : {}),
@@ -1516,7 +1577,7 @@ export async function gradePreScreening(
    if (trial) {
       const short = (g: PreScreenGrade | null | undefined) =>
          g ? { score: g.overall, repay_chance: g.repay_chance ?? null, flags: g.flags ?? [], summary: g.summary, answers: (g.answers ?? []).map((a) => ({ q: a.q, score: a.score })), income: g.income?.score ?? null, health: g.medical?.severity ?? null } : null;
-      return { ok: true, dry: true, team_decision: row.team_decision ?? null, now: short(row.grade), by_goals: short(grade), check: grade.goal_check, problems };
+      return { ok: true, dry: true, team_decision: row.team_decision ?? null, now: short(row.grade), by_goals: short(grade), check: grade.goal_check, problems, ...(scanDry ? dryExtras({ saved: row.grade?.gambling, now: gambling, merchants: await merchants, answers: row.answers, transcripts, by: grade.graded_by }) : {}) };
    }
    if (late) {
       if (late.dry) return { ok: true, dry: true, score: grade.overall, verdict: grade.verdict, grade, problems };

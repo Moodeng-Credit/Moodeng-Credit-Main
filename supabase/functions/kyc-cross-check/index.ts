@@ -7,6 +7,7 @@ import { askMissing } from '../_shared/askMissing.ts';
 import { checkBetAnswer } from '../_shared/betExplain.ts';
 import { tryMissing } from '../_shared/borrowerPapers.ts';
 import { refreshChecks } from '../_shared/checkRefresh.ts';
+import { postClaudeReads } from '../_shared/claudeReadsPost.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
@@ -52,6 +53,7 @@ import { payLandingBackfill, refreshPayLandingAfterRead, spendingSweep } from '.
 import { tryPictureLook } from '../_shared/pictureKindTry.ts';
 import { tryPicturePdfs } from '../_shared/picturePdfTry.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
+import { wakeSignups } from '../_shared/preScreenCatchUp.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
@@ -482,6 +484,7 @@ const handle = async (req: Request): Promise<Response> => {
       video_retry?: boolean;
       paper_retry?: boolean;
       claude_wake?: boolean;
+      claude_reads_post?: boolean;
       /** 'run', or one pre-screening id. */
       second_listen?: string;
       goal_check?: string;
@@ -676,7 +679,14 @@ const handle = async (req: Request): Promise<Response> => {
    // Claude's batch has answered the papers that waited for it (_shared/claudeLine.ts): read them now. {"dry": true} = only count.
    if (body.claude_wake === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await wakeClaudePapers(svc, { dry: body.dry === true }));
+      // And the sign-ups that wait for their score (_shared/signupGrader.ts): each is graded in a call of its own.
+      const signups = await wakeSignups(svc, { dry: body.dry === true });
+      return jsonResponse({ ...(await wakeClaudePapers(svc, { dry: body.dry === true })), ...signups });
+   }
+   // Claude's batch has saved its suggestions: each goes to the team as one post (_shared/claudeReadsPost.ts). {"dry": true} = only count.
+   if (body.claude_reads_post === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await postClaudeReads(svc, { dry: body.dry === true }));
    }
    if (typeof body.prescreen_main_retry === 'string') {
       if (!UUID_RE.test(body.prescreen_main_retry)) return jsonResponse({ error: 'bad id' }, 400);

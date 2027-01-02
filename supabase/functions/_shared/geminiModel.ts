@@ -19,6 +19,12 @@ export const geminiKeys = (key: string): { vertex: string | null; studio: string
    return mark === 'vertex' && vertex ? { vertex, studio: studio || null } : { vertex: null, studio: key };
 };
 
+/**
+ * telegram_bot_settings.gemini_via = 'off' (George 2027-01-02): public.gemini_api_key() gives a key Google refuses, for free. Today that is
+ * "switched-off"; "vertex switched-off" is what it gave first. Pure.
+ */
+export const geminiIsOff = (key: string | null | undefined): boolean => /^(?:vertex\s+)?switched-off$/.test((key ?? '').trim());
+
 /** The AI Studio key, for its Files API (big videos): Vertex has no such upload. */
 export const geminiStudioKey = (key: string): string => {
    const { studio } = geminiKeys(key);
@@ -42,7 +48,7 @@ export const geminiFetch = async (
    line?: string
 ): Promise<Response> => {
    if (line) {
-      const claude = await claudeInstead(line, init.body);
+      const claude = await claudeInstead(line, init.body, undefined, geminiIsOff(key));
       if (claude) return claude;
    }
    const ask = (base: string, k: string) =>

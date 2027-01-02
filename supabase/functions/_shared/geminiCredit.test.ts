@@ -51,3 +51,15 @@ Deno.test('asks once an hour; a post that failed is tried again', async () => {
    assertEquals(sent.length, 1);
    assert(svc.rows.gemini_credit_state.includes('empty'));
 });
+
+Deno.test('Gemini switched off: not asked, nothing posted, and what we knew stays', async () => {
+   for (const key of ['switched-off', 'vertex switched-off'])
+      for (const state of ['empty', 'ok']) {
+         const was = JSON.stringify({ state, checked_at: T.toISOString() });
+         const svc = { ...db({ kyc_alert_chat_id: '-1', gemini_credit_state: was }), rpc: () => Promise.resolve({ data: key }) };
+         let asked = 0;
+         // deno-lint-ignore no-explicit-any
+         const out = await checkGeminiCredit(svc as any, { now: later(2), ask: () => (asked++, Promise.resolve('ok')), send: () => Promise.reject(new Error('must not post')) });
+         assertEquals([out, asked, svc.rows.gemini_credit_state], [{ answer: 'off', posted: false }, 0, was]);
+      }
+});

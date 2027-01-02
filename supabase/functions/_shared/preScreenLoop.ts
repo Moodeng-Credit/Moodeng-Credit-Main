@@ -11,6 +11,8 @@
 //   stopped why the loop handed over to the team (send failed, out of rounds, a red flag)
 // A person on the team writing in the chat is not a stop: the loop waits TEAM_QUIET_MS and carries on (George, 2026-12-27).
 
+import { CLAUDE_MODEL } from './claudeLine.ts';
+
 export type Desperation = 'none' | 'some' | 'clear';
 export type Quality = 'good' | 'weak' | 'bad' | 'none';
 
@@ -183,10 +185,12 @@ export const roundExpired = (sentAt: string | null | undefined, now: number) =>
  * enhancer like Remini leaves it too (George 2026-12-22), so a person looks (plainRedFlags). "Stock photo", payslip math or "edited" alone never count
  * (a stock J&T photo and a payslip with bad math were both approved by the team). Pure.
  */
-export const aiMadeEvidence = (grade: {
+type MaybeAiMade = {
    answers?: Array<{ photo_check?: { ai_made?: boolean | null; note?: string } | null }>;
    income?: { read?: Record<string, unknown> | null } | null;
-} | null | undefined): string | null => {
+   graded_by?: string;
+} | null | undefined;
+export const aiMadeEvidence = (grade: MaybeAiMade): string | null => {
    const photo = (grade?.answers ?? []).find((a) => a.photo_check?.ai_made === true);
    if (photo) return `job photo made by an AI image generator${photo.photo_check?.note ? ` (${photo.photo_check.note.slice(0, 120)})` : ''}`;
    const read = grade?.income?.read as { ai_made?: unknown; warnings?: unknown } | null | undefined;
@@ -195,6 +199,15 @@ export const aiMadeEvidence = (grade: {
    if (warnings.some((w) => typeof w === 'string' && /carries an? .+ tag/i.test(w))) return 'proof of income carries an AI-made tag';
    return null;
 };
+
+/**
+ * The same, for the automatic no after a grade. "Made by AI" needed most of three reads; Claude's batch reads once (claudeLine.ts), and one
+ * read never turns anyone down: then it stays a red flag and a person looks. A tool's name inside the file still counts. Pure.
+ */
+export const aiMadeForNo = (grade: MaybeAiMade): string | null =>
+   grade?.graded_by === CLAUDE_MODEL
+      ? aiMadeEvidence({ income: grade.income ? { ...grade.income, read: grade.income.read ? { ...grade.income.read, ai_made: false } : null } : null })
+      : aiMadeEvidence(grade);
 
 /** One reply in pre_screenings.followup_answers: typed text or a photo they sent (storage path). */
 export type FollowupAnswer = { text?: string; photo?: string; at: string };

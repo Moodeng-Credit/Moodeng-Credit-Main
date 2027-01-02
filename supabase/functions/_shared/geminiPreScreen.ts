@@ -5,6 +5,7 @@
 // GEMINI_API_KEY via public.gemini_api_key() (service_role only). Any failure throws, and
 // gradePreScreening falls back to the DeepSeek path.
 import { toBase64 } from './base64.ts';
+import { byClaude, CLAUDE_MODEL, SIGNUP_GRADE } from './claudeLine.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
@@ -63,6 +64,7 @@ type RawRead = {
    medical?: unknown;
    repay_chance?: unknown;
    reasons?: unknown;
+   by?: string;
 };
 export type GeminiResult = {
    transcripts: Record<string, string | null>;
@@ -75,6 +77,8 @@ export type GeminiResult = {
    /** How many of the proof files it was given, from the start of the list: the rest did not fit (fitIncomeFiles). */
    papersRead: number;
    reads: Array<{ summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown }>;
+   /** Who read it, when it was not Gemini: Claude's batch (claudeLine.ts). */
+   by?: string;
 };
 
 const SYSTEM = `You help a small lender (Moodeng Credit: small first loans to people in the Philippines and Indonesia) screen people before they get a wallet. Each person answered each question either with a short recorded video (you get the clip itself: watch and listen) or by typing (marked "typed": true; judge the words as written, simple or broken English is fine). Answers can be English, Tagalog, Taglish or Indonesian. For each question you also get what a good answer sounds like. A typed answer that reads like it was copied from an AI tool or a template (polished, generic, no personal detail) is weaker; say so in the note.
@@ -266,17 +270,17 @@ export const parseGeminiJson = (text: string): RawRead => {
 export const gradeSystem = (definitions = false): string => withScoringIncomeDefinitions(SYSTEM, definitions === true);
 
 /** One read; a reply that still isn't JSON after parseGeminiJson is asked for once more (a fresh answer). */
-async function readOnce(key: string, parts: unknown[], system: string): Promise<RawRead> {
+async function readOnce(key: string, parts: unknown[], system: string, line = false): Promise<RawRead> {
    try {
-      return await readOnceRaw(key, parts, system);
+      return await readOnceRaw(key, parts, system, line);
    } catch (err) {
       if (!(err instanceof SyntaxError)) throw err;
       console.warn('gemini pre-screen: reply was not JSON, asking once more:', err.message);
-      return await readOnceRaw(key, parts, system);
+      return await readOnceRaw(key, parts, system, line);
    }
 }
 
-async function readOnceRaw(key: string, parts: unknown[], system: string): Promise<RawRead> {
+async function readOnceRaw(key: string, parts: unknown[], system: string, line: boolean): Promise<RawRead> {
    const res = await geminiFetch(key, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -291,7 +295,7 @@ async function readOnceRaw(key: string, parts: unknown[], system: string): Promi
             thinkingConfig: { thinkingLevel: 'low' }
          }
       })
-   });
+   }, undefined, undefined, line ? SIGNUP_GRADE : undefined);
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
    logAiUsage('prescreen_grade', GEMINI_MODEL, geminiTokens(json));
@@ -299,7 +303,8 @@ async function readOnceRaw(key: string, parts: unknown[], system: string): Promi
       .filter((p) => !p.thought && typeof p.text === 'string')
       .map((p) => p.text)
       .join('');
-   return parseGeminiJson(text);
+   const read = parseGeminiJson(text);
+   return byClaude(res) ? { ...read, by: CLAUDE_MODEL } : read;
 }
 
 /** How many proof files (in order) fit in the bytes left after the answers; at least 1 when any fit. Pure. */
@@ -334,6 +339,8 @@ export async function gradeWithGemini(
       paperAnswers?: string[];
       /** income_definitions setting on (incomeDefinitions.ts): the system prompt ends with the definitions. */
       incomeDefinitions?: boolean;
+      /** Claude's batch answers (claudeLine.ts): one read, because the same question gets the same answer. Throws "waits for Claude" until it did. */
+      line?: boolean;
    }
 ): Promise<GeminiResult> {
    const answerBytes = input.answers.reduce(
@@ -411,7 +418,7 @@ export async function gradeWithGemini(
    });
 
    const system = gradeSystem(input.incomeDefinitions === true);
-   const settled = await Promise.allSettled(Array.from({ length: GEMINI_READS }, () => readOnce(key, parts, system)));
+   const settled = await Promise.allSettled(Array.from({ length: input.line ? 1 : GEMINI_READS }, () => readOnce(key, parts, system, input.line === true)));
    const reads = settled.filter((r): r is PromiseFulfilledResult<RawRead> => r.status === 'fulfilled').map((r) => r.value);
    if (!reads.length) {
       const why = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
@@ -458,6 +465,7 @@ export async function gradeWithGemini(
       medical,
       income,
       papersRead: input.incomeFiles.length,
+      ...(reads[0].by ? { by: reads[0].by } : {}),
       reads: reads.map((r) => ({
          summary: r.summary,
          flags: r.flags,

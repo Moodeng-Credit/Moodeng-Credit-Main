@@ -4,7 +4,10 @@
 // A look at a photo that gets no answer is asked again while there is time (askAgain). Still none: the send gets an orange flag of its own, as
 // gambling_not_checked is for the betting look (incomeDocPhotos.ts): a person looks, nothing approves itself, "Not AI-made" is not a ✅.
 // It is our failure, not theirs: no points off, not told to the AI opinion (what that asks goes to the borrower), and they are told and asked
-// nothing because of it. lateLooks.ts looks again later and takes the flag away. Pure, no imports.
+// nothing because of it. lateLooks.ts looks again later and takes the flag away. Pure.
+//
+// Waiting for Claude's batch (claudeLine.ts) is not "no answer": it is never asked again in the same run, and the caller is told.
+import { waitsForClaude } from './claudeLine.ts';
 
 export const SAMPLE_UNCHECKED_FLAG = 'sample_not_checked';
 export const GARBLED_UNCHECKED_FLAG = 'garbled_not_checked';
@@ -114,7 +117,13 @@ export const sideBySide = async <T, R>(items: readonly T[], n: number, one: (ite
    return out;
 };
 
-/** `ask` again while it gives no answer (null, or it throws). It gets the time it may take. Never throws. */
+/** Does this error say that the question waits for Claude's batch? Pure. */
+export const isWaiting = (err: unknown): boolean => waitsForClaude(err instanceof Error ? err.message : String(err));
+
+/**
+ * `ask` again while it gives no answer (null, or it throws). It gets the time it may take. Throws only when the question waits for
+ * Claude's batch, at once: nothing changes in a few seconds, and a wait is no failure. Only a look that names its line can wait.
+ */
 export const askAgain = async <T>(ask: (ms: number) => Promise<T | null>, most: number, t: LookTime): Promise<T | null> => {
    const now = t.now ?? Date.now;
    const sleep = t.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
@@ -122,7 +131,10 @@ export const askAgain = async <T>(ask: (ms: number) => Promise<T | null>, most: 
       if (i && t.until - now() < WAITS_MS[i - 1] + LEAST_MS) return null;
       if (i) await sleep(WAITS_MS[i - 1]);
       const left = t.until - now();
-      const got = await ask(Math.max(1_000, Math.min(most, left))).catch(() => null);
+      const got = await ask(Math.max(1_000, Math.min(most, left))).catch((err) => {
+         if (isWaiting(err)) throw err;
+         return null;
+      });
       if (got !== null) return got;
    }
    return null;

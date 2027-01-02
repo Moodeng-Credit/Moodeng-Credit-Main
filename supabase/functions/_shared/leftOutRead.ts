@@ -21,6 +21,8 @@ type MarkOpts = {
    ownNames: ReadonlyArray<string | null | undefined>;
    /** Counted under this name in ai_usage. */
    feature: string;
+   /** Claude may read it (claudeLine.ts): only the grade of a sign-up says so. */
+   line?: boolean;
    /** Opens a PDF with a password (its password, or null). Not given = it stays locked. */
    unlock?: (file: { name: string; mime: string; bytes: Uint8Array }) => Promise<string | null>;
 };
@@ -45,7 +47,8 @@ export async function gamblingMark(
          merchants: o.merchants,
          ownNames: o.ownNames.filter((n): n is string => typeof n === 'string' && n.trim().length > 0),
          timeoutMs: PHOTO_CHECK_TIMEOUT_MS,
-         feature: o.feature
+         feature: o.feature,
+         ...(o.line ? { line: true } : {})
       });
       const ai = new Set(g?.ai_names ?? []);
       const names = (g?.names ?? []).map((n) => n.name);
@@ -55,7 +58,8 @@ export async function gamblingMark(
          path,
          ok: Boolean(g) && !g?.error && !g?.checked.skipped && !g?.checked.unread_scans,
          ...(listedNames.length ? { names: listedNames } : {}),
-         ...(aiNames.length ? { ai: aiNames } : {})
+         ...(aiNames.length ? { ai: aiNames } : {}),
+         ...(g?.waits ? { waits: true as const } : {})
       };
       return mergeLeftOut(now, earlier);
    } catch (err) {
@@ -80,6 +84,7 @@ export async function checkLeftOutPhotos(
       merchants: readonly string[];
       ownNames: ReadonlyArray<string | null | undefined>;
       before?: LeftOut | null;
+      line?: boolean;
    }
 ): Promise<LeftOut | null> {
    const token = o.token;
@@ -129,6 +134,7 @@ export async function checkLatePapers(
       ownNames: ReadonlyArray<string | null | undefined>;
       before?: readonly LeftOutFile[] | null;
       passwords?: Record<string, string>;
+      line?: boolean;
    }
 ): Promise<LeftOutFile[]> {
    if (!o.files.length) return [];
@@ -146,7 +152,7 @@ export async function checkLatePapers(
       const read = (last?: LeftOutFile) =>
          gamblingMark(svc, { path: f.path, name, mime: (type) => f.mime || mimeOf({ name }, type) }, { ...o, unlock, feature: 'late_gambling' }, last);
       const first = await read(earlier);
-      return first.ok || first.locked ? first : await read(first);
+      return first.ok || first.locked || first.waits ? first : await read(first);
    };
    return await Promise.all(o.files.map(one));
 }
