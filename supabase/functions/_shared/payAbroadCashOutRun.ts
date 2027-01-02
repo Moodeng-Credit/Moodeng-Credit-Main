@@ -1,11 +1,13 @@
 // Cash out abroad: the doing. Who is offered it, the ask, "my USDC is sent", "I got it", the team's taps, and what Binance's
 // own history shows for a sale. The rules are payAbroadCashOut.ts.
 //
-// Nothing here sells anything and nothing here moves money: the borrower's own app sends their USDC to the float wallet,
-// and the sale and the release are a person's taps in Binance. What this file does is check, remember and tell.
+// Nothing here sells anything and nothing here moves money: the borrower's own app sends their USDC to the owner's Binance
+// (or to the float wallet), and the sale and the release are a person's taps in Binance. What this file does is check,
+// remember and tell. Turning that USDC into the USDT that is sold is payAbroadCashIn.ts.
 import { buyLink } from './payAbroad.ts';
 import type { BinanceOrder } from './payAbroadBinance.ts';
 import { binanceLinked, readHistory } from './payAbroadBinanceRun.ts';
+import { binanceDeposit, type CoinDeps, coinsReady, coinStuckPost, coinTick } from './payAbroadCashIn.ts';
 import {
    buyerFor,
    CASH_MAX_USD,
@@ -45,7 +47,7 @@ const WALLET = /^0x[0-9a-f]{40}$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FIELDS =
-   'id, user_id, status, problem, fiat, usd, app, pay_to_name, pay_to_number, local_amount, extra_usd, buyer, adv_no, pay_minutes, from_wallet, float_wallet, tx_hash, locked_at, proof_path, binance_order_no, binance_status, created_at, updated_at';
+   'id, user_id, status, problem, fiat, usd, app, pay_to_name, pay_to_number, local_amount, extra_usd, buyer, adv_no, pay_minutes, from_wallet, float_wallet, tx_hash, locked_at, proof_path, binance_order_no, binance_status, coin_state, coin_error, coin_person_at, created_at, updated_at';
 const nowIso = () => new Date().toISOString();
 const floor2 = (n: number) => Math.floor(n * 100 + 1e-6) / 100;
 
@@ -192,32 +194,10 @@ const post = async (
 
 // --- their USDC reached the float -----------------------------------------------------------------------------------
 
-/**
- * Lock a cash-out on a payment that Base shows: a USDC transfer of EXACTLY the amount, from THEIR own wallet, to the float
- * wallet. The database takes the hash once (20270103130000_pay_abroad_cash_out.sql, pay_abroad_cash_out_lock). Then the
- * buyer is read again, because the one picked at the ask may be gone, and the team is told.
- */
-const lockOn = async (
-   svc: Svc,
-   row: CashRow,
-   hash: string,
-   chain: Chain
-): Promise<'ok' | 'not_yet' | 'bad_payment' | 'used' | 'changed'> => {
-   const paid = await chain.verify(hash, String(row.float_wallet));
-   if (paid === 'not_yet') return 'not_yet';
-   const want = BigInt(Math.round(Number(row.usd) * 1_000_000));
-   if (paid === 'bad' || paid.unproven || paid.from !== row.from_wallet || paid.to !== row.float_wallet || paid.micros !== want)
-      return 'bad_payment';
-   const { data, error } = await svc.rpc('pay_abroad_cash_out_lock', {
-      p_id: row.id,
-      p_tx: paid.txHash,
-      p_spend: [...new Set([paid.txHash, hash.toLowerCase(), ...paid.spendHashes.map((h) => h.toLowerCase())])]
-   });
-   const why = error?.message ?? (data as { error?: string } | null)?.error;
-   if (why) return why === 'used' ? 'used' : 'changed';
-   if ((data as { already?: boolean } | null)?.already) return 'ok';
+/** It can be sold now: read the buyer again, because the one picked at the ask may be gone, and tell the team. */
+const readyToSell = async (svc: Svc, row: CashRow): Promise<void> => {
    // The buyer for the moment the money is really there.
-   let locked: CashRow = { ...row, status: 'locked', tx_hash: paid.txHash };
+   let locked: CashRow = row;
    try {
       const found = await findSellers({ fiat: row.fiat, owedUsd: Number(row.usd), side: 'cash_out' });
       const buyer = found.ok ? buyerFor(found.choices, row.app) : null;
@@ -250,6 +230,35 @@ const lockOn = async (
       row.user_id,
       locked.adv_no ? [[{ text: `Sell to ${locked.buyer} in Binance`, url: buyLink(locked.adv_no) }]] : []
    );
+};
+
+/**
+ * Lock a cash-out on a payment that Base shows: a USDC transfer of EXACTLY the amount, from THEIR own wallet, to the float
+ * wallet on the ask (the owner's Binance, or the float). The database takes the hash once
+ * (20270103130000_pay_abroad_cash_out.sql, pay_abroad_cash_out_lock). Then the team is told, when it can be sold.
+ */
+const lockOn = async (
+   svc: Svc,
+   row: CashRow,
+   hash: string,
+   chain: Chain
+): Promise<'ok' | 'not_yet' | 'bad_payment' | 'used' | 'changed'> => {
+   const paid = await chain.verify(hash, String(row.float_wallet));
+   if (paid === 'not_yet') return 'not_yet';
+   const want = BigInt(Math.round(Number(row.usd) * 1_000_000));
+   if (paid === 'bad' || paid.unproven || paid.from !== row.from_wallet || paid.to !== row.float_wallet || paid.micros !== want)
+      return 'bad_payment';
+   const { data, error } = await svc.rpc('pay_abroad_cash_out_lock', {
+      p_id: row.id,
+      p_tx: paid.txHash,
+      p_spend: [...new Set([paid.txHash, hash.toLowerCase(), ...paid.spendHashes.map((h) => h.toLowerCase())])]
+   });
+   const why = error?.message ?? (data as { error?: string } | null)?.error;
+   if (why) return why === 'used' ? 'used' : 'changed';
+   if ((data as { already?: boolean } | null)?.already) return 'ok';
+   // Into Binance: the team hears of it when it is USDT and can be sold (watchCoins below), not a minute earlier.
+   if (!coinsReady(row.coin_state)) return 'ok';
+   await readyToSell(svc, { ...row, status: 'locked', tx_hash: paid.txHash });
    return 'ok';
 };
 
@@ -334,7 +343,8 @@ export const askCashOut = async (
    userId: string,
    body: Record<string, unknown>,
    chain: Chain = baseChain(),
-   now = Date.now()
+   now = Date.now(),
+   deposit: (svc: Svc) => Promise<string | null> = binanceDeposit
 ): Promise<AskResult> => {
    const float = await floatWallet(svc);
    const place = float ? await placeOf(svc, userId, now) : null;
@@ -361,6 +371,8 @@ export const askCashOut = async (
    if (!found.ok) return { ok: false, why: found.why === 'binance_down' ? 'binance_down' : 'not_offered' };
    const buyer = buyerFor(found.choices, read.ask.app);
    if (!buyer) return { ok: false, why: 'not_offered' };
+   // Straight into the owner's Binance, when that is on and Binance itself says where. Else the float wallet, as before.
+   const toBinance = (await setting(svc, 'pay_abroad_cash_to')).toLowerCase() === 'binance' ? await deposit(svc) : null;
    const { data: made, error } = await svc
       .from('pay_abroad_cash_outs')
       .insert({
@@ -379,7 +391,8 @@ export const askCashOut = async (
          adv_no: buyer.advNo,
          pay_minutes: buyer.payMinutes,
          from_wallet: place.wallet,
-         float_wallet: float
+         float_wallet: toBinance ?? float,
+         coin_state: toBinance ? 'coming' : null
       })
       .select(FIELDS)
       .maybeSingle();
@@ -505,6 +518,19 @@ export const moveCashOut = async (
 ): Promise<{ ok: true } | { ok: false; why: string }> => {
    const row = await oneCashOut(svc, id);
    if (!row) return { ok: false, why: 'no_order' };
+   // "The USDT is ready": a person changed and moved it in Binance, because the program could not.
+   if (to === 'coins_ready') {
+      if (row.status !== 'locked' || coinsReady(row.coin_state)) return { ok: false, why: 'not_allowed' };
+      const { data: saved } = await svc
+         .from('pay_abroad_cash_outs')
+         .update({ coin_state: 'by_hand', coin_error: null, coin_person_at: null, updated_at: nowIso() })
+         .eq('id', row.id)
+         .eq('status', 'locked')
+         .eq('coin_state', row.coin_state)
+         .select('id')
+         .maybeSingle();
+      return saved ? { ok: true } : { ok: false, why: 'changed' };
+   }
    if (to === 'refresh') {
       if (row.status !== 'locked') return { ok: false, why: 'not_allowed' };
       const found = await findSellers({ fiat: row.fiat, owedUsd: Number(row.usd), side: 'cash_out' });
@@ -578,6 +604,19 @@ const applyStep = async (svc: Svc, row: CashRow, step: CashStep): Promise<boolea
       await post(svc, cashReleasedEarlyPost(await nameOfUser(svc, row.user_id), row), row.user_id);
    return true;
 };
+
+/** Their USDC in Binance, on its way to being USDT: one round, then the team is told for each that can be sold now. */
+export const watchCoins = (svc: Svc, deps: Partial<CoinDeps> = {}): Promise<number> =>
+   coinTick(svc, {
+      ...deps,
+      ready: async (coin) => {
+         const row = await oneCashOut(svc, coin.id);
+         if (row?.status === 'locked') await readyToSell(svc, row);
+      },
+      stuck: async (coin, why) => {
+         await post(svc, coinStuckPost(await nameOfUser(svc, coin.user_id), coin.usd, why), coin.user_id);
+      }
+   });
 
 let lastWatch = 0;
 

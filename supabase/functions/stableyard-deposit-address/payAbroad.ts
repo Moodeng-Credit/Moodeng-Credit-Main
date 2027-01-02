@@ -41,7 +41,16 @@
 import { fromBase64 } from '../_shared/base64.ts';
 import { askToPay, myChoice, waitingAsks } from '../_shared/payAbroadAskRun.ts';
 import { binanceState, testBinance, watchBinance, watchFast } from '../_shared/payAbroadBinanceRun.ts';
-import { askCashOut, cashGot, cashSent, moveCashOut, myCashCard, teamCashOuts, watchCashOuts } from '../_shared/payAbroadCashOutRun.ts';
+import {
+   askCashOut,
+   cashGot,
+   cashSent,
+   moveCashOut,
+   myCashCard,
+   teamCashOuts,
+   watchCashOuts,
+   watchCoins
+} from '../_shared/payAbroadCashOutRun.ts';
 import { floatNumbers } from '../_shared/payAbroadFloat.ts';
 import {
    borrowerReady,
@@ -208,10 +217,12 @@ export const handlePayAbroadTick = async (
          // Both directions in one look: orders paid in (bought) and cash-outs (sold).
          const paidIn = await watchBinance(svc);
          const cashOuts = await watchCashOuts(svc);
+         // Their USDC in Binance becomes the USDT that is sold (payAbroadCashIn.ts).
+         const coins = await watchCoins(svc);
          // While money is moving, keep looking every few seconds until the next minute's job: nobody waits a minute.
          const more = watchFast(svc);
          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(more);
-         return json({ ok: true, ...paidIn, cashOuts });
+         return json({ ok: true, ...paidIn, cashOuts, coins });
       }
       // The two tests: reads only, to know a key works before a real payment needs it.
       if (which === 'binance_test') return json({ ok: true, test: await testBinance(svc) });

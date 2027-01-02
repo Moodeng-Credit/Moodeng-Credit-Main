@@ -90,7 +90,11 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
    const who = first(row.name);
    const gets = row.local_amount === null ? row.fiat : localMoney(Number(row.local_amount), row.fiat);
    const usdt = Number(row.usd);
-   const needsUs = row.status === 'locked' || row.status === 'got' || row.status === 'problem';
+   /** Their USDC went straight into Binance (payAbroadCashIn.ts), and is it USDT that can be sold yet? */
+   const inBinance = Boolean(row.coin_state);
+   const changing = row.status === 'locked' && inBinance && row.coin_state !== 'ready' && row.coin_state !== 'by_hand';
+   const stuck = changing && Boolean(row.coin_person_at);
+   const needsUs = (row.status === 'locked' && (!changing || stuck)) || row.status === 'got' || row.status === 'problem';
    /** Links instead of buttons once Binance shows these steps by itself. */
    const step = (label: string, fallback: string, to: CashMove, testid: string) => (
       <button
@@ -119,17 +123,46 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
 
          {row.status === 'asked' ? (
             <p className="abroad-next" data-testid="cash-asked">
-               Waiting for {who} to send their USDC to the float{row.minutesLeft ? ` (${row.minutesLeft} min left)` : ''}. Nothing to do
-               yet.
+               Waiting for {who} to send their USDC{inBinance ? '' : ' to the float'}
+               {row.minutesLeft ? ` (${row.minutesLeft} min left)` : ''}. Nothing to do yet.
             </p>
          ) : null}
 
-         {row.status === 'locked' && !back ? (
+         {changing && !back ? (
+            stuck ? (
+               <>
+                  <p className="abroad-next" data-testid="cash-coins-stuck">
+                     {who}’s USDC is in your Binance, but the program could not get it ready. In Binance: change {usdt} USDC to USDT, then
+                     move it from Spot to Funding.
+                  </p>
+                  {row.coin_error ? <p className="abroad-order-line">What Binance said: {row.coin_error}</p> : null}
+                  <div className="abroad-acts">
+                     <button
+                        className="bento-btn"
+                        data-kind="go"
+                        data-testid="cash-coins-ready"
+                        disabled={busy}
+                        onClick={() => void move('coins_ready')}
+                        type="button"
+                     >
+                        The USDT is ready
+                     </button>
+                  </div>
+               </>
+            ) : (
+               <p className="abroad-next" data-testid="cash-coins">
+                  {who} sent their USDC. It is being changed to USDT in your Binance by itself, about 2 minutes. Nothing to do yet.
+               </p>
+            )
+         ) : null}
+
+         {row.status === 'locked' && !changing && !back ? (
             <>
                {row.buyer && row.adv_no ? (
                   <>
                      <p className="abroad-next" data-testid="cash-locked">
-                        {who}’s USDC is in the float. Sell {usdt} USDT to {row.buyer} in Binance.
+                        {inBinance ? `${who}’s money is in your Binance as USDT.` : `${who}’s USDC is in the float.`} Sell {usdt} USDT to{' '}
+                        {row.buyer} in Binance.
                      </p>
                      <a className="bento-link" href={buyLink(row.adv_no)} rel="noreferrer" target="_blank">
                         <ExternalLink aria-hidden className="size-[18px]" strokeWidth={2.4} />
@@ -143,7 +176,8 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
                   </>
                ) : (
                   <p className="abroad-next" data-testid="cash-no-buyer">
-                     {who}’s USDC is in the float, and nobody is buying for {row.app} right now.
+                     {inBinance ? `${who}’s money is in your Binance` : `${who}’s USDC is in the float`}, and nobody is buying for {row.app}{' '}
+                     right now.
                   </p>
                )}
                <div className="abroad-acts">
@@ -217,7 +251,9 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
          {back ? (
             <div className="abroad-payout" data-testid="cash-back">
                <p className="abroad-next">
-                  Send {usd(usdt)} USDC on Base from the float back to {who}’s wallet, then tap “I sent it back”.
+                  {inBinance
+                     ? `In Binance, change ${usdt} USDT back to USDC if it was changed already. Then withdraw ${usd(usdt)} USDC on BASE to ${who}’s wallet, and tap “I sent it back”.`
+                     : `Send ${usd(usdt)} USDC on Base from the float back to ${who}’s wallet, then tap “I sent it back”.`}
                </p>
                {row.wallet ? (
                   <p className="abroad-wallet">

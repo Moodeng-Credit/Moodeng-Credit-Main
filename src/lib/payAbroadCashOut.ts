@@ -103,6 +103,11 @@ export type TeamCashOut = {
    extra_usd: number | string | null;
    buyer: string | null;
    adv_no: string | null;
+   /** How far their USDC is on its way to being USDT in Binance. Null = it went to the float wallet. */
+   coin_state?: string | null;
+   coin_error?: string | null;
+   /** The program could not do it: a person has to, in Binance. */
+   coin_person_at?: string | null;
    pay_minutes: number | null;
    tx_hash: string | null;
    binance_status: string | null;
@@ -132,7 +137,7 @@ const MOVE_WHY: Record<string, string> = {
    no_order: 'That cash-out is not there any more.'
 };
 
-export type CashMove = 'selling' | 'paid' | 'got' | 'done' | 'problem' | 'locked' | 'cancelled' | 'given_back' | 'refresh';
+export type CashMove = 'selling' | 'paid' | 'got' | 'done' | 'problem' | 'locked' | 'cancelled' | 'given_back' | 'refresh' | 'coins_ready';
 
 export const moveCashOut = async (id: string, to: CashMove, extra: { problem?: CashProblem; backTx?: string } = {}): Promise<void> => {
    const got = await call<{ ok?: boolean; why?: string }>({ payAbroad: 'cash_move', id, to, ...extra });
