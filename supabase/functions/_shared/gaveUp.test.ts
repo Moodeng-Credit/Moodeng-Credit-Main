@@ -19,7 +19,8 @@ import { toTelegram } from './teamCard.ts';
 type Any = any;
 const MB = 1024 * 1024;
 const LINE = 'The AI could not score this sign-up after 3 tries. No score. Watch the answers and open the files yourself.';
-const LOAD = { bytes: 36 * MB, files: 7, limit: GRADE_MAX_BYTES };
+// So big that lighter photos (gradeSize.ts) do not fit either.
+const LOAD = { bytes: 141 * MB, files: 7, limit: GRADE_MAX_BYTES };
 
 // ── the same stand-ins as gradeSize.test.ts ────────────────────────────────────────────────────────────────────────
 const ID = '00000000-0000-4000-8000-000000000001';
@@ -176,14 +177,14 @@ Deno.test('not out of tries, or together with another kind of run: nothing happe
       assertEquals([m.tables.pre_screenings, m.writes, m.downloads, l.rows.size, posts, urls], [before, [], [], 0, [], []]);
    }
    // Too big with a score: the older rule answers, and nothing happens either.
-   const m = world(crashed(graded), 5 * MB);
+   const m = world(crashed(graded), 20 * MB);
    const before = structuredClone(m.tables.pre_screenings);
    const { out, urls } = await net(line(), () => grade(m, { gaveUp: true }));
    assertEquals([out.ok, m.tables.pre_screenings, m.writes, urls], [false, before, [], []]);
 });
 
 Deno.test('too big and out of tries: the card says too big, once', async () => {
-   const m = world(crashed(), 5 * MB);
+   const m = world(crashed(), 20 * MB);
    const { out, posts } = await net(line(), () => grade(m, { gaveUp: true }));
    const g = m.tables.pre_screenings[0].grade;
    assertEquals([g.too_big, 'gave_up' in g, 'gave_up' in out, m.downloads, posts.length], [LOAD, false, false, [], 1]);
@@ -201,7 +202,7 @@ Deno.test('dry: says what it would save, for any sign-up, and changes nothing', 
       assertEquals([m.tables.pre_screenings, m.writes, m.downloads, l.rows.size, posts, urls], [before, [], [], 0, [], []]);
       assert(!JSON.stringify(out).includes('Test Person'));
    }
-   const big = await net(line(), () => grade(world(crashed(), 5 * MB), { gaveUp: true, dry: true }));
+   const big = await net(line(), () => grade(world(crashed(), 20 * MB), { gaveUp: true, dry: true }));
    assertEquals([big.out.card.first_check, big.out.too_big], [tooBigLine(LOAD), LOAD]);
 });
 
@@ -214,7 +215,7 @@ Deno.test('dry without gaveUp means nothing: graded as always', async () => {
 });
 
 Deno.test('graded, decided or posted in the meantime: that stays, and no card', async () => {
-   for (const each of [MB, 5 * MB]) {
+   for (const each of [MB, 20 * MB]) {
       for (const change of [{ status: 'graded', score: 70 }, { team_decision: 'not_fit' }, { team_card: { chat: '-1', msg: 5 } }]) {
          const m = world(crashed(), each, 'switched-off', (row) => Object.assign(row, change));
          const { out, posts } = await net(line(), () => grade(m, { gaveUp: true }));
