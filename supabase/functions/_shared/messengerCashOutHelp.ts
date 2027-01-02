@@ -25,41 +25,49 @@ import { sendMessengerMessage, type MessengerCard } from './sendpulse.ts';
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-export type CashOutChoice = 'qr' | 'gcrypto' | 'pdax' | 'maya';
+export type CashOutChoice = 'own' | 'qr' | 'gcrypto' | 'pdax' | 'maya';
 export type CashOutLang = 'en' | 'fil';
 
 const SITE = 'https://moodeng.app';
 export const CASH_OUT_URL = `${SITE}/withdraw`;
 // Loans funded from here on got the two-way menu (1 GCrypto, 2 PDAX); earlier ones the old one with Bank QR first.
 export const TWO_WAY_MENU_FROM = Date.parse('2026-12-15T06:45:00Z');
+// Loans funded from here on were told our own cash-out is the recommended one, so their "YES" asks for ITS steps; an
+// earlier "YES" answers a message that recommended GCrypto.
+export const OWN_FIRST_FROM = Date.parse('2027-01-02T16:00:00Z');
 // How long after funding a bare "1"–"4" is read as an answer to the question.
 const NUMBER_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 // How long after funding a name (GCrypto, PDAX; "QR" and "Maya" get the two ways) is read as an answer.
 const NAME_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
+// Our own cash-out is the recommended one for everyone (George, 2027-01-02). It is the first choice on the Cash out page;
+// when it is not there for somebody (too little in the wallet, nobody pays today), the first choice is another way that
+// also ends in their GCash or bank, so "the first choice" stays true for everyone.
 export const CASH_OUT_QUESTION =
-   '💸 How will you cash out to pesos?\n\n' +
+   '💸 To turn it into pesos, tap Cash out and pick the first choice, “Recommended”. The pesos go to your bank account or GCash.\n\n' +
+   'Or do it yourself in an app:\n' +
    '1️⃣ GCrypto (in GCash)\n' +
    '2️⃣ PDAX (to your bank or GCash)\n\n' +
-   'Reply 1 or 2 and I’ll show you exactly what to tap.';
+   'Reply 1 or 2 for those steps, or YES for the recommended one.';
 
 export const CASH_OUT_QUESTION_FIL =
-   '💸 Paano mo gagawing pesos?\n\n' +
+   '💸 Para gawing pesos, i-tap ang Cash out at piliin ang una, “Recommended”. Papasok ang pesos sa bank account o GCash mo.\n\n' +
+   'O ikaw mismo ang gagawa sa app:\n' +
    '1️⃣ GCrypto (sa GCash)\n' +
    '2️⃣ PDAX (sa bank o GCash mo)\n\n' +
-   'Sagot ka ng 1 o 2 at ipapakita ko kung ano ang ita-tap.';
+   'Sagot ka ng 1 o 2 para sa steps nila, o YES para sa recommended.';
 
 export const CASH_OUT_QUESTION_FIRST =
-   '💸 To turn it into pesos, we recommend GCrypto. It’s inside your GCash app, no fees from us.\n\n' +
+   '💸 To turn it into pesos, tap Cash out and pick the first choice, “Recommended”. The pesos go to your bank account or GCash.\n\n' +
    'Reply YES and I’ll show you exactly what to tap.\n\n' +
    `Cash out here 👉 ${CASH_OUT_URL}`;
 
 export const CASH_OUT_QUESTION_FIRST_FIL =
-   '💸 Para gawing pesos, GCrypto ang recommended namin. Nasa loob ito ng GCash app mo, walang fee sa amin.\n\n' +
+   '💸 Para gawing pesos, i-tap ang Cash out at piliin ang una, “Recommended”. Papasok ang pesos sa bank account o GCash mo.\n\n' +
    'Sagot ka ng YES at ipapakita ko kung ano ang ita-tap.\n\n' +
    `Mag-cash out dito 👉 ${CASH_OUT_URL}`;
 
-/** The question after the funded message: one GCrypto recommendation on a first loan, the menu after. */
+/** The question after the funded message: our own way on a first loan, the same with the menu after. */
 export const cashOutQuestion = (lang: CashOutLang, firstLoan = false) =>
    firstLoan ? (lang === 'fil' ? CASH_OUT_QUESTION_FIRST_FIL : CASH_OUT_QUESTION_FIRST) : lang === 'fil' ? CASH_OUT_QUESTION_FIL : CASH_OUT_QUESTION;
 
@@ -83,7 +91,7 @@ const NAMES: Array<[RegExp, CashOutChoice]> = [
 // "3" and "4" aren't on the two-way menu: they get the two ways back.
 const NUMBERS: Record<string, CashOutChoice> = { '1': 'gcrypto', '2': 'pdax', '3': 'maya', '4': 'maya' };
 const OLD_MENU_NUMBERS: Record<string, CashOutChoice> = { '1': 'qr', '2': 'gcrypto', '3': 'pdax', '4': 'maya' };
-// "Yes, show me": the answer to the first loan's GCrypto recommendation. Read like a number (few days only).
+// "Yes, show me": the answer to the way the funded message recommended. Read like a number (few days only).
 const YES = /^(yes|yes po|yep|yeah|ya|oo|opo|oo po|sige|ok|okay|okey|go|how|paano)$/;
 // The whole list typed back ("1 2", or an older menu's "1 2 3", "123", "1 2 3 4"): they didn't get it, so
 // show the recommended way.
@@ -92,8 +100,13 @@ const ALL_NUMBERS = /^1(\s*[,/\s]\s*2|\s*[,/\s]?\s*2\s*[,/\s]?\s*3(\s*[,/\s]?\s*
 /**
  * The way they picked, from their message: a number ('number') or a name ('name'); null if neither.
  * oldMenu: their loan was funded before TWO_WAY_MENU_FROM, so numbers mean the old menu's ways.
+ * ownFirst: funded from OWN_FIRST_FROM on, so "yes" means our own cash-out.
  */
-export const parseCashOutChoice = (text: string, oldMenu = false): { choice: CashOutChoice; by: 'number' | 'name' } | null => {
+export const parseCashOutChoice = (
+   text: string,
+   oldMenu = false,
+   ownFirst = false
+): { choice: CashOutChoice; by: 'number' | 'name' } | null => {
    const t = text
       .trim()
       .toLowerCase()
@@ -102,7 +115,7 @@ export const parseCashOutChoice = (text: string, oldMenu = false): { choice: Cas
       .trim();
    const numbers = oldMenu ? OLD_MENU_NUMBERS : NUMBERS;
    if (numbers[t]) return { choice: numbers[t], by: 'number' };
-   if (YES.test(t) || ALL_NUMBERS.test(t)) return { choice: 'gcrypto', by: 'number' };
+   if (YES.test(t) || ALL_NUMBERS.test(t)) return { choice: ownFirst ? 'own' : 'gcrypto', by: 'number' };
    for (const [re, choice] of NAMES) if (re.test(t)) return { choice, by: 'name' };
    return null;
 };
@@ -115,6 +128,15 @@ const NOT_THESE_FIL =
 const FOOTER_FIL = '\n\nNa-stuck? Mag-send ng screenshot dito, tutulungan ka namin 🦛\nIbang paraan? Sagot ng GCrypto o PDAX.';
 
 const FIL_TEXT: Record<CashOutChoice, string> = {
+   own:
+      '🏦 Sa bank account o GCash mo:\n\n' +
+      '1. Sa Moodeng, i-tap ang Cash out, tapos ang una: “To your bank account”.\n' +
+      '2. Piliin ang GCash o ang bank mo.\n' +
+      '3. I-type ang pangalan at number ng sarili mong account. I-check mabuti: baka hindi na maibalik ang perang naipadala sa maling number.\n' +
+      '4. I-send ang USDC mo. Papasok ang pesos sa account mo.\n\n' +
+      'Mano-mano itong ginagawa ng isang tao sa team namin, kaya kapag gabi, puwedeng abutin hanggang umaga.\n\n' +
+      'Hindi mo ito nakikita? Sagot ng GCrypto o PDAX para sa ibang paraan.\n' +
+      'Na-stuck? Mag-send ng screenshot dito, tutulungan ka namin 🦛',
    qr:
       '🏦 Wala na ang Bank QR. Pero puwede pa ring pumasok ang pesos sa bank mo gamit ang PDAX.\n\n' +
       '📱 GCrypto (sa GCash)\n' +
@@ -159,6 +181,19 @@ export const buildCashOutReply = (choice: CashOutChoice, lang: CashOutLang = 'en
 
 const buildEnglishReply = (choice: CashOutChoice): { text: string; card: MessengerCard } => {
    switch (choice) {
+      case 'own':
+         return {
+            text:
+               '🏦 To your bank account or GCash:\n\n' +
+               '1. In Moodeng tap Cash out, then the first choice: “To your bank account”.\n' +
+               '2. Pick GCash or your bank.\n' +
+               '3. Type the name and number of your own account. Check it well: money sent to a wrong number may not come back.\n' +
+               '4. Send your USDC. The pesos go to your account.\n\n' +
+               'A person on our team does this by hand, so at night it can take until morning.\n\n' +
+               'Don’t see it? Reply GCrypto or PDAX for another way.\n' +
+               'Stuck? Send a screenshot here and we’ll help 🦛',
+            card: { title: 'To your bank account or GCash', button: { title: 'Cash out now', url: CASH_OUT_URL } }
+         };
       case 'qr':
          // Bank QR ended on 2026-12-11: say so, then the two ways (PDAX is the one that reaches a bank).
          return {
@@ -235,7 +270,11 @@ export const handleCashOutMessage = async (svc: Svc, userId: string, contactId: 
       const fundedAt = (data as Array<{ funded_at: string }> | null)?.[0]?.funded_at;
       if (!fundedAt) return false;
       // Numbers mean what they meant on the menu this loan's message showed.
-      const parsed = parseCashOutChoice(text, Date.parse(fundedAt) < TWO_WAY_MENU_FROM);
+      const parsed = parseCashOutChoice(
+         text,
+         Date.parse(fundedAt) < TWO_WAY_MENU_FROM,
+         Date.parse(fundedAt) >= OWN_FIRST_FROM
+      );
       if (!parsed) return false;
       if (Date.now() - Date.parse(fundedAt) > (parsed.by === 'number' ? NUMBER_WINDOW_MS : NAME_WINDOW_MS)) return false;
       const { data: user } = await svc.from('users').select('market, preferred_locale').eq('id', userId).maybeSingle();
