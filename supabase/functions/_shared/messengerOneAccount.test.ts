@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { messengerTakenAlert, messengerTakenBy, messengerTakenText, recordMessengerTaken, takeMessengerNotice } from './messengerOneAccount.ts';
+import { guestGivesUpMessenger, messengerTakenAlert, messengerTakenBy, messengerTakenText, recordMessengerTaken, takeMessengerNotice } from './messengerOneAccount.ts';
 
 const owner = { user_id: 'owner-1234-5678', username: 'firstacct', display_name: 'First', status: 'approved' };
 
@@ -68,4 +68,20 @@ Deno.test('refusal is recorded for the pair; an error gives the general reply', 
    assertEquals(await recordMessengerTaken(svc, 'me', 'owner'), { method: 'phone', phone_last4: '1234' });
    assertEquals(calls, [['messenger_taken_record', { p_user: 'me', p_other: 'owner' }]]);
    assertEquals(await recordMessengerTaken({ rpc: () => Promise.resolve({ data: null, error: { message: 'x' } }) }, 'a', 'b'), null);
+});
+
+Deno.test('a guest gives its Messenger up only on a clear yes from the database', async () => {
+   const calls: unknown[] = [];
+   const say = (data: unknown, error: unknown = null) => ({ rpc: (name: string, args: unknown) => (calls.push([name, args]), Promise.resolve({ data, error })) });
+   assertEquals(await guestGivesUpMessenger(say(true), 'me', 'guest'), true);
+   assertEquals(calls, [['messenger_guest_yield', { p_user: 'me', p_guest: 'guest' }]]);
+   assertEquals(await guestGivesUpMessenger(say(false), 'me', 'guest'), false);
+   assertEquals(await guestGivesUpMessenger(say(null), 'me', 'guest'), false);
+   assertEquals(await guestGivesUpMessenger(say(null, { message: 'x' }), 'me', 'guest'), false);
+});
+
+Deno.test('a guest that can be signed in to is named as the one with their email', () => {
+   const text = messengerTakenText('en', { method: 'email', phone_last4: null });
+   assert(text.includes('with your email'));
+   assert(text.endsWith('https://moodeng.app/sign-in'));
 });
