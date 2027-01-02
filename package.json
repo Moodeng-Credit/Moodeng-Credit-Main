@@ -32,6 +32,7 @@
       "format": "pnpm run prettier",
       "format:check": "prettier --check \"src/**/*.{ts,tsx,js,jsx,json,css,scss}\"",
       "test": "vitest run",
+      "test:functions": "scripts/test-functions.sh",
       "check:bundle": "node scripts/check-bundle-no-tiers.mjs",
       "check:first-load": "node scripts/check-first-load.mjs",
       "check:howto": "node --experimental-strip-types --no-warnings scripts/check-statement-howto.ts",
