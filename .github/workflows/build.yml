@@ -67,3 +67,24 @@ jobs:
             exit 1
           fi
           echo "Build completed successfully"
+
+  # The server functions' own tests (Deno). A job of its own, so it runs next to the build.
+  functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: '2.9.8'
+          cache: true
+          cache-hash: ${{ hashFiles('supabase/functions/deno.lock') }}
+
+      - name: Run the server functions' tests
+        run: scripts/test-functions.sh

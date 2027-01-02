@@ -51,6 +51,14 @@ export const describeWho = (user: CashoutAlertInput['user']) => {
    return user.market ? `${who} (${user.market})` : who;
 };
 
+/** The cash-out to a bank account, as the team reads it. Borrowers see "Straight to your bank", without the name behind it. */
+export const BANK_WAY = 'Straight to your bank (Stableyard)';
+/** What a cash-out is recorded under → how the team reads it: "BDO via Stableyard" is the bank way, to BDO. */
+export const cashoutWay = (exchange: string): string => {
+   const bank = /^(.*?)\s+via\s+stableyard$/i.exec(exchange.trim())?.[1];
+   return bank ? `${BANK_WAY}, ${bank}` : exchange;
+};
+
 export const buildCashoutAlert = (input: CashoutAlertInput) => {
    const amount = input.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
    const nth = input.cashoutNumber > 0 ? ` · ${ordinal(input.cashoutNumber)} cash-out` : '';
@@ -58,7 +66,7 @@ export const buildCashoutAlert = (input: CashoutAlertInput) => {
       `💸 Cash-out: $${amount} USDC`,
       '',
       `Who: ${describeWho(input.user)}${nth}`,
-      `How: ${input.exchange} · from ${input.wallet === 'base' ? 'Base Pay wallet' : 'Moodeng wallet'}`,
+      `How: ${cashoutWay(input.exchange)} · from ${input.wallet === 'base' ? 'Base Pay wallet' : 'Moodeng wallet'}`,
       `To: ${shortAddress(input.destination)}`,
       `When: ${formatBangkok(input.at)}`,
       `User ID: ${input.user.id}`
