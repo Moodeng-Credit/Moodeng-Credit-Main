@@ -6,6 +6,11 @@
 // secrets: do they still take our login and what is enabled for us, which banks they pay out to in the Philippines, and
 // which networks they take deposits on. Nothing is created: no account, no payment, no quote that holds money.
 //
+// Second look (2027-01-02): their rule book says no peso payout works for a partner until its company check is approved,
+// and ours reads "not started", though payouts did arrive in November and December. So for a few accounts that were paid
+// out before, two more reads: is paying out ready for them today, and how their ID check stands. Still reads only, and
+// the answer is stripped to its states: no name, email, number or link of a person comes back.
+//
 // What this can NOT tell: whether a payout really arrives. The failures of December were at the payout itself ("The ID
 // number does not match the payout provider's document rules"). Only a real, small cash-out shows that.
 const BASE = 'https://prod-api.stableyard.fi';
@@ -66,10 +71,42 @@ export type Probe =
         banks: { ok: boolean; why: string | null; count: number; some: string[] };
         /** The networks they take deposits on. */
         networks: { ok: boolean; why: string | null; count: number; some: string[] };
+        /** Is paying out open, today, for accounts that were paid out before: their readiness and their ID check. */
+        people: Array<{ ready: unknown; readyWhy: string | null; id: unknown; idWhy: string | null }>;
      };
 
-/** The three questions, in the shape the team reads. `ask` = how their server is reached (a test gives its own). */
-export const probeWith = async (ask: Ask): Promise<Probe> => {
+/** What an account answer may show: how far it is, never who it is. */
+const STATE_KEY =
+   /status|ready|capabilit|country|currency|rail|type|reason|code|required|missing|accepted|eligib|state|level|available|updatedat|expiresat|nextaction|verification|reverification|requirements/i;
+
+/**
+ * An account's answer with the person taken out: only the fields that say how far it is (ready, status, reason, what is
+ * missing). Names, emails, numbers, links and anything long are dropped, whatever key they sit under. Pure.
+ */
+export const stateOnly = (value: unknown, depth = 0): unknown => {
+   if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+   if (typeof value === 'string') return value.length > 60 || /^https?:|@/.test(value) ? '[hidden]' : value;
+   if (depth >= 5) return '…';
+   if (Array.isArray(value)) return value.slice(0, 8).map((v) => stateOnly(v, depth + 1));
+   if (typeof value === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+         if (SECRET_KEY.test(k) || /url|link/i.test(k)) continue;
+         if (STATE_KEY.test(k)) out[k] = stateOnly(v, depth + 1);
+      }
+      return out;
+   }
+   return null;
+};
+
+/** Stableyard's account ids look like acct_ + hex. Anything else is not put into a path. Pure. */
+export const accountIdOk = (id: unknown): id is string => typeof id === 'string' && /^acct_[a-z0-9]{8,64}$/i.test(id);
+
+/**
+ * The questions, in the shape the team reads. `ask` = how their server is reached (a test gives its own). `accounts` =
+ * a few accounts that were paid out before: for each, two more reads (is paying out ready, how is the ID check).
+ */
+export const probeWith = async (ask: Ask, accounts: string[] = []): Promise<Probe> => {
    const [config, banks, networks] = await Promise.all([
       ask('/v2/partners/config'),
       ask('/v2/payments/external-bank/banks?country=PH'),
@@ -77,8 +114,23 @@ export const probeWith = async (ask: Ask): Promise<Probe> => {
    ]);
    const bankNames = namesIn(banks.body, 'banks');
    const netNames = namesIn(networks.body, 'networks');
+   const people = await Promise.all(
+      accounts
+         .filter(accountIdOk)
+         .slice(0, 3)
+         .map(async (id) => {
+            const [caps, kyc] = await Promise.all([ask(`/v2/accounts/${id}/capabilities`), ask(`/v2/accounts/${id}/kyc`)]);
+            return {
+               ready: stateOnly(caps.body),
+               readyWhy: whyNot(caps.status, caps.body),
+               id: stateOnly(kyc.body),
+               idWhy: whyNot(kyc.status, kyc.body)
+            };
+         })
+   );
    return {
       configured: true,
+      people,
       login: { ok: whyNot(config.status, config.body) === null, why: whyNot(config.status, config.body), config: redact(config.body) },
       banks: {
          ok: whyNot(banks.status, banks.body) === null,
@@ -96,7 +148,7 @@ export const probeWith = async (ask: Ask): Promise<Probe> => {
 };
 
 /** The same, with the stored app secrets. Reads only. Never throws. */
-export const stableyardProbe = async (): Promise<Probe> => {
+export const stableyardProbe = async (accounts: string[] = []): Promise<Probe> => {
    const id = Deno.env.get('STABLEYARD_APP_ID')?.trim();
    const secret = Deno.env.get('STABLEYARD_APP_SECRET')?.trim();
    if (!id || !secret) return { configured: false };
@@ -111,5 +163,5 @@ export const stableyardProbe = async (): Promise<Probe> => {
       } catch {
          return { status: 0, body: null };
       }
-   });
+   }, accounts);
 };
