@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 
 import { BentoState } from '@/app/admin/bento/Bento';
-import { MoneyNote } from '@/app/admin/moneyLook';
+import { MoneyNote, MoneyWait } from '@/app/admin/moneyLook';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { localMoney, usd } from '@/lib/payAbroad';
 import { type CashMove, type CashProblem, loadCashOuts, moveCashOut, type TeamCashOut } from '@/lib/payAbroadCashOut';
@@ -50,13 +50,18 @@ const WRONG_SAYS: Record<CashProblem, string> = {
    other: 'Needs a look. Their card says a person is looking at it.'
 };
 
-/** THEIR account, for the buyer. Shown only while a sale can still be made or is running. */
-function TheirAccount({ row }: { row: TeamCashOut }) {
+/**
+ * THEIR account. Always on the box while the cash-out runs: the owner looked for it while the money was still being changed
+ * and found nothing (George, 2027-01-02). Only once it can be sold does it say to give it to the buyer.
+ */
+function TheirAccount({ row, early = false }: { row: TeamCashOut; early?: boolean }) {
    if (!row.pay_to_name || !row.pay_to_number) return null;
    return (
       <div className="abroad-payout" data-testid="cash-account">
          <p className="abroad-order-line">
-            Give the buyer {first(row.name)}’s account ({row.app}):
+            {early
+               ? `${first(row.name)}’s account (${row.app}), for later. Do not give it to anybody yet:`
+               : `Give the buyer ${first(row.name)}’s account (${row.app}):`}
          </p>
          <p className="abroad-wallet">
             <span className="money-num">{row.pay_to_name}</span>
@@ -120,7 +125,7 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
             <span className="money-num">{usd(usdt)}</span>
          </header>
          <p className="abroad-order-line">
-            Gets about {gets} to their {row.app}.
+            {who} sends {usd(usdt)} and gets about {gets} in their {row.app}.
          </p>
 
          {row.status === 'asked' ? (
@@ -153,9 +158,20 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
                </>
             ) : (
                <p className="abroad-next" data-testid="cash-coins">
-                  {who} sent their USDC. It is being changed to USDT in your Binance by itself, about 2 minutes. Nothing to do yet.
+                  {who} sent their USDC. Binance has to free it first, then it is changed to USDT by itself: about 15 minutes in all. Nothing to
+                  do yet. Telegram tells you when you can sell.
                </p>
             )
+         ) : null}
+         {changing && !back && row.buyer && row.local_amount !== null ? (
+            <p className="abroad-order-line" data-testid="cash-best-now">
+               Best buyer right now: {row.buyer}, {localMoney(Number(row.local_amount) / usdt, row.fiat)} for 1 USDT. It is checked again before you
+               sell, and then the button to that buyer is here.
+            </p>
+         ) : null}
+         {(row.status === 'asked' || changing || (row.status === 'locked' && !row.adv_no && !row.waitsFor) || row.status === 'paid' || row.status === 'got') &&
+         !back ? (
+            <TheirAccount early={row.status !== 'paid' && row.status !== 'got'} row={row} />
          ) : null}
 
          {row.status === 'locked' && !changing && !back ? (
@@ -337,7 +353,8 @@ function CashBox({ row, auto, onChange }: { row: TeamCashOut; auto: boolean; onC
    );
 }
 
-export default function PayAbroadCashOuts() {
+/** `only`: the one cash-out a Telegram button names (?cash=…). Nothing else is on the page then. */
+export default function PayAbroadCashOuts({ only }: { only?: string }) {
    const [rows, setRows] = useState<TeamCashOut[] | null>(null);
    /** The reading key is linked and Binance answers: the steps it can see are links, not buttons. */
    const [auto, setAuto] = useState(false);
@@ -372,6 +389,21 @@ export default function PayAbroadCashOuts() {
    }, [load]);
 
    if (error && !rows) return <MoneyNote tone="bad">{error}</MoneyNote>;
+   if (only) {
+      if (!rows) return <MoneyWait>Opening this cash-out</MoneyWait>;
+      const one = rows.find((r) => r.id === only);
+      return (
+         <section className="money-section" data-testid="abroad-one-cash-out">
+            {one ? (
+               <ul className="abroad-orders">
+                  <CashBox auto={auto} onChange={() => void load()} row={one} />
+               </ul>
+            ) : (
+               <MoneyNote tone="warn">This cash-out was finished or stopped more than two days ago.</MoneyNote>
+            )}
+         </section>
+      );
+   }
    if (!rows?.length) return null;
    return (
       <section className="money-section" data-testid="abroad-cash-outs">

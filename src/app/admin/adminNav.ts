@@ -117,7 +117,7 @@ export const navGroups: NavGroup[] = [
          { id: 'real-cost', label: 'What loans really cost', section: 'Money', hidden: true },
          { id: 'relay', label: 'Liquidity Relay', section: 'Money', hidden: true },
          { id: 'payout-wallet', label: 'Indonesia payout wallet', section: 'Money', hidden: true },
-         { id: 'pay-abroad', label: 'Repay from abroad', section: 'Money', hidden: true },
+         { id: 'pay-abroad', label: 'Repay and cash out', section: 'Money', hidden: true },
          { id: 'email', label: 'Email people', section: 'Messages', hidden: true },
          { id: 'campaigns', label: 'Campaigns', section: 'Messages', hidden: true },
          { id: 'borrower-contacts', label: 'Borrower contacts', section: 'Messages', hidden: true },

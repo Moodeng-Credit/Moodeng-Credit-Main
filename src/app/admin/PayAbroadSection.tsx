@@ -3,6 +3,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Copy, ExternalLink } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { BentoState } from '@/app/admin/bento/Bento';
 import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
@@ -128,6 +129,8 @@ function SellerRow({ choice, fiat, side, showTerms }: { choice: Choice; fiat: st
 }
 
 export default function PayAbroadSection() {
+   const [params] = useSearchParams();
+   const cashId = params.get('cash');
    const [people, setPeople] = useState<PersonAbroad[] | null>(null);
    const [peopleError, setPeopleError] = useState<string | null>(null);
    const [loadingPeople, setLoadingPeople] = useState(false);
@@ -216,7 +219,7 @@ export default function PayAbroadSection() {
    const cost =
       best && person && sellers && sellers.side === 'pay_in' ? realCost(person.loanUsd, person.owedUsd, sellers.usdt, best) : null;
    const today = bangkokToday();
-   const trail = { label: 'Repay from abroad', ids: (people ?? []).map((p) => p.userId) };
+   const trail = { label: 'Repay and cash out', ids: (people ?? []).map((p) => p.userId) };
    const payingIn = (sellers?.side ?? side) === 'pay_in';
 
    const asked = people?.filter((p) => p.asked) ?? null;
@@ -250,6 +253,18 @@ export default function PayAbroadSection() {
       </li>
    );
 
+   // From the button in a Telegram post: this one cash-out and nothing else, so nobody has to look for it in a long page.
+   if (cashId)
+      return (
+         <section className="bento money" data-testid="pay-abroad-one">
+            <BentoPageHead tab="pay-abroad" title="Cash-out" />
+            <PayAbroadCashOuts only={cashId} />
+            <Link className="bento-link" to="/admin/pay-abroad">
+               See all cash-outs and repayments
+            </Link>
+         </section>
+      );
+
    return (
       <section className="bento money" data-testid="pay-abroad">
          <BentoPageHead
@@ -269,11 +284,12 @@ export default function PayAbroadSection() {
             loading={loadingPeople}
             onRefresh={() => void load()}
             tab="pay-abroad"
-            title="Repay from abroad"
+            title="Repay and cash out"
          />
 
-         <PayAbroadOrders version={ordersVersion} />
+         {/* Who asked to cash out comes first: their money is with us already (George, 2027-01-02). */}
          <PayAbroadCashOuts />
+         <PayAbroadOrders version={ordersVersion} />
          <PayAbroadFloat />
 
          {/* Only people who ASKED to pay this way (George, 2027-01-02: "this is a list of just loans, it's kind of pointless").

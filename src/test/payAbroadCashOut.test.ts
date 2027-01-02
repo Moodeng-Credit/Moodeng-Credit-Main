@@ -388,7 +388,9 @@ describe('the team’s box for a cash-out', () => {
       list([row({ status: 'asked', minutesLeft: 25, tx_hash: null })]);
       await show(h(PayAbroadCashOuts));
       expect(text('[data-testid="cash-asked"]')).toContain('Nothing to do yet');
-      expect(box.querySelector('[data-testid="cash-account"]')).toBeNull();
+      // Her account is on the box all the time, and says it is for later.
+      expect(text('[data-testid="cash-account"]')).toContain('for later. Do not give it to anybody yet');
+      expect(text('[data-testid="cash-account"]')).toContain('6600 1234');
    });
 
    it('once her USDC is in the float: who to sell to, how much, HER account to give the buyer, and to ask first', async () => {
@@ -403,6 +405,30 @@ describe('the team’s box for a cash-out', () => {
       expect(box.querySelector('[data-cash]')?.getAttribute('data-tone')).toBe('butter');
       await act(async () => button('I opened the sale')?.click());
       expect(io.invoke).toHaveBeenCalledWith('stableyard-deposit-address', { body: { payAbroad: 'cash_move', id: ID, to: 'selling' } });
+   });
+
+   it('shows her account while the money is still being changed, and after the buyer paid', async () => {
+      for (const over of [{ coin_state: 'coming' }, { status: 'paid' as const }, { status: 'got' as const }]) {
+         io.invoke.mockResolvedValue({ data: { cashOuts: [row(over)], binance: { linked: true, ok: true } }, error: null });
+         await show(h(PayAbroadCashOuts, { key: JSON.stringify(over) }));
+         expect(box.querySelectorAll('[data-testid="cash-account"]').length).toBe(1);
+         expect(text('[data-testid="cash-account"]')).toContain('Maria Santos');
+         expect(text('[data-testid="cash-account"]')).toContain('6600 1234');
+      }
+   });
+
+   it('opened from a Telegram post: that one cash-out with everything about it, and no other', async () => {
+      const other = row({ id: '55555555-5555-4555-8555-555555555555', name: 'Ana Reyes' });
+      io.invoke.mockResolvedValue({ data: { cashOuts: [other, row({ coin_state: 'coming' })], binance: { linked: true, ok: true } }, error: null });
+      await show(h(PayAbroadCashOuts, { only: ID }));
+      expect(box.querySelectorAll('[data-cash]').length).toBe(1);
+      expect(box.querySelector('[data-cash]')?.getAttribute('data-cash')).toBe(ID);
+      expect(text('[data-testid="cash-account"]')).toContain('6600 1234');
+      // The best buyer and price are there before it can be sold, without a button to press too early.
+      expect(text('[data-testid="cash-best-now"]')).toContain('Best buyer right now: buyer-one');
+      expect(box.querySelector('a[href*="binance"]')).toBeNull();
+      await show(h(PayAbroadCashOuts, { only: 'gone', key: 'gone' }));
+      expect(text('[data-testid="abroad-one-cash-out"]')).toContain('more than two days ago');
    });
 
    it('says who goes first when two look the same, and shows no account to give away meanwhile', async () => {
