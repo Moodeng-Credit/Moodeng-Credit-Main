@@ -133,7 +133,7 @@ const FIL_TEXT: Record<CashOutChoice, string> = {
       '1. Sa Moodeng, i-tap ang Cash out, tapos ang una: “To your bank account”.\n' +
       '2. Piliin ang GCash o ang bank mo.\n' +
       '3. I-type ang pangalan at number ng sarili mong account. I-check mabuti: baka hindi na maibalik ang perang naipadala sa maling number.\n' +
-      '4. I-send ang USDC mo. Papasok ang pesos sa account mo.\n\n' +
+      '4. I-tap ang “Send to my GCash” (o ang bank mo). Papasok ang pesos sa account mo.\n\n' +
       'Mano-mano itong ginagawa ng isang tao sa team namin, kaya kapag gabi, puwedeng abutin hanggang umaga.\n\n' +
       'Hindi mo ito nakikita? Sagot ng GCrypto o PDAX para sa ibang paraan.\n' +
       'Na-stuck? Mag-send ng screenshot dito, tutulungan ka namin 🦛',
@@ -188,7 +188,7 @@ const buildEnglishReply = (choice: CashOutChoice): { text: string; card: Messeng
                '1. In Moodeng tap Cash out, then the first choice: “To your bank account”.\n' +
                '2. Pick GCash or your bank.\n' +
                '3. Type the name and number of your own account. Check it well: money sent to a wrong number may not come back.\n' +
-               '4. Send your USDC. The pesos go to your account.\n\n' +
+               '4. Tap “Send to my GCash” (or your bank). The pesos go to your account.\n\n' +
                'A person on our team does this by hand, so at night it can take until morning.\n\n' +
                'Don’t see it? Reply GCrypto or PDAX for another way.\n' +
                'Stuck? Send a screenshot here and we’ll help 🦛',
