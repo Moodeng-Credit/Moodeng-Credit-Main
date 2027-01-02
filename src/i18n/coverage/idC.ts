@@ -1113,6 +1113,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'GCash balance · ~5 min': 'Saldo GCash · ~5 menit',
    'Sell for pesos, withdraw to bank or e-wallet': 'Jual jadi peso, tarik ke bank atau e-wallet',
    'Bank, GCash or Maya · ~30 min': 'Bank, GCash, atau Maya · ~30 menit',
+   'Low fees · bank, GCash or Maya · ~30 min': 'Biaya rendah · Bank, GCash, atau Maya · ~30 menit',
    'Sell for local currency via P2P marketplace': 'Jual jadi mata uang lokal lewat platform P2P',
    'GCash, Maya or Bank · 30 min–hours': 'GCash, Maya, atau Bank · 30 menit–beberapa jam',
    'External option · buy and sell via their own process': 'Opsi eksternal · kamu membeli dan menjual lewat proses mereka sendiri',
