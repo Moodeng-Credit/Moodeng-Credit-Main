@@ -11,7 +11,7 @@ import { autoRejectForFacebookProfile, checkFacebookProfile } from '../_shared/f
 import { decideTimingMatch, type TimingAttempt } from '../_shared/messengerTimingMatch.ts';
 import { claimContactRows } from '../_shared/messengerContactLog.ts';
 import { messengerVerifiedStamp } from '../_shared/messengerStuckAlert.ts';
-import { CONNECTED_BY_TIMING_TEXT, continueLinkText, type NotYetReason, notYetReplyText, verificationFollowUpText } from '../_shared/messengerStatusFollowUp.ts';
+import { connectedText, continueLinkText, type NotYetReason, notYetReplyText, verificationFollowUpText } from '../_shared/messengerStatusFollowUp.ts';
 import {
    findMessengerContactIdByCode,
    getMessengerContact,
@@ -195,7 +195,7 @@ const NOT_YET_DELAY_MS = 8_000;
 // connect them (the same timing rule sendpulse-events uses for brand-new chatters; this one also covers
 // people who had messaged the Page before, which SendPulse doesn't report when they tap Continue).
 // Confirms through this same endpoint, so every rule and alert of a code confirmation applies.
-const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise<boolean | 'taken'> => {
+const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise<false | 'taken' | { how: string | null }> => {
    const { data: linked } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(1);
    if (linked?.length) return false;
    const { data: rows } = await svc
@@ -228,14 +228,14 @@ const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise
          isMetaPsid(contactId) ? { code: decision.attempt.code, via: 'meta', meta_psid: contactId, quiet: true } : { code: decision.attempt.code, contact_id: contactId, quiet: true }
       )
    });
-   const result = ((await res.json().catch(() => null)) as { ok?: boolean; already?: boolean; error?: string } | null) ?? {};
+   const result = ((await res.json().catch(() => null)) as { ok?: boolean; already?: boolean; error?: string; how?: string | null } | null) ?? {};
    // Refused (Messenger already on another account): that call told them, so no "not yet" reply on top.
    if (result.error === 'facebook_taken') return 'taken';
    const seconds = Math.max(0, Math.round((at - Date.parse(decision.attempt.chat_opened_at)) / 1000));
    console.log(`sendpulse-messenger-verify: no code → matched by timing (${seconds}s after the tap): ${result.ok ? (result.already ? 'already' : 'connected') : 'refused'}`);
    // "already": the code they pasted connected them first, and the flow already said so (Oct 28: two
    // "connected" messages in a row). Only a fresh timing connection gets our own reply.
-   return Boolean(result.ok) && !result.already;
+   return result.ok && !result.already ? { how: result.how ?? null } : false;
 };
 
 const replyNotYet = (svc: Svc, contactId: string | null, reason: NotYetReason) => {
@@ -261,7 +261,7 @@ const replyNotYet = (svc: Svc, contactId: string | null, reason: NotYetReason) =
          const timing = reason === 'no_code' ? await connectByTiming(svc, contactId, at) : false;
          if (timing === 'taken') return;
          if (timing) {
-            const sent = await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT, answers: true });
+            const sent = await sendMessengerMessage(contactId, { text: connectedText(timing.how), answers: true });
             console.log(`sendpulse-messenger-verify: connected-by-timing reply → ${sent.ok ? 'sent' : `not sent (${sent.reason})`}`);
             return;
          }
@@ -716,7 +716,10 @@ serve(async (req) => {
          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(followUp);
       }
 
-      return json({ ok: true });
+      // How they sign in, for the link in the "You're connected" message. Unknown = the link as it always was.
+      const { data: how, error: howError } = await svc.rpc('account_sign_in_method', { p_user: pending.user_id });
+      if (howError) console.error('sendpulse-messenger-verify: sign-in method failed', howError.message);
+      return json({ ok: true, how: typeof how === 'string' ? how : null });
    }
 
    // Opening the confirm link twice sends the code twice. The first request uses it up, so the second

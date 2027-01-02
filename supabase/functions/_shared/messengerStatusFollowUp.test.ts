@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { CONTINUE_URL, continueLinkText, notYetReplyText, verificationFollowUpText } from './messengerStatusFollowUp.ts';
+import { connectedText, CONTINUE_URL, continueLinkText, notYetReplyText, verificationFollowUpText } from './messengerStatusFollowUp.ts';
 
 Deno.test('a borrower already approved (Didit or World ID) hears their ID is already verified', () => {
    assertEquals(verificationFollowUpText({ is_didit: 'ACTIVE' })?.startsWith('✅'), true);
@@ -38,4 +38,10 @@ Deno.test('no code: tells them to paste it, not that it failed', () => {
    const text = notYetReplyText('no_code');
    assertEquals(text.includes('Paste'), true);
    assertEquals(/didn't work|expired/i.test(text), false);
+});
+
+Deno.test('connected: the link says how they sign in, and stays plain when unknown', () => {
+   assertEquals(connectedText('google').endsWith('https://moodeng.app/continue?via=bot&how=google'), true);
+   assertEquals(connectedText('phone').endsWith('?via=bot&how=phone'), true);
+   for (const how of [undefined, null, '', 'telegram', 'x&y=1']) assertEquals(connectedText(how).endsWith('https://moodeng.app/continue?via=bot'), true);
 });

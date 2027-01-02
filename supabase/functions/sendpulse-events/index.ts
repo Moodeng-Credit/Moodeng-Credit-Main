@@ -22,7 +22,7 @@ import { handleRewardMessage } from '../_shared/messengerRewardReply.ts';
 import { handleReminderAnswerTap } from '../_shared/reminderAnswers.ts';
 import { logWhatsAppContact, sendPulseWhatsAppInbound } from '../_shared/whatsappContactLog.ts';
 import { handleSpinMessage } from '../_shared/messengerSpinReply.ts';
-import { CONNECTED_BY_TIMING_TEXT } from '../_shared/messengerStatusFollowUp.ts';
+import { connectedText } from '../_shared/messengerStatusFollowUp.ts';
 import { isSupportMessage, openMessengerTicket, relayAgentReply } from '../_shared/messengerSupport.ts';
 import { handleLoanTimingMessage } from '../_shared/messengerLoanTiming.ts';
 import { buildMatchSuggestionCard, messengerStuckKeyboard } from '../_shared/messengerStuckAlert.ts';
@@ -98,7 +98,7 @@ const json = (body: Record<string, unknown>, status = 200) =>
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-type VerifyResult = { ok?: boolean; already?: boolean; error?: string };
+type VerifyResult = { ok?: boolean; already?: boolean; error?: string; how?: string | null };
 
 // Same endpoint and secret the SendPulse flows use, so every confirmation follows one set of rules
 // (live code, borrowers only, contact id lookup, the team's "Facebook connected" card).
@@ -237,7 +237,7 @@ const matchByTiming = async (svc: Svc, event: MatchEvent, contactId: string, fac
    const chat = await kycChat(svc);
    if (chat) await sendTelegramMessage(chat, note).catch((err: unknown) => console.error('sendpulse-events: telegram note failed', err));
    await postDiscord({ content: note }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
-   await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT, answers: true });
+   await sendMessengerMessage(contactId, { text: connectedText(result.how), answers: true });
    return true;
 };
 

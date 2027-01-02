@@ -66,9 +66,51 @@ describe('/continue', () => {
       // Facebook first: one tap back in, above the code form.
       const facebook = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Continue with Facebook'));
       expect(facebook).toBeTruthy();
-      expect(facebook!.compareDocumentPosition(container.querySelector('form') as HTMLFormElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+         facebook!.compareDocumentPosition(container.querySelector('form') as HTMLFormElement) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       expect(container.textContent).not.toContain('Go back to where you started');
       expect(takeNextPath()).toBe('/continue?via=bot');
+   });
+
+   // 2027-01-03: the bot's link opened in Messenger's browser, and the Facebook button made a Google person a second account.
+   const facebookButton = () =>
+      Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Continue with Facebook'));
+   const inMessenger = () =>
+      vi
+         .spyOn(window.navigator, 'userAgent', 'get')
+         .mockReturnValue(
+            'Mozilla/5.0 (Linux; Android 13; wv) AppleWebKit/537.36 Chrome/159.0.0.0 Mobile Safari/537.36 [FB_IAB/Orca-Android;FBAV/459.0.0.50.69;]'
+         );
+
+   it('account with Google, inside Messenger: opens Chrome, no Facebook button, email code as the other way', async () => {
+      const ua = inMessenger();
+      await render('/continue?via=bot&how=google');
+      expect(container.textContent).toContain('Your account is with Google');
+      expect(container.querySelector('a[href^="intent://"]')?.textContent).toBe('Open in Chrome');
+      expect(facebookButton()).toBeUndefined();
+      expect(container.querySelector('form input[type="email"]')).not.toBeNull();
+      expect(takeNextPath()).toBe('/continue?via=bot&how=google');
+      ua.mockRestore();
+   });
+
+   it('account with a number or an email: no Facebook button, and that box is open', async () => {
+      await render('/continue?via=bot&how=phone');
+      expect(facebookButton()).toBeUndefined();
+      expect(container.querySelector('form input[type="tel"]')).not.toBeNull();
+      act(() => root.unmount());
+      root = createRoot(container);
+      await render('/continue?via=bot&how=email');
+      expect(facebookButton()).toBeUndefined();
+      expect(container.querySelector('form input[type="email"]')).not.toBeNull();
+   });
+
+   it('account with Facebook, or a way we do not know: as before', async () => {
+      for (const how of ['facebook', 'nonsense']) {
+         await render(`/continue?via=bot&how=${how}`);
+         expect(facebookButton()).toBeTruthy();
+         expect(container.textContent).toContain('Sign in to continue');
+      }
    });
 
    it('signed in: straight to their next step, with the pre-screening answer', async () => {

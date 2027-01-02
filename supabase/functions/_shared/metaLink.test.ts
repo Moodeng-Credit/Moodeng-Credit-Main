@@ -1,7 +1,8 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
 import type { OwnAppMode } from './metaInbound.ts';
-import { handleMetaInbound, type MetaLinkDeps, OWN_APP_CONNECTED_TEXT } from './metaLink.ts';
+import { connectedText } from './messengerStatusFollowUp.ts';
+import { handleMetaInbound, type MetaLinkDeps } from './metaLink.ts';
 
 // A dry run of the whole own-app path: a post shaped like the ones Meta sends us on standby today goes in,
 // and the only things touched are Meta's read-back and our own confirm endpoint. SendPulse is not called
@@ -82,7 +83,7 @@ Deno.test("'full' also replies from our own app, once", async () => {
    const body = post([typed('MDNG-7E22BE')]);
    const { deps, calls } = world({ mode: 'full', graph: { m_abc123def456: { fromId: PSID, fromName: 'T', text: 'MDNG-7E22BE' } }, pending: ['MDNG-7E22BE'] });
    await noNetwork(() => handleMetaInbound(body, null, deps));
-   assertEquals(calls.reply, [[PSID, OWN_APP_CONNECTED_TEXT]]);
+   assertEquals(calls.reply, [[PSID, connectedText()]]);
    // Meta redelivers the same post: the code is used up, so nothing more is said.
    const again = await noNetwork(() => handleMetaInbound(body, null, deps));
    assertEquals(again.linked, 0);
@@ -143,7 +144,7 @@ Deno.test('the new link (ref = the code alone) confirms through our app, on an o
    const referral = post([{ sender: { id: PSID }, timestamp: 1, referral: { ref: 'MDNG-0A1B2C', source: 'SHORTLINK', type: 'OPEN_THREAD' } }], 'messaging');
    const open = world({ mode: 'full', secret: 's3cret', pending: ['MDNG-0A1B2C'] });
    const first = await noNetwork(async () => handleMetaInbound(referral, await sign(referral, 's3cret'), open.deps));
-   assertEquals([first.linked, open.calls.confirm, open.calls.reply], [1, [['MDNG-0A1B2C', PSID, null]], [[PSID, OWN_APP_CONNECTED_TEXT]]]);
+   assertEquals([first.linked, open.calls.confirm, open.calls.reply], [1, [['MDNG-0A1B2C', PSID, null]], [[PSID, connectedText()]]]);
    // Someone new to the Page: Facebook shows Get Started, and the ref rides on that tap.
    const started = post([{ sender: { id: PSID }, timestamp: 1, postback: { title: 'Get Started', payload: 'x', referral: { ref: 'MDNG-0A1B2C', source: 'SHORTLINK', type: 'OPEN_THREAD' } } }], 'messaging');
    const fresh = world({ mode: 'full', secret: 's3cret', pending: ['MDNG-0A1B2C'] });

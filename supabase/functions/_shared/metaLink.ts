@@ -14,14 +14,14 @@
 // The confirmation itself goes through sendpulse-messenger-verify (via: 'meta'), so the code rules, the
 // one-account check, the team's "Facebook connected" card and the follow-ups are the same as ever.
 
-import { CONNECTED_BY_TIMING_TEXT } from './messengerStatusFollowUp.ts';
+import { connectedText } from './messengerStatusFollowUp.ts';
 import { readMetaSecret, readPageMessage, sendPageText } from './metaMessenger.ts';
 import { confirmedTypedCodes, type MessageReadBack, type MetaInboundEvent, type OwnAppMode, ownAppMode, parseMetaWebhook, verifyMetaSignature } from './metaInbound.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-export type MetaConfirmResult = { ok?: boolean; already?: boolean; error?: string };
+export type MetaConfirmResult = { ok?: boolean; already?: boolean; error?: string; how?: string | null };
 
 export type MetaLinkDeps = {
    /** telegram_bot_settings.messenger_own_app */
@@ -48,9 +48,6 @@ export type MetaLinkOutcome = {
    linked: number;
    notes: string[];
 };
-
-// Same words the timing match uses: connected, go back to the app.
-export const OWN_APP_CONNECTED_TEXT = CONNECTED_BY_TIMING_TEXT;
 
 const tag = (ev: MetaInboundEvent) => `${ev.lane} ${ev.kind} from=${ev.psid.slice(0, 4)}…`;
 
@@ -101,7 +98,7 @@ export const handleMetaInbound = async (rawBody: string, signatureHeader: string
          if (!fresh) continue;
          outcome.linked++;
          // 'link': SendPulse's flow sees the same message and answers them. 'full': we answer.
-         if (outcome.mode === 'full') await deps.reply(ev.psid, OWN_APP_CONNECTED_TEXT);
+         if (outcome.mode === 'full') await deps.reply(ev.psid, connectedText(result.how));
          break;
       }
    }
