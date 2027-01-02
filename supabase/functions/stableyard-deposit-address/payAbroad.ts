@@ -178,6 +178,20 @@ const isOwner = async (svc: SupabaseClient, userId: string): Promise<boolean> =>
  */
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
+/** Up to three Stableyard accounts that were paid out to a bank before, newest first: what the probe asks about. */
+const paidOutAccounts = async (svc: SupabaseClient): Promise<string[]> => {
+   const { data: sent } = await svc
+      .from('withdrawals')
+      .select('borrower_user_id, created_at')
+      .ilike('exchange', '%via Stableyard%')
+      .order('created_at', { ascending: false })
+      .limit(20);
+   const users = [...new Set(((sent ?? []) as Array<{ borrower_user_id: string }>).map((r) => r.borrower_user_id))].slice(0, 3);
+   if (!users.length) return [];
+   const { data: accounts } = await svc.from('stableyard_accounts').select('account_id').in('user_id', users);
+   return ((accounts ?? []) as Array<{ account_id: string }>).map((r) => r.account_id);
+};
+
 export const isPayAbroadTick = (value: unknown) =>
    value === 'float' || value === 'binance' || value === 'binance_test' || value === 'refill_test' || value === 'stableyard_test';
 export const handlePayAbroadTick = async (
@@ -203,7 +217,7 @@ export const handlePayAbroadTick = async (
       if (which === 'binance_test') return json({ ok: true, test: await testBinance(svc) });
       if (which === 'refill_test') return json({ ok: true, test: await testRefill(svc) });
       // A look at Stableyard with the stored app secrets: three read-only questions, no money, nothing created.
-      if (which === 'stableyard_test') return json({ ok: true, test: await stableyardProbe() });
+      if (which === 'stableyard_test') return json({ ok: true, test: await stableyardProbe(await paidOutAccounts(svc)) });
       // Payouts first (the borrower), then the refills (the float itself).
       const done = await floatTick(svc);
       return json({ ok: true, done, refills: await refillTick(svc).catch(() => []) });

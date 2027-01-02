@@ -1,7 +1,7 @@
 // The look at Stableyard that moves no money: what is shown to the team, and what is never shown. Made-up answers.
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { namesIn, probeWith, redact, whyNot } from './stableyardProbe.ts';
+import { accountIdOk, namesIn, probeWith, redact, stateOnly, whyNot } from './stableyardProbe.ts';
 
 Deno.test('a secret is never printed, whatever key it sits under', () => {
    const shown = redact({
@@ -55,4 +55,47 @@ Deno.test('three read-only questions, and nothing else is asked', async () => {
    assertEquals(probe.login.ok, true);
    assertEquals(probe.banks, { ok: true, why: null, count: 2, some: ['Bank One', 'Wallet Two'] });
    assertEquals(probe.networks, { ok: false, why: '403 forbidden: Not enabled', count: 0, some: [] });
+});
+
+Deno.test('an account answer keeps its states and loses the person', () => {
+   const shown = stateOnly({
+      accountId: 'acct_made_up',
+      firstName: 'Made',
+      email: 'made@example.test',
+      status: 'approved',
+      verification: { eligibility: { status: 'eligible', reason: null }, documentNumber: '123456789' },
+      capabilities: [
+         {
+            capability: 'bank_payout',
+            country: 'PH',
+            ready: false,
+            nextAction: { type: 'complete_compliance', url: 'https://example.test/one-time' }
+         }
+      ]
+   });
+   const text = JSON.stringify(shown);
+   assert(!text.includes('Made') && !text.includes('example.test') && !text.includes('123456789') && !text.includes('acct_made_up'));
+   assertEquals(shown, {
+      status: 'approved',
+      verification: { eligibility: { status: 'eligible', reason: null } },
+      capabilities: [{ capability: 'bank_payout', country: 'PH', ready: false, nextAction: { type: 'complete_compliance' } }]
+   });
+});
+
+Deno.test('only a real-looking account id goes into a path, and three at most', async () => {
+   assert(accountIdOk('acct_0123456789abcdef'));
+   assert(!accountIdOk('acct_../../partners') && !accountIdOk('') && !accountIdOk(null));
+   const asked: string[] = [];
+   const probe = await probeWith(
+      (path) => {
+         asked.push(path);
+         return Promise.resolve({ status: 200, body: path.endsWith('/capabilities') ? { capabilities: [] } : { status: 'approved' } });
+      },
+      ['acct_aaaaaaaa1', '../x', 'acct_aaaaaaaa2', 'acct_aaaaaaaa3', 'acct_aaaaaaaa4']
+   );
+   assert(probe.configured);
+   assertEquals(probe.people.length, 3);
+   assertEquals(probe.people[0], { ready: { capabilities: [] }, readyWhy: null, id: { status: 'approved' }, idWhy: null });
+   assertEquals(asked.filter((p) => p.includes('/v2/accounts/')).length, 6);
+   assert(!asked.some((p) => p.includes('..')));
 });
