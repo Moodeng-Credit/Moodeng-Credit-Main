@@ -74,7 +74,7 @@ import { safeCard, type TeamCard, toDiscord, toTelegram } from './teamCard.ts';
 import { askToUnlockPdf, isLockedPdf, withOwnNames } from './lockedPdfAsk.ts';
 import type { GamblingBackup } from './gamblingBackup.ts';
 import { GAMBLING_CAP, gamblingLines, gamblingMerchantsFrom, keepEarlierGambling, listedGamblingNames, scanForGambling, type StatementGambling } from './statementGambling.ts';
-import { type GradeLoad, isTooBig, measureGradeLoad, tooBigLine } from './gradeSize.ts';
+import { gradeFile, type GradeLoad, isTooBig, measureGradeLoad, tooBigLine } from './gradeSize.ts';
 import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos } from './leftOutRead.ts';
 import { keptAnswers, keptNotes, type LatePapers, latePapersOf } from './latePapers.ts';
@@ -1090,7 +1090,7 @@ export async function gradePreScreening(
    if (geminiKey && !tooBig) {
       try {
          const download = async (path: string) => {
-            const file = await svc.storage.from(BUCKET).download(path);
+            const file = await gradeFile(svc, BUCKET, path, load);
             if (file.error || !file.data) throw new Error(`download failed: ${path.split('/').pop()}`);
             return { mime: file.data.type, bytes: new Uint8Array(await file.data.arrayBuffer()) };
          };
@@ -1332,7 +1332,7 @@ export async function gradePreScreening(
               try {
                  const loaded = await Promise.all(
                     incomeFiles.map(async (f) => {
-                       const file = await svc.storage.from(BUCKET).download(f.path);
+                       const file = await gradeFile(svc, BUCKET, f.path, load);
                        if (file.error || !file.data) throw new Error(`download failed: ${f.name}`);
                        return asRead(f.path, {
                           name: f.name || f.path.split('/').pop() || 'file',

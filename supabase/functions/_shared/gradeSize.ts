@@ -1,6 +1,7 @@
 // Are the files of a sign-up too big to grade? One grade holds its photos, videos and papers in memory together. Too much and the worker is
 // killed (HTTP 546) at every try, so the sign-up never gets a score and the team never gets a card. Measured before anything is downloaded:
-// over the limit nothing is loaded, no AI is asked, and the card says why there is no score (preScreening.gradePreScreening).
+// over the limit the big photos are loaded as lighter copies (same width and height, lower JPEG quality, made by the storage server). Only
+// when that would not fit either, nothing is loaded, no AI is asked, and the card says why there is no score (preScreening.gradePreScreening).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { StoredFile } from './leftOutPhotos.ts';
@@ -33,17 +34,40 @@ export const gradePaths = (row: Sent): string[] => {
    return [...answers, ...papers].filter((p): p is string => typeof p === 'string' && p !== '');
 };
 
-export type GradeLoad = { bytes: number; files: number; limit: number };
+/** `light` = the photos to load as a lighter copy, so that the rest fits. */
+export type GradeLoad = { bytes: number; files: number; limit: number; light?: string[] };
+
+/** A photo smaller than this is loaded as it is: a lighter copy saves little. */
+const LIGHT_FROM_BYTES = 1024 * 1024;
+/**
+ * Measured on live 2027-01-02 on the five biggest photos of a sign-up that did not fit: 29 MB became 2.4 MB at quality 70, each 7 to 22
+ * times smaller. Counted as 4 times, so the sum is never too kind.
+ */
+const LIGHT_TIMES = 4;
+/**
+ * Only the quality goes down, and only of a JPEG (a PNG does not get smaller by it). Never a width or height: a money history is often one
+ * very long picture, and made smaller nobody can read it.
+ */
+export const LIGHT = { quality: 70 } as const;
+/** The storage server makes no copy of a picture over 25 MB. */
+const LIGHT_MAX_BYTES = 25 * 1024 * 1024;
 
 /** A path with no known size counts as 0 bytes, and is still counted in `files`. Pure. */
-export const gradeLoadOf = (paths: readonly string[], sizes: ReadonlyMap<string, number>, limit = GRADE_MAX_BYTES): GradeLoad => ({
-   bytes: paths.reduce((sum, p) => sum + (sizes.get(p) ?? 0), 0),
-   files: paths.length,
-   limit
-});
+export const gradeLoadOf = (paths: readonly string[], sizes: ReadonlyMap<string, number>, limit = GRADE_MAX_BYTES): GradeLoad => {
+   const size = (p: string) => sizes.get(p) ?? 0;
+   const sum = (of: (p: string) => number) => paths.reduce((n, p) => n + of(p), 0);
+   const load = { bytes: sum(size), files: paths.length, limit };
+   if (load.bytes <= limit) return load;
+   const light = new Set(paths.filter((p) => /\.jpe?g$/i.test(p) && size(p) >= LIGHT_FROM_BYTES && size(p) <= LIGHT_MAX_BYTES));
+   return sum((p) => (light.has(p) ? size(p) / LIGHT_TIMES : size(p))) <= limit ? { ...load, light: [...light] } : load;
+};
 
-/** Exactly at the limit still fits. Pure. */
-export const isTooBig = (load: GradeLoad | null | undefined): load is GradeLoad => !!load && load.bytes > load.limit;
+/** Exactly at the limit still fits, and so does a load that fits with lighter photos. Pure. */
+export const isTooBig = (load: GradeLoad | null | undefined): load is GradeLoad => !!load && load.bytes > load.limit && !load.light?.length;
+
+/** One stored file for the grade, as a lighter copy when the load says so. No copy made = the error, never the big file: it would not fit. */
+export const gradeFile = (svc: SupabaseClient, bucket: string, path: string, load: GradeLoad | null) =>
+   load?.light?.includes(path) ? svc.storage.from(bucket).download(path, { transform: LIGHT }) : svc.storage.from(bucket).download(path);
 
 const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
 /** The one line for the team card and the admin page. Pure. */
